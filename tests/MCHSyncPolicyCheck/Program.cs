@@ -17,7 +17,7 @@ AssemblyLoadContext.Default.Resolving += (_, name) =>
 
 var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblyPath);
 
-const string ns = "RotationSolver.RebornRotations.Ranged.";
+const string ns = "RotationSolver.Rotations.Ranged.Machinist.";
 var mitigationPolicy = assembly.GetType($"{ns}MCHMitigationPolicy", true)!;
 var shouldUseTactician = mitigationPolicy.GetMethod("ShouldUseTactician", BindingFlags.Static | BindingFlags.NonPublic)!;
 var shouldUseDismantle = mitigationPolicy.GetMethod("ShouldUseDismantle", BindingFlags.Static | BindingFlags.NonPublic)!;

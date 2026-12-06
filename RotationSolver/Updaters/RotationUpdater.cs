@@ -2,8 +2,6 @@
 using ECommons.ExcelServices;
 using ECommons.GameHelpers;
 using ECommons.Logging;
-using RotationSolver.Basic.Rotations.Duties;
-using RotationSolver.Helpers;
 using System.Collections.Concurrent;
 
 
@@ -43,6 +41,12 @@ internal static class RotationUpdater
 	private static string _curDutyRotationName = string.Empty;
 
 	private static RotationType _lookupRotationType = RotationType.Reborn;
+
+	private sealed record FailedRotation(Job Job, CombatType CombatType, Type RotationType, Type[] GroupOrder);
+
+	private static readonly List<FailedRotation> _failedRotations = [];
+	private static long _failedRotationsRetryTick;
+	private const long FailedRotationRetryMs = 5000;
 
 	public static void LoadBuiltInRotations()
 	{
@@ -144,12 +148,20 @@ internal static class RotationUpdater
 		{
 			var jobId = kvp.Key;
 			Type[] rotations = [.. kvp.Value];
+			Array.Sort(rotations, static (a, b) =>
+			{
+				var aExtra = a.GetCustomAttribute<ExtraRotationAttribute>() != null;
+				var bExtra = b.GetCustomAttribute<ExtraRotationAttribute>() != null;
+				var extraCmp = aExtra.CompareTo(bExtra);
+				return extraCmp != 0 ? extraCmp : string.Compare(a.Name, b.Name, StringComparison.Ordinal);
+			});
 
 			result.Add(new CustomRotationGroup(jobId, rotations[0].GetCustomAttribute<JobsAttribute>(inherit: true)!.Jobs,
 				rotations));
 		}
 
 		CustomRotationsLookup = [];
+		_failedRotations.Clear();
 		return [.. result];
 	}
 
@@ -351,23 +363,31 @@ internal static class RotationUpdater
 		CurrentDutyRotationActions = DataCenter.CurrentDutyRotation?.AllActions ?? [];
 	}
 
+	private static uint _curDutyTerritory;
+
 	private static void UpdateDutyRotation()
 	{
-		if (!DutyRotations.TryGetValue(Svc.ClientState.TerritoryType, out var rotations))
+		var territory = Svc.ClientState.TerritoryType;
+		if (!DutyRotations.TryGetValue(territory, out var rotations))
 		{
 			if (DataCenter.CurrentDutyRotation != null)
 			{
 				DataCenter.CurrentDutyRotation.Dispose();
 				DataCenter.CurrentDutyRotation = null;
 				_curDutyRotationName = string.Empty;
+				_curDutyTerritory = 0;
 				CurrentDutyRotationActions = [];
+			}
+			else
+			{
+				_curDutyTerritory = 0;
 			}
 			return;
 		}
 
-		_ = Service.Config.DutyRotationChoice.TryGetValue(Svc.ClientState.TerritoryType, out var value);
+		_ = Service.Config.DutyRotationChoice.TryGetValue(territory, out var value);
 		var name = value ?? string.Empty;
-		if (name == _curDutyRotationName && DataCenter.CurrentDutyRotation != null)
+		if (territory == _curDutyTerritory && name == _curDutyRotationName && DataCenter.CurrentDutyRotation != null)
 		{
 			return;
 		}
@@ -380,6 +400,7 @@ internal static class RotationUpdater
 			_actionsRefreshTick = long.MinValue;
 		}
 
+		_curDutyTerritory = territory;
 		_curDutyRotationName = name;
 
 		static DutyRotation? GetRotation(Type? t)
@@ -436,12 +457,16 @@ internal static class RotationUpdater
 		}
 
 		var playerRotationType = DataCenter.PlayerRotationType;
-		if (playerRotationType != _lookupRotationType)
+		var lookupReset = playerRotationType != _lookupRotationType;
+		if (lookupReset)
 		{
 			_lookupRotationType = playerRotationType;
 			CustomRotationsLookup = [];
+			_failedRotations.Clear();
 		}
-		else if (DataCenter.CurrentRotation?.Job == nowJob && DataCenter.CurrentRotation?.GetAttributes()?.Type == curCombatType)
+
+		var recovered = RetryFailedRotations();
+		if (!lookupReset && !recovered && DataCenter.CurrentRotation?.Job == nowJob && DataCenter.CurrentRotation?.GetAttributes()?.Type == curCombatType)
 		{
 			return;
 		}
@@ -451,51 +476,40 @@ internal static class RotationUpdater
 			InitReferenceDict(nowJob);
 		}
 
-		if (CustomRotationsLookup.TryGetValue(nowJob, out var validCustomRotations))
+		if (CustomRotationsLookup.TryGetValue(nowJob, out var validCustomRotations)
+			&& validCustomRotations.TryGetValue(curCombatType, out var validCustomRotationsList)
+			&& validCustomRotationsList.Count > 0)
 		{
-			if (validCustomRotations.Count == 0)
+			var rotation = validCustomRotationsList[0];
+			foreach (var possibleRotation in validCustomRotationsList)
 			{
-				PluginLog.Warning($"No valid rotations found for {nowJob}");
-				return;
-			}
-
-			if (validCustomRotations.TryGetValue(curCombatType, out var validCustomRotationsList))
-			{
-				if (validCustomRotationsList.Count == 0)
+				if (!possibleRotation.IsExtra())
 				{
-					if (DataCenter.CurrentRotation != null)
-					{
-						PluginLog.Information($"No valid {curCombatType} rotations found for {nowJob}");
-					}
-				}
-				else
-				{
-					var rotation = validCustomRotationsList[0];
-					foreach (var possibleRotation in validCustomRotationsList)
-					{
-						if (possibleRotation.GetType().FullName == desiredRotationName)
-						{
-							rotation = possibleRotation;
-							break;
-						}
-					}
-
-					if (rotation != DataCenter.CurrentRotation)
-					{
-						ChangeRotation(rotation);
-					}
-
-					return;
+					rotation = possibleRotation;
+					break;
 				}
 			}
-			else
-			{
 
+			foreach (var possibleRotation in validCustomRotationsList)
+			{
+				if (MatchesRotationName(possibleRotation.GetType(), desiredRotationName))
+				{
+					rotation = possibleRotation;
+					break;
+				}
 			}
+
+			if (rotation != DataCenter.CurrentRotation)
+			{
+				ChangeRotation(rotation);
+			}
+
+			return;
 		}
-		else
-		{
 
+		if (DataCenter.CurrentRotation != null)
+		{
+			PluginLog.Verbose($"No valid {curCombatType} rotations found for {nowJob}");
 		}
 
 		DataCenter.CurrentRotation = null;
@@ -505,9 +519,18 @@ internal static class RotationUpdater
 	public static void ChangeRotation(ICustomRotation rotation)
 	{
 		rotation.Configs.Reload();
-		rotation.OnTerritoryChanged();
 		DataCenter.CurrentRotation = rotation;
-		CurrentRotationActions = DataCenter.CurrentRotation?.AllActions ?? [];
+
+		try
+		{
+			rotation.OnTerritoryChanged();
+		}
+		catch (Exception ex)
+		{
+			PluginLog.Warning($"Failed on territory changed for {rotation.GetType().Name}: {ex.Message}");
+		}
+
+		CurrentRotationActions = rotation.AllActions;
 	}
 
 	internal static string ResolveRetiredRotationChoice(string configuredRotationName)
@@ -564,20 +587,82 @@ internal static class RotationUpdater
 	private static bool IsEagerCanonicalMchSyncDefault(string value)
 		=> value is "Automatic" or "Automatic (timeline + dungeons)";
 
-	private static ICustomRotation? GetRotation(Type? t)
+	private static bool RetryFailedRotations()
 	{
-		if (t == null)
+		if (_failedRotations.Count == 0)
 		{
-			return null;
+			return false;
 		}
 
+		var now = Environment.TickCount64;
+		if (now < _failedRotationsRetryTick)
+		{
+			return false;
+		}
+
+		_failedRotationsRetryTick = now + FailedRotationRetryMs;
+
+		var recovered = false;
+		for (var i = _failedRotations.Count - 1; i >= 0; i--)
+		{
+			var failed = _failedRotations[i];
+			if (!CustomRotationsLookup.TryGetValue(failed.Job, out var rotationsByType)
+				|| !rotationsByType.TryGetValue(failed.CombatType, out var rotations))
+			{
+				_failedRotations.RemoveAt(i);
+				continue;
+			}
+
+			var rotation = GetRotation(failed.RotationType, reportFailure: false);
+			if (rotation == null)
+			{
+				continue;
+			}
+
+			var order = Array.IndexOf(failed.GroupOrder, failed.RotationType);
+			var index = rotations.Count;
+			for (var j = 0; j < rotations.Count; j++)
+			{
+				if (Array.IndexOf(failed.GroupOrder, rotations[j].GetType()) > order)
+				{
+					index = j;
+					break;
+				}
+			}
+
+			rotations.Insert(index, rotation);
+			_failedRotations.RemoveAt(i);
+			PluginLog.Verbose($"Created the rotation {failed.RotationType.Name} after an earlier failure.");
+			recovered = true;
+		}
+
+		return recovered;
+	}
+
+	internal static void UpdateRotationFrame()
+	{
+		if (Player.Object == null)
+		{
+			return;
+		}
+
+		DataCenter.CurrentRotation?.ProcessFrame();
+	}
+
+	private static ICustomRotation? GetRotation(Type t, bool reportFailure)
+	{
 		try
 		{
 			return (ICustomRotation?)Activator.CreateInstance(t);
 		}
 		catch (Exception ex)
 		{
-			PluginLog.Error($"Failed to create the rotation: {t.Name}: {ex.Message}\n{ex.InnerException?.Message}");
+			if (reportFailure)
+			{
+				_ = BasicWarningHelper.AddSystemWarning($"Failed to create the rotation: {t.Name}");
+				PluginLog.Error($"Failed to create the rotation: {t.Name}: {ex.Message}\n{ex.InnerException?.Message}");
+			}
+
 			return null;
 		}
 	}
@@ -637,9 +722,11 @@ internal static class RotationUpdater
 						continue;
 					}
 
-					var possibleRotation = GetRotation(rotationType);
+					var possibleRotation = GetRotation(rotationType, reportFailure: true);
 					if (possibleRotation == null)
 					{
+						_failedRotations.Add(new FailedRotation(job, (CombatType)comType, rotationType, customRotationGroup.Rotations));
+						_failedRotationsRetryTick = Environment.TickCount64 + FailedRotationRetryMs;
 						continue;
 					}
 
@@ -647,18 +734,34 @@ internal static class RotationUpdater
 				}
 			}
 		}
+
+		if (!CustomRotationsLookup.ContainsKey(currentJob))
+		{
+			CustomRotationsLookup[currentJob] = [];
+		}
 	}
 
 	private static Type? GetChosenType(Type[] types, string name)
 	{
 		foreach (var r in types)
 		{
-			if (r.FullName == name)
+			if (MatchesRotationName(r, name))
 			{
 				return r;
 			}
 		}
 
 		return types.Length > 0 ? types[0] : null;
+	}
+	private static bool MatchesRotationName(Type type, string? name)
+	{
+		if (string.IsNullOrEmpty(name))
+		{
+			return false;
+		}
+
+		return type.FullName == name
+			|| type.Name == name
+			|| name.EndsWith("." + type.Name, StringComparison.Ordinal);
 	}
 }

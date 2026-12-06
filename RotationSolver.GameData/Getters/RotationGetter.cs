@@ -3,16 +3,49 @@ using RotationSolver.GameData.Getters.Actions;
 
 namespace RotationSolver.GameData.Getters;
 
-internal class RotationGetter(Lumina.GameData gameData, ClassJob job)
+internal class RotationGetter(Lumina.GameData gameData, ClassJob job, IReadOnlyList<Lumina.Excel.Sheets.Action>? pvpLimitBreaks = null)
 {
 	private readonly Lumina.GameData gameData = gameData;
 	private readonly ClassJob job = job;
+	private readonly IReadOnlyList<Lumina.Excel.Sheets.Action>? pvpLimitBreaks = pvpLimitBreaks;
 
 	/// <summary>
 	/// Gets the name of the rotation.
 	/// </summary>
 	/// <returns>The name of the rotation.</returns>
 	public string GetName() => $"{job.Name} Rotation".ToPascalCase();
+
+	/// <summary>
+	/// Gets the namespace for this job rotation.
+	/// </summary>
+	/// <returns>The namespace name.</returns>
+	public string GetNamespace() => job.Abbreviation.ToString() switch
+	{
+		"PLD" => "RotationSolver.Rotations.Tank.Paladin",
+		"WAR" => "RotationSolver.Rotations.Tank.Warrior",
+		"DRK" => "RotationSolver.Rotations.Tank.DarkKnight",
+		"GNB" => "RotationSolver.Rotations.Tank.Gunbreaker",
+		"WHM" => "RotationSolver.Rotations.Healer.WhiteMage",
+		"SCH" => "RotationSolver.Rotations.Healer.Scholar",
+		"AST" => "RotationSolver.Rotations.Healer.Astrologian",
+		"SGE" => "RotationSolver.Rotations.Healer.Sage",
+		"MNK" => "RotationSolver.Rotations.Melee.Monk",
+		"DRG" => "RotationSolver.Rotations.Melee.Dragoon",
+		"NIN" => "RotationSolver.Rotations.Melee.Ninja",
+		"SAM" => "RotationSolver.Rotations.Melee.Samurai",
+		"RPR" => "RotationSolver.Rotations.Melee.Reaper",
+		"VPR" => "RotationSolver.Rotations.Melee.Viper",
+		"BRD" => "RotationSolver.Rotations.Ranged.Bard",
+		"MCH" => "RotationSolver.Rotations.Ranged.Machinist",
+		"DNC" => "RotationSolver.Rotations.Ranged.Dancer",
+		"BLM" => "RotationSolver.Rotations.Magical.BlackMage",
+		"SMN" => "RotationSolver.Rotations.Magical.Summoner",
+		"RDM" => "RotationSolver.Rotations.Magical.RedMage",
+		"PCT" => "RotationSolver.Rotations.Magical.Pictomancer",
+		"BLU" => "RotationSolver.Rotations.Limited.BlueMage",
+		"BST" => "RotationSolver.Rotations.Limited.Beastmaster",
+		_ => "RotationSolver.Rotations",
+	};
 
 	/// <summary>
 	/// Generates the rotation code.
@@ -30,8 +63,10 @@ internal class RotationGetter(Lumina.GameData gameData, ClassJob job)
 		var traitsCode = traitsGetter.GetCode();
 
 		return $$"""
+     namespace {{GetNamespace()}}
+     {
      /// <summary>
-     /// <see href="https://na.finalfantasyxiv.com/jobguide/{{jobName?.Replace(" ", "").ToLower()}}"><strong>{{jobName}}</strong></see>
+     /// <see href="https://na.finalfantasyxiv.com/jobguide/{{jobName?.Replace(" ", "").ToLowerInvariant()}}"><strong>{{jobName}}</strong></see>
      /// <br>Number of Actions: {{rotationsGetter.Count}}</br>
      /// <br>Number of Traits: {{traitsGetter.Count}}</br>
      /// </summary>
@@ -46,9 +81,9 @@ internal class RotationGetter(Lumina.GameData gameData, ClassJob job)
      {{Util.ArrayNames("AllBaseActions", "IBaseAction",
 		 "public override", [.. rotationsGetter.AddedNames]).Table()}}
 
-     {{GetLBInRotation(job.LimitBreak1.Value, 1)}}
-     {{GetLBInRotation(job.LimitBreak2.Value, 2)}}
-     {{GetLBInRotation(job.LimitBreak3.Value, 3)}}
+     {{GetLBInRotation(job.LimitBreak1.IsValid ? job.LimitBreak1.Value : default, 1)}}
+     {{GetLBInRotation(job.LimitBreak2.IsValid ? job.LimitBreak2.Value : default, 2)}}
+     {{GetLBInRotation(job.LimitBreak3.IsValid ? job.LimitBreak3.Value : default, 3)}}
      {{GetLBInRotationPvP(FindPvPLimitBreak())}}
 
      #endregion
@@ -61,41 +96,46 @@ internal class RotationGetter(Lumina.GameData gameData, ClassJob job)
 		 "public override", [.. traitsGetter.AddedNames]).Table()}}
      #endregion
      }
+     }
      """;
+	}
+
+	internal static List<Lumina.Excel.Sheets.Action> CollectPvPLimitBreaks(Lumina.GameData gameData)
+	{
+		var result = new List<Lumina.Excel.Sheets.Action>();
+		var actionSheet = gameData.GetExcelSheet<Lumina.Excel.Sheets.Action>();
+		if (actionSheet == null)
+		{
+			return result;
+		}
+
+		foreach (var action in actionSheet)
+		{
+			if (action.ActionCategory.RowId == 15 && action.ClassJobCategory.IsValid && action.IsPvP)
+			{
+				result.Add(action);
+			}
+		}
+
+		return result;
 	}
 
 	private Lumina.Excel.Sheets.Action? FindPvPLimitBreak()
 	{
-		try
+		var limitBreaks = pvpLimitBreaks ?? CollectPvPLimitBreaks(gameData);
+		for (var i = 0; i < limitBreaks.Count; i++)
 		{
-			var actionSheet = gameData.GetExcelSheet<Lumina.Excel.Sheets.Action>();
-			if (actionSheet == null)
+			var action = limitBreaks[i];
+			if (action.ClassJobCategory.IsValid && IsJobCompatible(action.ClassJobCategory.Value, job))
 			{
-				return null;
+				return action;
 			}
-
-			var jobCategory = job.ClassJobCategory.Value;
-
-			foreach (var action in actionSheet)
-			{
-				if (action.ActionCategory.RowId == 15 && action.ClassJobCategory.IsValid && action.IsPvP)
-				{
-					if (IsJobCompatible(action.ClassJobCategory.Value, job))
-					{
-						return action;
-					}
-				}
-			}
-
-			return null;
 		}
-		catch (Exception)
-		{
-			return null;
-		}
+
+		return null;
 	}
 
-	private static bool IsJobCompatible(ClassJobCategory category, ClassJob targetJob)
+	internal static bool IsJobCompatible(ClassJobCategory category, ClassJob targetJob)
 	{
 		return targetJob.Abbreviation.ToString() switch
 		{
@@ -193,8 +233,10 @@ internal class RotationGetter(Lumina.GameData gameData, ClassJob job)
 
 	private string GetDesc(Lumina.Excel.Sheets.Action item)
 	{
-		var transient = gameData.GetExcelSheet<ActionTransient>()?.GetRow(item.RowId);
-		var desc = transient?.Description.ToString() ?? string.Empty;
+		var transientSheet = gameData.GetExcelSheet<ActionTransient>();
+		var desc = transientSheet != null && transientSheet.TryGetRow(item.RowId, out var transient)
+			? transient.Description.ToString()
+			: string.Empty;
 
 		desc = Util.SanitizeXmlDescription(desc);
 

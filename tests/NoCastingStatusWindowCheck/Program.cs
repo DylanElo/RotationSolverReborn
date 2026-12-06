@@ -38,7 +38,7 @@ foreach (uint id in new uint[] { 639, 960, 1072, 1132, 99999 })
 	Check(id, 20f, true);
 	Check(id, 1f, true);
 }
-var helper = assembly.GetType("RotationSolver.Helpers.NoCastingStatusHelper", true)!
+var helper = assembly.GetType("RotationSolver.Engine.Helpers.NoCastingStatusHelper", true)!
 	.GetMethod("PlayerHasNoCastingStatus", BindingFlags.Static | BindingFlags.NonPublic)!;
 if (!Calls(helper).Contains(method)) throw new Exception("NoCastingStatusHelper does not use the tested status window");
 checks++;

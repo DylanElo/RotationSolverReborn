@@ -1,4 +1,4 @@
-using RotationSolver.Basic.Configuration;
+using RotationSolver.Configuration;
 
 var configs = Service.Config;
 var classicName = typeof(ClassicRotation).FullName!;

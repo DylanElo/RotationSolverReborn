@@ -95,9 +95,9 @@ foreach (var (end, expected) in new[] { (.68f, true), (.7f, true), (.71f, false)
 	if ((bool)holdAbility.Invoke(null, [end])! != expected) throw new Exception("First filler must not lock out imminent native utility");
 	checks++;
 }
-var endpoint = Method("RotationSolver.IPC.IPCProvider", "PlannedMchUtilityWeave");
-var capability = Method("RotationSolver.IPC.BMRPlan_IPCSubscriber", "get_HasNativeMchWeaveOwner");
-var brdCapability = Method("RotationSolver.IPC.BMRPlan_IPCSubscriber", "get_HasNativeBrdWeaveOwner");
+var endpoint = Method("RotationSolver.Integrations.IPC.IPCProvider", "PlannedMchUtilityWeave");
+var capability = Method("RotationSolver.Integrations.IPC.BMRPlan_IPCSubscriber", "get_HasNativeMchWeaveOwner");
+var brdCapability = Method("RotationSolver.Integrations.IPC.BMRPlan_IPCSubscriber", "get_HasNativeBrdWeaveOwner");
 var queue = Method("RotationSolver.Updaters.BMRPlanUpdater", "QueueActiveActions");
 if (!Calls(endpoint).Contains(decide)) throw new Exception("Live IPC endpoint does not use tested policy");
 if (!Calls(capability).Contains(owner)) throw new Exception("Capability probe does not use tested ownership policy");

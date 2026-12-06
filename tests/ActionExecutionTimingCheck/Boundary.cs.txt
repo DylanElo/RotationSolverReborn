@@ -8,7 +8,14 @@ enum StatusID { MotionTracker, Transcendent, WaningNocturne }
 enum ConditionFlag { OccupiedInQuestEvent, OccupiedInCutSceneEvent, Occupied33, Occupied38, Jumping61, BetweenAreas, BetweenAreas51, Mounted, SufferingStatusAffliction2, RolePlaying, InFlight, Diving, Swimming, Unconscious, InThisState89, MeldingMateria }
 static class Clock { public static DateTime Now = new(2026, 10, 29, 20, 0, 0); }
 class Status { public float RemainingTime; public bool Lock; }
-class IBattleChara { public uint CurrentHp = 100; public bool IsTargetable = true; public float TotalCastTime, CurrentCastTime; public Status[] StatusList = []; }
+class IBattleChara
+{
+    public uint CurrentHp = 100;
+    public bool IsTargetable = true;
+    public float TotalCastTime, CurrentCastTime;
+    public Status[] StatusList = [];
+    public ReadOnlySpan<Status> GetStatuses() => StatusList;
+}
 class ActionInfo { public bool IsRealGCD, IsAbility; }
 class ActionSetting { public bool IsMudra, EndSpecial; }
 class TargetInfo { public bool IsTargetArea; }
@@ -35,6 +42,8 @@ static class StatusHelper
     public static StatusID[] PurifyPvPStatuses = [];
     public static HashSet<StatusID> Active = [];
     public static bool PlayerHasStatus(bool own, params StatusID[] ids) => ids.Any(Active.Contains);
+    public static bool LocksActions(in Status status, float minRemaining)
+        => status.Lock && (status.RemainingTime == 0f || status.RemainingTime > minRemaining);
     public static bool LockActions(Status status) => status.Lock;
 }
 static class NoCastingStatusHelper

@@ -4,14 +4,73 @@ using ECommons.DalamudServices;
 using ECommons.GameHelpers;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using RebornMaterial;
-using RotationSolver.Data;
 using RotationSolver.Updaters;
 
 namespace RotationSolver.UI;
 
 public partial class MainWindow
 {
-	private static unsafe void DrawActions()
+	private static IEnumerable<IGrouping<string, IAction>>? _cachedGroupedActionsSource;
+	private static readonly Dictionary<string, IAction[]> _sortedActionGroupCache = [];
+
+	private static IAction[] GetSortedActionGroup(string key, IGrouping<string, IAction> group, IEnumerable<IGrouping<string, IAction>> sourceRef)
+	{
+		if (!ReferenceEquals(_cachedGroupedActionsSource, sourceRef))
+		{
+			_cachedGroupedActionsSource = sourceRef;
+			_sortedActionGroupCache.Clear();
+		}
+
+		if (_sortedActionGroupCache.TryGetValue(key, out var cached))
+		{
+			return cached;
+		}
+
+		List<IAction> source = [.. group];
+		var byAdjusted = new Dictionary<uint, List<IAction>>();
+		for (var i = 0; i < source.Count; i++)
+		{
+			var a = source[i];
+			if (!byAdjusted.TryGetValue(a.AdjustedID, out var list))
+			{
+				list = [];
+				byAdjusted[a.AdjustedID] = list;
+			}
+			list.Add(a);
+		}
+
+		var groups = new List<(uint AdjustedID, byte MinLevel, List<IAction> Items)>(byAdjusted.Count);
+		foreach (var kv in byAdjusted)
+		{
+			var items = kv.Value;
+			items.Sort((x, y) =>
+			{
+				var cmp = x.Level.CompareTo(y.Level);
+				return cmp != 0 ? cmp : x.ID.CompareTo(y.ID);
+			});
+			var minLvl = items.Count > 0 ? items[0].Level : (byte)0;
+			groups.Add((kv.Key, minLvl, items));
+		}
+
+		groups.Sort((g1, g2) =>
+		{
+			var cmp = g1.MinLevel.CompareTo(g2.MinLevel);
+			return cmp != 0 ? cmp : g1.AdjustedID.CompareTo(g2.AdjustedID);
+		});
+
+		var sorted = new IAction[source.Count];
+		var pos = 0;
+		foreach ((_, _, var items) in groups)
+		{
+			items.CopyTo(sorted, pos);
+			pos += items.Count;
+		}
+
+		_sortedActionGroupCache[key] = sorted;
+		return sorted;
+	}
+
+	private unsafe void DrawActions()
 	{
 		DrawPageIntro(UiString.ConfigWindow_Actions_Description.GetDescription());
 
@@ -36,49 +95,13 @@ public partial class MainWindow
 						_actionsList.AddCollapsingHeader(() => pair.Key, () =>
 						{
 							var index = 0;
-
-							List<IAction> source = [.. pair];
-
-							var byAdjusted = new Dictionary<uint, List<IAction>>();
-							for (var i = 0; i < source.Count; i++)
-							{
-								var a = source[i];
-								if (!byAdjusted.TryGetValue(a.AdjustedID, out var list))
-								{
-									list = [];
-									byAdjusted[a.AdjustedID] = list;
-								}
-								list.Add(a);
-							}
-
-							var groups = new List<(uint AdjustedID, byte MinLevel, List<IAction> Items)>(byAdjusted.Count);
-							foreach (var kv in byAdjusted)
-							{
-								var items = kv.Value;
-								items.Sort((x, y) =>
-								{
-									var cmp = x.Level.CompareTo(y.Level);
-									return cmp != 0 ? cmp : x.ID.CompareTo(y.ID);
-								});
-								var minLvl = items.Count > 0 ? items[0].Level : (byte)0;
-								groups.Add((kv.Key, minLvl, items));
-							}
-
-							groups.Sort((g1, g2) =>
-							{
-								var cmp = g1.MinLevel.CompareTo(g2.MinLevel);
-								return cmp != 0 ? cmp : g1.AdjustedID.CompareTo(g2.AdjustedID);
-							});
-
-							List<IAction> sorted = new(source.Count);
-							foreach ((var AdjustedID, var MinLevel, var Items) in groups)
-							{
-								sorted.AddRange(Items);
-							}
+							var sorted = GetSortedActionGroup(pair.Key, pair, allGroupedActions);
+							var hasReadyCheckTex = IconSet.GetTexture("ui/uld/readycheck_hr1.tex", out var readyCheckTexture)
+								&& readyCheckTexture is { Handle.IsNull: false };
 
 							foreach (var item in sorted)
 							{
-								if (!IconSet.GetTexture(item.IconID, out var icon))
+								if (!IconSet.GetTexture(item.IconID, out var icon) || icon is not { Handle.IsNull: false })
 								{
 									continue;
 								}
@@ -96,11 +119,11 @@ public partial class MainWindow
 								}
 								ImGuiHelper.DrawActionOverlay(cursor, size, _activeAction == item ? 1 : 0);
 
-								if (IconSet.GetTexture("ui/uld/readycheck_hr1.tex", out var texture))
+								if (hasReadyCheckTex && readyCheckTexture != null)
 								{
 									Vector2 offset = new(1 / 12f, 1 / 6f);
 									ImGui.SetCursorPos(cursor + (new Vector2(0.6f, 0.7f) * size));
-									ImGui.Image(texture.Handle, Vector2.One * size * 0.5f,
+									ImGui.Image(readyCheckTexture.Handle, Vector2.One * size * 0.5f,
 										new Vector2(item.IsEnabled ? 0 : 0.5f, 0) + offset,
 										new Vector2(item.IsEnabled ? 0.5f : 1, 1) - offset);
 								}
@@ -124,7 +147,7 @@ public partial class MainWindow
 			DrawActionDebug();
 		}
 
-		static void DrawConfigsOfAction()
+		void DrawConfigsOfAction()
 		{
 			if (_activeAction == null)
 			{
@@ -142,54 +165,75 @@ public partial class MainWindow
 			ImGuiHelper.DrawHotKeysPopup(key, cmd);
 			ImGuiHelper.ReactPopupAt(enableHovered, key, false);
 
-			var isIntercepted = _activeAction.IsIntercepted;
-			if (M3Widgets.RowSwitch($"{UiString.ConfigWindow_Actions_IsIntercepted.GetDescription()}##{_activeAction.Name}", ref isIntercepted))
-			{
-				_activeAction.IsIntercepted = isIntercepted;
-			}
-
-			var minHPFeatureSet = _activeAction.MinHPFeature;
-			if (M3Widgets.RowSwitch($"{UiString.ConfigWindow_Actions_MinHPFeature.GetDescription()}##{_activeAction.Name}", ref minHPFeatureSet))
-			{
-				_activeAction.MinHPFeature = minHPFeatureSet;
-			}
-
-			if (_activeAction is IBaseAction movesAction &&
-			(movesAction.Setting.SpecialType == SpecialActionType.FixedDistanceMoveForward
-			|| movesAction.Setting.SpecialType == SpecialActionType.FixedDistanceMoveBackward
-			|| movesAction.Setting.SpecialType == SpecialActionType.HostileMovingForward
-			|| movesAction.Setting.SpecialType == SpecialActionType.FriendlyMovingForward
-			|| movesAction.Setting.SpecialType == SpecialActionType.HostileFriendlyMovingForward
-			|| movesAction.Setting.SpecialType == SpecialActionType.HostileMovingAttack
-			|| movesAction.Setting.SpecialType == SpecialActionType.ObjectBasedMovement))
-			{
-				var skipPosSafety = _activeAction.SkipPositionSafetyCheck;
-				if (M3Widgets.RowSwitch($"{UiString.ConfigWindow_Actions_SkipPositionSafetyCheck.GetDescription()}##{_activeAction.Name}", ref skipPosSafety))
-				{
-					_activeAction.SkipPositionSafetyCheck = skipPosSafety;
-				}
-			}
-
-			var isRestrictedDOT = _activeAction.IsRestrictedDOT;
-			if (M3Widgets.RowSwitch($"{UiString.ConfigWindow_Actions_IsRestrictedDOT.GetDescription()}##{_activeAction.Name}", ref isRestrictedDOT))
-			{
-				_activeAction.IsRestrictedDOT = isRestrictedDOT;
-			}
-
-			var minHPPercentSet = _activeAction.MinHPPercent;
-			if (_activeAction.MinHPFeature == true)
-			{
-				var minHPPercentUi = Math.Clamp(_activeAction.MinHPPercent * 100f, 0f, 100f);
-				if (M3Widgets.RowDragFloat($"{UiString.ConfigWindow_Actions_MinHPPercent.GetDescription()}##{_activeAction.Name}",
-					ref minHPPercentUi, 0f, 100f, $"{minHPPercentUi:F1}{ConfigUnitType.Percent.ToSymbol()}"))
-				{
-					_activeAction.MinHPPercent = Math.Clamp(minHPPercentUi / 100f, 0f, 1f);
-				}
-			}
-
 			if (_activeAction is IBaseAction a)
 			{
+				var isIntercepted = a.IsIntercepted;
+				if (M3Widgets.RowSwitch($"{UiString.ConfigWindow_Actions_IsIntercepted.GetDescription()}##{a.Name}", ref isIntercepted))
+				{
+					a.IsIntercepted = isIntercepted;
+				}
+
+				var minHPFeatureSet = a.MinHPFeature;
+				if (M3Widgets.RowSwitch($"{UiString.ConfigWindow_Actions_MinHPFeature.GetDescription()}##{a.Name}", ref minHPFeatureSet))
+				{
+					a.MinHPFeature = minHPFeatureSet;
+				}
+
+				if (a.Setting.SpecialType == SpecialActionType.FixedDistanceMoveForward
+				|| a.Setting.SpecialType == SpecialActionType.FixedDistanceMoveBackward
+				|| a.Setting.SpecialType == SpecialActionType.HostileMovingForward
+				|| a.Setting.SpecialType == SpecialActionType.FriendlyMovingForward
+				|| a.Setting.SpecialType == SpecialActionType.HostileFriendlyMovingForward
+				|| a.Setting.SpecialType == SpecialActionType.HostileMovingAttack
+				|| a.Setting.SpecialType == SpecialActionType.ObjectBasedMovement)
+				{
+					var skipPosSafety = a.SkipPositionSafetyCheck;
+					if (M3Widgets.RowSwitch($"{UiString.ConfigWindow_Actions_SkipPositionSafetyCheck.GetDescription()}##{a.Name}", ref skipPosSafety))
+					{
+						a.SkipPositionSafetyCheck = skipPosSafety;
+					}
+				}
+
+				var isRestrictedDOT = a.IsRestrictedDOT;
+				if (M3Widgets.RowSwitch($"{UiString.ConfigWindow_Actions_IsRestrictedDOT.GetDescription()}##{a.Name}", ref isRestrictedDOT))
+				{
+					a.IsRestrictedDOT = isRestrictedDOT;
+				}
+
+				if (a.MinHPFeature == true)
+				{
+					var minHPPercentUi = Math.Clamp(a.MinHPPercent * 100f, 0f, 100f);
+					if (M3Widgets.RowDragFloat($"{UiString.ConfigWindow_Actions_MinHPPercent.GetDescription()}##{a.Name}",
+						ref minHPPercentUi, 0f, 100f, $"{minHPPercentUi:F1}{ConfigUnitType.Percent.ToSymbol()}"))
+					{
+						a.MinHPPercent = Math.Clamp(minHPPercentUi / 100f, 0f, 1f);
+					}
+				}
+
 				DrawConfigsOfBaseAction(a);
+			}
+			else if (_activeAction is IBaseItem selectedItem)
+			{
+				var disabledMessage = selectedItem switch
+				{
+					HpPotionItem when !Service.Config.UseHpPotions => "HP potions are disabled in Auto > Item Usage and Control.",
+					MpPotionItem when !Service.Config.UseMpPotions => "MP potions are disabled in Auto > Item Usage and Control.",
+					PhoenixDownItem when !Service.Config.UsePhoenixDown => "Phoenix Down is disabled in Auto > Item Usage and Control.",
+					MedicineItem when DataCenter.CurrentTinctureUseType == TinctureUseType.Nowhere => "Tincture usage is disabled in Auto > Item Usage and Control.",
+					_ => null,
+				};
+
+				if (disabledMessage != null)
+				{
+					_ = M3Widgets.Banner($"##item_disabled_{selectedItem.ID}", disabledMessage, M3Severity.Warning, FontAwesomeIcon.Flask);
+				}
+
+				if (M3SettingRow.NavigationRow($"##open_item_usage_{selectedItem.ID}",
+					$"Open {GetFilterMenuPath(Configs.AutoItemUsage)}", null, FontAwesomeIcon.Flask, FontAwesomeIcon.ChevronRight,
+					M3.Scheme.Tertiary))
+				{
+					NavigateToFilter(Configs.AutoItemUsage);
+				}
 			}
 
 			ImGui.Separator();
@@ -222,7 +266,7 @@ public partial class MainWindow
 						if (M3Widgets.RowDragInt($"{UiString.ConfigWindow_Actions_GcdCount.GetDescription()}##{a}",
 							ref StatusRefreshGcdCount, 1, 10))
 						{
-							config.StatusRefreshGcdCount = (byte)StatusRefreshGcdCount;
+							config.StatusRefreshGcdCount = (byte)Math.Clamp(StatusRefreshGcdCount, 1, byte.MaxValue);
 						}
 					}
 				}
@@ -233,7 +277,7 @@ public partial class MainWindow
 					if (M3Widgets.RowDragInt($"{UiString.ConfigWindow_Actions_AoeCount.GetDescription()}##{a}",
 						ref aoeCount, 1, 10))
 					{
-						config.AoeCount = (byte)aoeCount;
+						config.AoeCount = (byte)Math.Clamp(aoeCount, 1, byte.MaxValue);
 					}
 				}
 
@@ -360,6 +404,7 @@ public partial class MainWindow
 
 					if (item is HpPotionItem healPotionItem)
 					{
+						ImGui.Text("IsRegenPotion: " + healPotionItem.IsRegenPotion.ToString());
 						ImGui.Text("MaxHP:" + healPotionItem.MaxHp.ToString());
 					}
 				}
@@ -414,24 +459,9 @@ public partial class MainWindow
 			switch (specialType)
 			{
 				case SpecialActionType.FixedDistanceMoveForward:
-					{
-						var range = action.TargetInfo.Range;
-						var faceVector = Player.Object.GetFaceVector();
-						var destination = playerPos + (Vector3.Normalize(faceVector) * range);
-						var isSafe = DataCenter.IsFixedDashSafe(playerPos, destination);
-						return new MovementSafetyResult
-						{
-							Status = isSafe ? MovementSafetyStatus.Safe : MovementSafetyStatus.NotSafe,
-							Reason = isSafe ? string.Empty : "Destination unsafe (IsFixedDashSafe)"
-						};
-					}
-
 				case SpecialActionType.FixedDistanceMoveBackward:
 					{
-						var range = action.TargetInfo.Range;
-						var faceVector = Player.Object.GetFaceVector();
-						var destination = playerPos - (Vector3.Normalize(faceVector) * range);
-						var isSafe = DataCenter.IsFixedDashSafe(playerPos, destination);
+						var isSafe = DataCenter.IsFixedDashSafe(action.Setting.FixedMoveDistance, specialType == SpecialActionType.FixedDistanceMoveBackward);
 						return new MovementSafetyResult
 						{
 							Status = isSafe ? MovementSafetyStatus.Safe : MovementSafetyStatus.NotSafe,

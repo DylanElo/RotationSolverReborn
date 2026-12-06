@@ -9,8 +9,8 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using FightSim;
-using RotationSolver.Basic.Configuration.RotationConfig;
-using RotationSolver.Basic.Rotations;
+using RotationSolver.Configuration.RotationConfig;
+using RotationSolver.Rotations;
 using RotationSolver.RebornRotations.Magical;
 using RotationSolver.RebornRotations.Ranged;
 
@@ -313,7 +313,7 @@ internal static class Driver
 	{
 		const float dt = 0.02f;
 		var noGcd = BaseAction.Create(ActionID.None, (ref ActionSetting _) => { }); // CustomRotation passes AddlePvE when there is no GCD
-		var weaves = new RotationSolver.Basic.Helpers.WeaveBudget();
+		var weaves = new RotationSolver.Engine.Helpers.WeaveBudget();
 		var utility = replayUtilities ? new UtilityWeaveReplay(Game.Timeline) : null;
 		ushort sourceSequence = 0;
 		uint effectSequence = 0;

@@ -12,7 +12,7 @@ var folder = Path.Combine(root, "RotationSolver/RebornRotations/Ranged");
 CompilationUnitSyntax Read(string name) => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(folder, name + ".cs"))).GetCompilationUnitRoot();
 var plan = Read("MCH_Plan");
 var sync = Read("MCH_SyncPlus");
-var mch = Read("MCH_Reborn");
+var mch = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn.cs"))).GetCompilationUnitRoot();
 string Type(CompilationUnitSyntax source, string name) => source.DescendantNodes().OfType<BaseTypeDeclarationSyntax>().Single(t => t.Identifier.Text == name).ToString();
 string Member(CompilationUnitSyntax source, string owner, string name)
 {

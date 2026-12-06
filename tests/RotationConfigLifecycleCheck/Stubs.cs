@@ -23,7 +23,7 @@ namespace ECommons.Logging
 	}
 }
 
-namespace RotationSolver.Basic
+namespace RotationSolver.Engine
 {
 	internal static class DataCenter
 	{
@@ -36,7 +36,15 @@ namespace RotationSolver.Basic
 	}
 }
 
-namespace RotationSolver.Basic.Configuration
+namespace RotationSolver.Engine.State
+{
+	internal static class DataCenter
+	{
+		internal static Job Job { get => Engine.DataCenter.Job; set => Engine.DataCenter.Job = value; }
+	}
+}
+
+namespace RotationSolver.Configuration
 {
 	internal partial class Configs
 	{
@@ -45,18 +53,20 @@ namespace RotationSolver.Basic.Configuration
 		internal string RotationChoice { get; set; } = string.Empty;
 
 		internal ConcurrentDictionary<string, string> RotationConfigurations
-			=> GetRotationConfigurations(DataCenter.Job, RotationChoice);
+			=> GetRotationConfigurations(Engine.DataCenter.Job, RotationChoice);
+
+		internal ConcurrentDictionary<string, ConcurrentDictionary<string, string>> DutyRotationConfigurations { get; } = [];
 	}
 }
 
-namespace RotationSolver.Basic.Rotations
+namespace RotationSolver.Rotations
 {
 	public interface ICustomRotation
 	{
 	}
 }
 
-namespace RotationSolver.Basic.Rotations.Duties
+namespace RotationSolver.Rotations.Duties
 {
 	public class DutyRotation
 	{

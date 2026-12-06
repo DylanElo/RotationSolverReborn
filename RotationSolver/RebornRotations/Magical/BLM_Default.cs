@@ -1,9 +1,8 @@
+using RotationSolver.Rotations.Magical.BlackMage;
+
 namespace RotationSolver.RebornRotations.Magical;
 
-[Rotation("Reborn", CombatType.PvE, GameVersion = "7.57", RotationType = RotationType.Reborn)]
-[SourceCode(Path = "main/RebornRotations/Magical/BLM_Default.cs")]
-
-public class BLM_Default : BlackMageRotation
+public abstract class BLM_Default : BlackMageRotation
 {
 	#region Config Options
 	[RotationConfig(CombatType.PvE, Name = "Use Transpose to Astral Fire before Paradox")]

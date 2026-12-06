@@ -1,7 +1,8 @@
 using System.Reflection;
-using RotationSolver.Basic.Actions;
+using RotationSolver.Engine.Actions;
 using RotationSolver.RebornRotations.Ranged;
-using static RotationSolver.Basic.Data.ActionID;
+using RotationSolver.Rotations.Ranged.Machinist;
+using static RotationSolver.Engine.Data.ActionID;
 
 namespace FightSim;
 
@@ -24,7 +25,7 @@ internal static class MchPandoraBuffQueenCheck
 			if (mode == "robot") Machinist.Gauge.SummonEnd = 110;
 			if (mode is "anchor" or "disabled anchor") Game.Cooldown(AirAnchorPvE).FullAt = 0;
 			if (mode == "saw") Game.Cooldown(ChainSawPvE).FullAt = 0;
-			if (mode == "excavator") Game.Player.Statuses[RotationSolver.Basic.Data.StatusID.ExcavatorReady] = 20;
+			if (mode == "excavator") Game.Player.Statuses[RotationSolver.Engine.Data.StatusID.ExcavatorReady] = 20;
 			if (mode == "disabled anchor") MCH_Reborn.AirAnchorPvE.Config.IsEnabled = false;
 			Game.Step(.01f);
 			rotation.NextGcd();

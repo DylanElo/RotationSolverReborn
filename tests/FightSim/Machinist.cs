@@ -1,7 +1,7 @@
 using Dalamud.Game.ClientState.Objects.Types;
-using RotationSolver.Basic.Data;
-using RotationSolver.Basic.Helpers;
-using static RotationSolver.Basic.Data.ActionID;
+using RotationSolver.Engine.Data;
+using RotationSolver.Engine.Helpers;
+using static RotationSolver.Engine.Data.ActionID;
 
 namespace FightSim;
 

@@ -3,29 +3,29 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
     <NoWarn>CS1591;CS0414;CS0169;CS0649;CS8618;CS0108;CS0114;CS8602;CS8604;CS8600;CS8625</NoWarn>
-    <BrdRotationSource Condition="'$(BrdRotationSource)' == ''">$(MSBuildThisFileDirectory)../../RotationSolver/RebornRotations/Ranged/BRD_Reborn.cs</BrdRotationSource>
-    <MchRebornRotationSource Condition="'$(MchRebornRotationSource)' == ''">$(MSBuildThisFileDirectory)../../RotationSolver/RebornRotations/Ranged/MCH_Reborn.cs</MchRebornRotationSource>
+    <BrdRotationSource Condition="'$(BrdRotationSource)' == ''">$(MSBuildThisFileDirectory)../../RotationSolver/Rotations/Ranged/Bard/BRD_Reborn.cs</BrdRotationSource>
+    <MchRebornRotationSource Condition="'$(MchRebornRotationSource)' == ''">$(MSBuildThisFileDirectory)../../RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn.cs</MchRebornRotationSource>
     <MchSyncRotationSource Condition="'$(MchSyncRotationSource)' == ''">$(MSBuildThisFileDirectory)../../RotationSolver/RebornRotations/Ranged/MCH_SyncPlus.cs</MchSyncRotationSource>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../RotationSolver/Basic/Rotations/Basic/BardRotation.cs" Link="Prod/BardRotation.cs" />
-    <Compile Include="../../RotationSolver/Basic/Helpers/WeaveBudget.cs" Link="Prod/WeaveBudget.cs" />
-    <Compile Include="../../RotationSolver/Basic/Helpers/TargetAvailability.cs" Link="Prod/TargetAvailability.cs" />
+    <Compile Include="../../RotationSolver/Rotations/Ranged/Bard/BardRotation.cs" Link="Prod/BardRotation.cs" />
+    <Compile Include="../../RotationSolver/Engine/Helpers/WeaveBudget.cs" Link="Prod/WeaveBudget.cs" />
+    <Compile Include="../../RotationSolver/Engine/Helpers/TargetAvailability.cs" Link="Prod/TargetAvailability.cs" />
     <Compile Include="../../RotationSolver/Updaters/PlannedMchUtilityWeave.cs" Link="Prod/PlannedMchUtilityWeave.cs" />
     <Compile Include="$(BrdRotationSource)" Link="Prod/BRD_Reborn.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/Ranged/BRD_Plan.cs" Link="Prod/BRD_Plan.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/FRUPad.cs" Link="Prod/FRUPad.cs" />
-    <Compile Include="../../RotationSolver/Basic/Rotations/Basic/MachinistRotation.cs" Link="Prod/MachinistRotation.cs" />
+    <Compile Include="../../RotationSolver/Rotations/Ranged/Machinist/MachinistRotation.cs" Link="Prod/MachinistRotation.cs" />
     <Compile Include="$(MchRebornRotationSource)" Link="Prod/MCH_Reborn.cs" />
     <Compile Include="$(MchSyncRotationSource)" Link="Prod/MCH_SyncPlus.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/Ranged/MCH_Plan.cs" Link="Prod/MCH_Plan.cs" />
-    <Compile Include="../../RotationSolver/Basic/Rotations/Basic/BlackMageRotation.cs" Link="Prod/BlackMageRotation.cs" />
+    <Compile Include="../../RotationSolver/Rotations/Magical/BlackMage/BlackMageRotation.cs" Link="Prod/BlackMageRotation.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/Magical/BLM_Default.cs" Link="Prod/BLM_Default.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/Magical/BLM_SyncPlus.cs" Link="Prod/BLM_SyncPlus.cs" />
     <None Include="timeline.py;gen.py;timelines/*.json" />
-    <Using Include="RotationSolver.Basic" /><Using Include="RotationSolver.Basic.Actions" /><Using Include="RotationSolver.Basic.Attributes" />
-    <Using Include="RotationSolver.Basic.Configuration.RotationConfig" /><Using Include="RotationSolver.Basic.Data" /><Using Include="RotationSolver.Basic.Helpers" />
-    <Using Include="RotationSolver.Basic.Rotations" /><Using Include="RotationSolver.Basic.Rotations.Basic" /><Using Include="Dalamud.Game.ClientState.Objects.Types" />
+    <Using Include="RotationSolver.Engine" /><Using Include="RotationSolver.Engine.State" /><Using Include="RotationSolver.Engine.Actions" /><Using Include="RotationSolver.Engine.Attributes" />
+    <Using Include="RotationSolver.Configuration.RotationConfig" /><Using Include="RotationSolver.Engine.Data" /><Using Include="RotationSolver.Engine.Helpers" />
+    <Using Include="RotationSolver.Rotations" /><Using Include="RotationSolver.Rotations.Magical.BlackMage" /><Using Include="RotationSolver.Rotations.Ranged.Bard" /><Using Include="RotationSolver.Rotations.Ranged.Machinist" /><Using Include="Dalamud.Game.ClientState.Objects.Types" />
     <Using Include="Dalamud.Game.ClientState.JobGauge.Enums" /><Using Include="Dalamud.Interface" /><Using Include="Dalamud.Bindings.ImGui" />
   </ItemGroup>
   <Target Name="MchDecisionSourceFingerprint" BeforeTargets="GetAssemblyAttributes">

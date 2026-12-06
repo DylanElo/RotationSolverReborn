@@ -1,7 +1,8 @@
 using System.Reflection;
-using RotationSolver.Basic.Data;
+using RotationSolver.Engine.Data;
 using RotationSolver.RebornRotations.Ranged;
-using static RotationSolver.Basic.Data.ActionID;
+using RotationSolver.Rotations.Ranged.Machinist;
+using static RotationSolver.Engine.Data.ActionID;
 
 namespace FightSim;
 

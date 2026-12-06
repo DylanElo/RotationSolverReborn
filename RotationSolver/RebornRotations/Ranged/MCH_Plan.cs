@@ -1,4 +1,4 @@
-using RotationSolver.IPC;
+using RotationSolver.Integrations.IPC;
 
 namespace RotationSolver.RebornRotations.Ranged;
 
@@ -60,21 +60,42 @@ public sealed class MCH_Plan : MCH_SyncPlus
 			if (now - _polledAt >= TimeSpan.FromSeconds(PollInterval))
 			{
 				_polledAt = now;
-				_windows = InCombat && BMRPlan_IPCSubscriber.IsEnabled
-					? BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(PlanLookAhead)
-						.Where(a => a.TrackName == "Burst" && a.ModuleType.EndsWith("ClassMCHUtility", StringComparison.Ordinal))
-						.ToList()
-					: [];
+				_windows = [];
+				if (InCombat && BMRPlan_IPCSubscriber.IsEnabled)
+				{
+					foreach (var a in BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(PlanLookAhead))
+					{
+						if (a.TrackName == "Burst" && a.ModuleType.EndsWith("ClassMCHUtility", StringComparison.Ordinal))
+							_windows.Add(a);
+					}
+				}
 				_planSeen = InCombat && (_planSeen || _windows.Count > 0);
 			}
 			var age = (float)(now - _polledAt).TotalSeconds;
-			return _windows.Select(a => new MCHPlanWindow(a.ActivationIn - age, a.WindowEndIn - age, a.OptionName == "WindowWithPotion"))
-				.Where(w => w.EndIn > 0f);
+			List<MCHPlanWindow> windows = [];
+			foreach (var a in _windows)
+			{
+				var candidate = new MCHPlanWindow(a.ActivationIn - age, a.WindowEndIn - age, a.OptionName == "WindowWithPotion");
+				if (candidate.EndIn > 0f)
+					windows.Add(candidate);
+			}
+			return windows;
 		}
 	}
 
-	private MCHPlanWindow? CurrentWindow => Windows.OrderBy(w => w.StartIn).Cast<MCHPlanWindow?>().FirstOrDefault()
-		?? (_planSeen ? NextPhaseWindow : null);
+	private MCHPlanWindow? CurrentWindow
+	{
+		get
+		{
+			MCHPlanWindow? earliest = null;
+			foreach (var w in Windows)
+			{
+				if (earliest == null || w.StartIn < earliest.Value.StartIn)
+					earliest = w;
+			}
+			return earliest ?? (_planSeen ? NextPhaseWindow : null);
+		}
+	}
 
 	private protected override MCHSyncPlusDecision? PlannedDecision()
 	{

@@ -1,5 +1,5 @@
-using RotationSolver.Basic.Actions;
-using RotationSolver.Basic.Data;
+using RotationSolver.Engine.Actions;
+using RotationSolver.Engine.Data;
 using RotationSolver.Updaters;
 
 namespace FightSim;

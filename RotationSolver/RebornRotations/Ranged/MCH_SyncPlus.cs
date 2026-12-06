@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ECommons.DalamudServices;
+using RotationSolver.Rotations.Ranged.Machinist;
 
 namespace RotationSolver.RebornRotations.Ranged;
 
@@ -249,10 +250,24 @@ public class MCH_SyncPlus : MCH_Reborn
 	/// </summary>
 	private bool IsCurrentTargetBoss => SchedulerTarget?.IsBossFromIcon() == true;
 	private bool TargetDying => SchedulerTarget?.IsDying() == true;
+	private static bool ContainsHostileId(ulong id)
+	{
+		foreach (var t in AllHostileTargets)
+			if (t.GameObjectId == id) return true;
+		return false;
+	}
+
+	private static bool HasLivingOtherHostile(ulong? excludeId)
+	{
+		foreach (var t in AllHostileTargets)
+			if (t.GameObjectId != excludeId && !t.IsDying()) return true;
+		return false;
+	}
+
 	private static IBattleChara? QueenTarget
-		=> SchedulerTarget is { IsTargetable: true } target && AllHostileTargets.Any(t => t.GameObjectId == target.GameObjectId)
+		=> SchedulerTarget is { IsTargetable: true } target && ContainsHostileId(target.GameObjectId)
 			? target
-			: HostileTarget is { IsTargetable: true } hostile && AllHostileTargets.Any(t => t.GameObjectId == hostile.GameObjectId)
+			: HostileTarget is { IsTargetable: true } hostile && ContainsHostileId(hostile.GameObjectId)
 				? hostile : null;
 	private static bool HasAttackableQueenTarget => QueenTarget != null;
 	private static float QueenObjectiveIn => QueenTarget is { } target
@@ -403,7 +418,7 @@ public class MCH_SyncPlus : MCH_Reborn
 	// Trash vs boss tracking in dungeons: Automatic and Trust both. Trust still waits for live buffs
 	// on the boss when the party has buff jobs; Automatic drops party sync in dungeons.
 	private bool AutomaticDungeon => (SyncPlusBurstPlan is MCHSyncPlusPlan.Automatic or MCHSyncPlusPlan.TrustParty)
-		&& DataCenter.Territory?.ContentType == RotationSolver.Basic.Data.TerritoryContentType.Dungeons;
+		&& DataCenter.Territory?.ContentType == TerritoryContentType.Dungeons;
 	private bool SynchronizePartyBurst => SyncPlusBurstPlan != MCHSyncPlusPlan.Personal
 		&& !(AutomaticDungeon && SyncPlusBurstPlan == MCHSyncPlusPlan.Automatic) && HasPartyBurstSources;
 	protected override bool TimelineEnabled => UseEncounterTimeline;
@@ -720,7 +735,7 @@ public class MCH_SyncPlus : MCH_Reborn
 	/// still up, throwing away 50 Battery.
 	/// </summary>
 	// A second enemy that is dying too (the P4 pair) is not somewhere for the Queen to go.
-	private bool QueenHasNextTarget => AllHostileTargets.Any(t => t.GameObjectId != QueenTarget?.GameObjectId && !t.IsDying());
+	private bool QueenHasNextTarget => HasLivingOtherHostile(QueenTarget?.GameObjectId);
 
 	/// <summary>P2 opened inside a burst that started before it, with too little of it left for a Wildfire payload.</summary>
 	private bool P2OpeningBuffTail => DataCenter.IsInFRU && SchedulerTarget is { BaseId: 0x459F }
@@ -730,7 +745,7 @@ public class MCH_SyncPlus : MCH_Reborn
 	/// <summary>Preserve target life except when a bounded UR preparation carries Barrel's tokens through the stun.</summary>
 	// No P1 pad lookahead here or on Wildfire: it held the P1 2-minute Wildfire past the buffs and pushed P2's 18s late (sim).
 	protected override bool ShouldHoldBarrel => P2OpeningBuffTail || !PrepareBarrelBeforeRelativity && (TargetEndsBeforeWildfirePayload || TargetDying)
-		&& !AllHostileTargets.Any(t => t != SchedulerTarget && !t.IsDying())
+		&& !HasLivingOtherHostile(SchedulerTarget?.GameObjectId)
 		// Final kill: Full Metal Field lands on the next GCD, at most one GCD away.
 		&& !(FinalKillIn >= GCDTime(1));
 
@@ -801,10 +816,21 @@ public class MCH_SyncPlus : MCH_Reborn
 	{
 		act = null;
 		// Ignore a departing phase's global average only when an actual hostile has enough measured lifetime.
-		var knownLifetime = QueenObjectiveIn >= QueenLifetimeFloor && QueenObjectiveIn < float.MaxValue
-			|| AllHostileTargets.Any(t => t.GameObjectId != QueenTarget?.GameObjectId && t.IsTargetable && !t.IsDying()
-				&& MCHSyncPlusPolicy.ObjectiveIn(t.GetHealthRatio(), t.GetTTK(), MCHSyncPlusPolicy.PhaseObjective(t.BaseId)) is var remaining
-				&& remaining >= RequiredQueenLifetime && remaining < float.MaxValue);
+		var queenTargetId = QueenTarget?.GameObjectId;
+		var knownLifetime = QueenObjectiveIn >= QueenLifetimeFloor && QueenObjectiveIn < float.MaxValue;
+		if (!knownLifetime)
+		{
+			foreach (var t in AllHostileTargets)
+			{
+				if (t.GameObjectId != queenTargetId && t.IsTargetable && !t.IsDying()
+					&& MCHSyncPlusPolicy.ObjectiveIn(t.GetHealthRatio(), t.GetTTK(), MCHSyncPlusPolicy.PhaseObjective(t.BaseId)) is var remaining
+					&& remaining >= RequiredQueenLifetime && remaining < float.MaxValue)
+				{
+					knownLifetime = true;
+					break;
+				}
+			}
+		}
 		if (!HasAttackableQueenTarget || (QueenTarget?.IsDying() == true && !QueenHasNextTarget && !knownLifetime)
 			|| MCHSyncPlusPolicy.ShouldHoldQueenForLifetime(QueenHasNextTarget ? float.NaN : QueenObjectiveIn, QueenLifetimeFloor)
 			|| DowntimeWithin(QueenLifetimeFloor)) return false;
@@ -1165,7 +1191,15 @@ public class MCH_SyncPlus : MCH_Reborn
 			&& Svc.Objects.SearchById(_lastAttackableQueenPhaseObjectId) is IBattleChara fatebreaker
 			&& fatebreaker.GameObjectId == _lastAttackableQueenPhaseObjectId
 			&& fatebreaker.BaseId == 0x459B && fatebreaker.GetHealthRatio() == 0f
-			&& Svc.Objects.OfType<IBattleChara>().Any(t => t.BaseId == 0x459F && t.GetHealthRatio() >= 0.99f);
+			&& HasShivaSpawned();
+
+	private static bool HasShivaSpawned()
+	{
+		foreach (var obj in Svc.Objects)
+			if (obj is IBattleChara t && t.BaseId == 0x459F && t.GetHealthRatio() >= 0.99f)
+				return true;
+		return false;
+	}
 
 	/// <summary>
 	/// Boss-gone actions from the top FRU logs (3/3 kills, P4 downtime ~11:35-12:26): Barrel before the boss
@@ -1380,8 +1414,16 @@ public class MCH_SyncPlus : MCH_Reborn
 		get
 		{
 			// The enemy carrying our Wildfire, which is not the selected target after a switch.
-			var target = AllHostileTargets.FirstOrDefault(t => t.HasStatus(true, StatusID.Wildfire, StatusID.Wildfire_1323))
-				?? SchedulerTarget;
+			IBattleChara? target = null;
+			foreach (var t in AllHostileTargets)
+			{
+				if (t.HasStatus(true, StatusID.Wildfire, StatusID.Wildfire_1323))
+				{
+					target = t;
+					break;
+				}
+			}
+			target ??= SchedulerTarget;
 			// Both target-side ids, matching ObjectHelper's own MCH Wildfire targeting check. Only
 			// StatusID.Wildfire was tested here, so if a pull applies the Wildfire_1323 variant this
 			// reads false, WildfireTargetEnding never trips, and Detonator never fires on a dying

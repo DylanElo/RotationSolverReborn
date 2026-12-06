@@ -25,9 +25,11 @@ AssemblyLoadContext.Default.Resolving += (_, name) =>
 
 var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblyPath);
 const string ns = "RotationSolver.RebornRotations.Ranged.";
+const string mchNs = "RotationSolver.Rotations.Ranged.Machinist.";
+const string brdNs = "RotationSolver.Rotations.Ranged.Bard.";
 var scheduler = assembly.GetType($"{ns}MCHSyncPlusScheduler", true)!;
 var policy = assembly.GetType($"{ns}MCHSyncPlusPolicy", true)!;
-var burstActionPolicy = assembly.GetType($"{ns}MCHBurstActionPolicy", true)!;
+var burstActionPolicy = assembly.GetType($"{mchNs}MCHBurstActionPolicy", true)!;
 var snapshotType = assembly.GetType($"{ns}MCHSyncPlusSnapshot", true)!;
 var decisionType = assembly.GetType($"{ns}MCHSyncPlusDecision", true)!;
 var gateType = assembly.GetType($"{ns}MCHSyncPlusBurstGate", true)!;
@@ -474,7 +476,7 @@ Check("safe uptime releases the timeline Queen hard hold", false,
 Check("unavailable timeline leaves native lifetime guards in control", false,
 	shouldHardHoldQueen.Invoke(null, [false, true])!);
 
-var batteryPolicy = assembly.GetType($"{ns}MCHBatteryPolicy", true)!;
+var batteryPolicy = assembly.GetType($"{mchNs}MCHBatteryPolicy", true)!;
 var wouldOvercap = Method(batteryPolicy, "WouldOvercap");
 Check("FRU 90 Battery plus Air Anchor needs the earlier Queen weave", true,
 	wouldOvercap.Invoke(null, [90, 20])!);
@@ -574,7 +576,7 @@ Check("an unlearned party cadence does not hold Reassemble", false,
 // Reproduce the post-Excavator handoff: Drill is usable while the combo is entering preservation.
 var selectReassembledTool = Method(burstActionPolicy, "SelectReassembledTool");
 var actionIds = AssemblyLoadContext.Default.LoadFromAssemblyName(new AssemblyName("RotationSolver"))
-	.GetType("RotationSolver.Basic.Data.ActionID", true)!;
+	.GetType("RotationSolver.Engine.Data.ActionID", true)!;
 uint ToolId(string name) => Convert.ToUInt32(Enum.Parse(actionIds, name));
 var airAnchorId = ToolId("AirAnchorPvE");
 var drillId = ToolId("DrillPvE");
@@ -624,7 +626,7 @@ IEnumerable<string> CalledMethods(MethodInfo method)
 		};
 	}
 }
-var baseMch = assembly.GetType($"{ns}MCH_Reborn", true)!;
+var baseMch = assembly.GetType($"{mchNs}MCH_Reborn", true)!;
 var generalGcdCalls = CalledMethods(baseMch.GetMethod("GeneralGCD", BindingFlags.Instance | BindingFlags.NonPublic)!).ToList();
 var handoffCall = generalGcdCalls.IndexOf("SelectReassembledTool");
 var comboCall = generalGcdCalls.IndexOf("IsLastComboAction");
@@ -1058,7 +1060,7 @@ Check("Barrel buffs a burst will claim are kept", false, unclaimed.Invoke(null, 
 var syncGeneralAbility = rotationType.GetMethod("GeneralAbility", BindingFlags.Instance | BindingFlags.NonPublic)!;
 Check("Sync owns a GeneralAbility for boss-gone actions", rotationType, syncGeneralAbility.DeclaringType);
 
-var brd = assembly.GetType($"{ns}BRD_Reborn", true)!;
+var brd = assembly.GetType($"{brdNs}BRD_Reborn", true)!;
 var brdGcdCalls = CalledMethods(brd.GetMethod("GeneralGCD", BindingFlags.Instance | BindingFlags.NonPublic)!).ToList();
 Check("Barrage's Refulgent is checked before Resonant Arrow", true,
 	brdGcdCalls.IndexOf("get_HasBarrage") >= 0 && brdGcdCalls.IndexOf("get_HasBarrage") < brdGcdCalls.IndexOf("get_ResonantArrowPvE"));
@@ -1158,7 +1160,7 @@ Check("CT return: 50 Battery + 20 still holds for 100", true, batteryHold.Invoke
 Check("90 Battery, target 100, no generator in 2 GCDs: summon (live 10-27 held 24s)", false, batteryHold.Invoke(null, [90, 100, 0]));
 Check("90 Battery, target 100, Clean Shot next: still waits for 100", true, batteryHold.Invoke(null, [90, 100, 10]));
 Check("80 Battery, target 100, no generator: still holds (gap over 10)", true, batteryHold.Invoke(null, [80, 100, 0]));
-var soloFinale = Method(assembly.GetType($"{ns}BRD_Reborn", true)!, "ShouldUseStandaloneFinale");
+var soloFinale = Method(assembly.GetType($"{brdNs}BRD_Reborn", true)!, "ShouldUseStandaloneFinale");
 Check("BRD CT Finale: 14s left before Stun, 2 Codas, BV cooling", true, soloFinale.Invoke(null, [true, 14f, 2, true]));
 Check("BRD CT Finale: 25s left would expire the buff in downtime", false, soloFinale.Invoke(null, [true, 25f, 3, true]));
 Check("BRD CT Finale: 5s left is too late for P5", false, soloFinale.Invoke(null, [true, 5f, 2, true]));
@@ -1168,7 +1170,7 @@ Check("BRD CT Finale: unknown downtime end", false, soloFinale.Invoke(null, [tru
 Check("BRD CT Finale: not outside FRU CT", false, soloFinale.Invoke(null, [false, 14f, 3, true]));
 Check("BRD CT Finale: old 7.3s interval is inside Stun", false, soloFinale.Invoke(null, [true, 7.3f, 3, true]));
 Check("BRD CT Finale: just before Stun remains eligible", true, soloFinale.Invoke(null, [true, 12.21f, 2, true]));
-var ctReturnIn = Method(assembly.GetType($"{ns}BRD_Reborn", true)!, "CtReturnIn");
+var ctReturnIn = Method(assembly.GetType($"{brdNs}BRD_Reborn", true)!, "CtReturnIn");
 Check("BRD CT return: Return 5s left -> 17.2s", 17.2f, ctReturnIn.Invoke(null, [5f, 0f, 3f]));
 Check("BRD CT return: Stun 6.2s left -> 9.35s, rejected by the new window", 9.35f, ctReturnIn.Invoke(null, [0f, 6.2f, 3f]));
 Check("BRD CT return: no debuffs falls back to BossMod", 3f, ctReturnIn.Invoke(null, [0f, 0f, 3f]));
@@ -1209,7 +1211,7 @@ Check("BRD unknown return cannot extend the successor horizon", 74.4f, codaStart
 Check("BRD large handoff gap cannot delay Minuet without a bound", 70f, codaStart.Invoke(null, [65f, 70f, true]));
 Check("BRD normal Finale has no standalone Paeon recovery gate", false,
     CalledMethods(brd.GetMethod("AttackAbility", BindingFlags.Instance | BindingFlags.NonPublic)!).Contains("CanRecoverCtPaeon"));
-var brdType = assembly.GetType($"{ns}BRD_Reborn", true)!;
+var brdType = assembly.GetType($"{brdNs}BRD_Reborn", true)!;
 var refreshPays = Method(brdType, "BurstEndRefreshPays");
 var dotRefreshed = Method(brdType, "DotRefreshed");
 Check("BRD IJ: same +30% snapshot, 25s left still pays (20s more buffed)", true, refreshPays.Invoke(null, [1.3f, 1.3f, 25f, float.NaN, float.PositiveInfinity]));
@@ -1236,7 +1238,7 @@ Check("BRD IJ per target: Usurper ticking keeps 1.4", 1.4f, nextSnap.Invoke(null
 Check("BRD IJ per target: first sighting reads 1", 1f, nextSnap.Invoke(null, [null, 30f, burst]));
 Check("BRD IJ: timer jump 20s -> 45s is a refresh", true, dotRefreshed.Invoke(null, [20f, 45f]));
 Check("BRD IJ: ticking timer is not", false, dotRefreshed.Invoke(null, [20f, 19.9f]));
-var brdDoTPays = Method(assembly.GetType($"{ns}BRD_Reborn", true)!, "DoTPaysOff");
+var brdDoTPays = Method(assembly.GetType($"{brdNs}BRD_Reborn", true)!, "DoTPaysOff");
 Check("BRD: no DoT 5s before downtime", false, brdDoTPays.Invoke(null, [5f]));
 Check("BRD: DoT 17s before downtime (CT return length)", true, brdDoTPays.Invoke(null, [17f]));
 Check("BRD: DoT with no downtime predicted", true, brdDoTPays.Invoke(null, [float.MaxValue]));

@@ -1,7 +1,7 @@
 using ECommons.DalamudServices;
 using ECommons.GameHelpers;
 using RotationSolver.Commands;
-using RotationSolver.IPC;
+using RotationSolver.Integrations.IPC;
 using RotationSolver.Updaters;
 
 var checks = 0;

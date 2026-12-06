@@ -1,6 +1,6 @@
-using RotationSolver.Basic.Helpers;
+using RotationSolver.Engine.Helpers;
 using RotationSolver.RebornRotations.Ranged;
-using static RotationSolver.Basic.Data.ActionID;
+using static RotationSolver.Engine.Data.ActionID;
 
 namespace FightSim;
 

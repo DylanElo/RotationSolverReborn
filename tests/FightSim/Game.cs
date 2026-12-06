@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Dalamud.Game.ClientState.Objects.Types;
-using RotationSolver.Basic.Helpers;
-using RotationSolver.Basic.Actions;
-using RotationSolver.Basic.Data;
+using RotationSolver.Engine.Helpers;
+using RotationSolver.Engine.Actions;
+using RotationSolver.Engine.Data;
 using SimDateTime = RotationSolver.RebornRotations.DateTime;
 
 namespace FightSim;

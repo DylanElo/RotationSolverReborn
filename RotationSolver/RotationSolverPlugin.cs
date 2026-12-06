@@ -1,6 +1,5 @@
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.DutyState;
-using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using ECommons;
@@ -9,15 +8,13 @@ using ECommons.ImGuiMethods;
 using ECommons.Logging;
 using Lumina.Excel.Sheets;
 using RebornMaterial;
-using RotationSolver.ActionTimeline;
-using RotationSolver.Basic.Configuration;
 using RotationSolver.Commands;
-using RotationSolver.Data;
-using RotationSolver.IPC;
+using RotationSolver.Integrations.ActionTimeline;
+using RotationSolver.Integrations.IPC;
 using RotationSolver.UI;
-using RotationSolver.UI.ExtraWindows;
-using RotationSolver.UI.HighlightTeachingMode;
-using RotationSolver.UI.HighlightTeachingMode.ElementSpecial;
+using RotationSolver.UI.TeachingMode;
+using RotationSolver.UI.TeachingMode.ElementSpecial;
+using RotationSolver.UI.Windows;
 using RotationSolver.Updaters;
 using Player = ECommons.GameHelpers.Player;
 
@@ -42,11 +39,10 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 	public static string Name => "Rotation Solver Reborn";
 	internal static readonly List<DrawingHighlightHotbarBase> _drawingElements = [];
 
-	public static DalamudLinkPayload OpenLinkPayload { get; private set; } = null!;
-	public static DalamudLinkPayload? HideWarningLinkPayload { get; private set; }
 	private static readonly Random _random = new();
 
 	internal static IPCProvider IPCProvider { get; private set; } = null!;
+	private static volatile bool _disposed;
 
 	public RotationSolverPlugin(IDalamudPluginInterface pluginInterface)
 	{
@@ -55,6 +51,12 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		M3.ElementBaseline = 0.75f;
 		M3.Initialize(pluginInterface, Service.Config);
 		M3Tooltip.Handler = ImguiTooltips.ShowTooltip;
+
+		M3Brand.Name = Name;
+		M3Brand.Version = typeof(RotationSolverPlugin).Assembly.GetName().Version?.ToString() ?? string.Empty;
+		M3Brand.FallbackIcon = FontAwesomeIcon.Fire;
+		M3Brand.LogoCornerFraction = 0.047f;
+		M3Brand.SetLogoResource(typeof(RotationSolverPlugin).Assembly, "RotationSolver.Images.Logo.png");
 
 		_dis.Add(new Service());
 
@@ -92,6 +94,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 
 	public async Task LoadAsync(CancellationToken cancellationToken)
 	{
+		_disposed = false;
 		var textureWarmupTask = Svc.Framework.Run(() =>
 		{
 			_ = ThreadLoadImageHandler.TryGetIconTextureWrap(0, true, out _);
@@ -119,22 +122,20 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		catch (Exception ex)
 		{
 			PluginLog.Warning($"Failed to load config: {ex.Message}");
+			BackupUnreadableConfig();
 			Service.Config = new Configs();
 		}
 
 		await OtherConfiguration.InitAsync(cancellationToken);
 
-		try
-		{
-			await textureWarmupTask;
-		}
-		catch (OperationCanceledException)
-		{
-			PluginLog.Warning("Texture warmup was canceled; continuing plugin load.");
-		}
+		await textureWarmupTask;
 
 		await Svc.Framework.Run(() =>
 		{
+			if (_disposed)
+			{
+				return;
+			}
 
 			MajorUpdater.Enable();
 			AutoAttackUpdater.Enable();
@@ -152,23 +153,23 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 			ClientState_TerritoryChanged(Svc.ClientState.TerritoryType);
 
 			ChangeUITranslation();
+		}, cancellationToken);
+	}
 
-			OpenLinkPayload = Svc.Chat.AddChatLinkHandler(0, (guid, seString) =>
+	private static void BackupUnreadableConfig()
+	{
+		try
+		{
+			var file = Svc.PluginInterface.ConfigFile;
+			if (File.Exists(file.FullName) && file.DirectoryName != null)
 			{
-				if (guid == 0)
-				{
-					OpenConfigWindow();
-				}
-			});
-			HideWarningLinkPayload = Svc.Chat.AddChatLinkHandler(1, (guid, seString) =>
-			{
-				if (guid == 0)
-				{
-					Service.Config.HideWarning.Value = true;
-					Svc.Chat.Print("Warning has been hidden.");
-				}
-			});
-		}, CancellationToken.None);
+				File.Copy(file.FullName, Path.Combine(file.DirectoryName, "RotationSolver_LoadFailed.json"), true);
+			}
+		}
+		catch (Exception ex)
+		{
+			PluginLog.Warning($"Failed to back up the unreadable config: {ex.Message}");
+		}
 	}
 
 	private static void DutyState_DutyCompleted(IDutyStateEventArgs e)
@@ -176,6 +177,11 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		var delay = TimeSpan.FromSeconds(_random.Next(4, 6));
 		_ = Svc.Framework.RunOnTick(() =>
 		{
+			if (_disposed)
+			{
+				return;
+			}
+
 			_ = Service.Config.DutyEnd.AddMacro();
 
 			if (Service.Config.AutoOffWhenDutyCompleted)
@@ -188,6 +194,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 	private static void ClientState_TerritoryChanged(uint id)
 	{
 		DataCenter.ResetAllRecords();
+		MacroUpdater.Clear();
 
 		if (id == 0)
 		{
@@ -195,7 +202,12 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 			return;
 		}
 
-		var territory = Service.GetSheet<TerritoryType>().GetRow(id);
+		if (!Service.GetSheet<TerritoryType>().TryGetRow(id, out var territory))
+		{
+			PluginLog.Warning($"Unknown territory id: {id}");
+			return;
+		}
+
 		DataCenter.Territory = new TerritoryInfo(territory);
 
 		try
@@ -244,6 +256,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 			return;
 		}
 
+		M3Window.DefaultDensity = Service.Config.UiCompactLayout ? M3Density.Tight : M3Density.Compact;
 		M3.BeginFrame();
 		windowSystem.Draw();
 	}
@@ -385,6 +398,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 
 	public async ValueTask DisposeAsync()
 	{
+		_disposed = true;
 		MajorUpdater.Dispose();
 
 		ActionTracer.Shutdown();
@@ -399,6 +413,8 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		ActionManagerEx.DisposeInstance();
 		BMRPlanUpdater.Disable();
 		ActionContextMenu.Dispose();
+		IPCProvider?.Dispose();
+		ActionUpdater.Dispose();
 		Svc.PluginInterface.UiBuilder.OpenConfigUi -= OnOpenConfigUi;
 		Svc.PluginInterface.UiBuilder.OpenMainUi -= OnOpenConfigUi;
 		Svc.PluginInterface.UiBuilder.Draw -= OnDraw;
@@ -407,10 +423,6 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		Svc.DutyState.DutyWiped -= DutyState_DutyWiped;
 		Svc.DutyState.DutyCompleted -= DutyState_DutyCompleted;
 		Svc.ClientState.TerritoryChanged -= ClientState_TerritoryChanged;
-
-		Svc.Chat.RemoveChatLinkHandler();
-		OpenLinkPayload = null!;
-		HideWarningLinkPayload = null;
 
 		foreach (var item in _dis)
 		{
@@ -426,6 +438,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		BMRInfo_IPCSubscriber.Dispose();
 		BMRTimeline_IPCSubscriber.Dispose();
 		BMRPlan_IPCSubscriber.Dispose();
+		BMRCrucible_IPCSubscriber.Dispose();
 		Wrath_IPCSubscriber.Dispose();
 
 		await saveLists;

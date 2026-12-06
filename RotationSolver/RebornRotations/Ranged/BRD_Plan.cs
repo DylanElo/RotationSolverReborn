@@ -1,4 +1,5 @@
-using RotationSolver.IPC;
+using RotationSolver.Integrations.IPC;
+using RotationSolver.Rotations.Ranged.Bard;
 
 namespace RotationSolver.RebornRotations.Ranged;
 
@@ -64,19 +65,25 @@ public sealed class BRD_Plan : BRD_Reborn
 			if (now - _polledAt >= TimeSpan.FromSeconds(PollInterval))
 			{
 				_polledAt = now;
-				_windows = InCombat && BMRPlan_IPCSubscriber.IsEnabled
-					? BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(PlanLookAhead)
-						.Where(a => a.TrackName == "Burst" && a.ModuleType.EndsWith("ClassBRDUtility", StringComparison.Ordinal))
-						.ToList()
-					: [];
+				_windows = [];
+				if (InCombat && BMRPlan_IPCSubscriber.IsEnabled)
+				{
+					foreach (var a in BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(PlanLookAhead))
+					{
+						if (a.TrackName == "Burst" && a.ModuleType.EndsWith("ClassBRDUtility", StringComparison.Ordinal))
+							_windows.Add(a);
+					}
+				}
 				_planSeen = InCombat && (_planSeen || _windows.Count > 0);
 			}
 			var age = (float)(now - _polledAt).TotalSeconds;
-			var window = _windows.Select(a => new BRDPlanWindow(a.ActivationIn - age, a.WindowEndIn - age, a.OptionName == "WindowWithPotion"))
-				.Where(w => w.EndIn > 0f)
-				.OrderBy(w => w.StartIn)
-				.Cast<BRDPlanWindow?>()
-				.FirstOrDefault();
+			BRDPlanWindow? window = null;
+			foreach (var a in _windows)
+			{
+				var candidate = new BRDPlanWindow(a.ActivationIn - age, a.WindowEndIn - age, a.OptionName == "WindowWithPotion");
+				if (candidate.EndIn > 0f && (window == null || candidate.StartIn < window.Value.StartIn))
+					window = candidate;
+			}
 			if (window is { StartIn: <= 0f } open)
 			{
 				_windowEnd = now.AddSeconds(open.EndIn);

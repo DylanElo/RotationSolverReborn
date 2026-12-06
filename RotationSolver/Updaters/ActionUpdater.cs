@@ -5,6 +5,7 @@ using ECommons.GameHelpers;
 using ECommons.Logging;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using RotationSolver.Commands;
+using RotationSolver.Integrations.IPC;
 
 namespace RotationSolver.Updaters;
 
@@ -12,10 +13,14 @@ internal static class ActionUpdater
 {
 	internal static DateTime AutoCancelTime { get; set; } = DateTime.MinValue;
 
+	private static readonly EzIPCDisposalToken[] _disposalTokens;
+
 	static ActionUpdater()
 	{
-		_ = EzIPC.Init(typeof(ActionUpdater), "RotationSolverReborn.ActionUpdater");
+		_disposalTokens = EzIPC.Init(typeof(ActionUpdater), "RotationSolverReborn.ActionUpdater");
 	}
+
+	internal static void Dispose() => IPCSubscriber_Common.DisposeAll(_disposalTokens);
 
 	[EzIPCEvent] public static Action<uint> NextGCDActionChanged = delegate { };
 	[EzIPCEvent] public static Action<uint> NextActionChanged = delegate { };
@@ -176,6 +181,10 @@ internal static class ActionUpdater
 				DataCenter.BluSlots[i] = actionManager->GetActiveBlueMageActionInSlot(i);
 			}
 		}
+		else if (DataCenter.BluSlots.AsSpan().ContainsAnyExcept(0u))
+		{
+			Array.Clear(DataCenter.BluSlots);
+		}
 
 		if (DataCenter.IsInDuty)
 		{
@@ -183,6 +192,10 @@ internal static class ActionUpdater
 			{
 				DataCenter.DutyActions[i] = DutyActionManager.GetDutyActionId(i);
 			}
+		}
+		else if (DataCenter.DutyActions.AsSpan().ContainsAnyExcept(0u))
+		{
+			Array.Clear(DataCenter.DutyActions);
 		}
 	}
 
@@ -315,16 +328,10 @@ internal static class ActionUpdater
 			return false;
 		}
 
-		var statusList = Player.Object?.StatusList;
-		if (statusList == null)
-		{
-			return false;
-		}
-
 		var minRemaining = 1 + DataCenter.DefaultGCDRemain;
-		foreach (var status in statusList)
+		foreach (ref readonly var status in Player.Object.GetStatuses())
 		{
-			if (status != null && StatusHelper.LockActions(status) == true && status.RemainingTime > minRemaining)
+			if (StatusHelper.LocksActions(status, minRemaining))
 			{
 				return true;
 			}

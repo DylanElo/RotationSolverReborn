@@ -1,16 +1,17 @@
 ﻿using Dalamud.Game.Command;
 using ECommons.DalamudServices;
-using RotationSolver.Data;
 
 namespace RotationSolver.Commands
 {
 	public static partial class RSCommands
 	{
 		private static readonly HashSet<string> _registeredCommands = [];
+		private static volatile bool _commandsEnabled;
 
 		internal static void Enable()
 		{
 			Disable();
+			_commandsEnabled = true;
 			DataCenter.OnSpecialTypeChanged = specialType => _specialString = specialType.ToSpecialString();
 
 			var helpMessage = $"{UiString.Commands_Rotation.GetDescription()}\n"
@@ -33,6 +34,9 @@ namespace RotationSolver.Commands
 
 		internal static void Disable()
 		{
+			_commandsEnabled = false;
+			started = false;
+			_targetDelayPending = false;
 			foreach (var command in _registeredCommands)
 			{
 				_ = Svc.Commands.RemoveHandler(command);
@@ -68,13 +72,12 @@ namespace RotationSolver.Commands
 				if (parts.Length > 1)
 				{
 					var value = parts[1];
-					if (int.TryParse(value, out var targetingIndex))
+					if (int.TryParse(value, out var parsedIndex))
 					{
-						index = targetingIndex;
+						index = parsedIndex;
 					}
-					else if (Enum.TryParse(typeof(TargetingType), value, true, out var parsedEnumSet))
+					else if (Enum.TryParse<TargetingType>(value, true, out var targetingTypeSet))
 					{
-						var targetingTypeSet = (TargetingType)parsedEnumSet;
 						var idx = Service.Config.TargetingTypes.IndexOf(targetingTypeSet);
 						if (idx >= 0)
 						{
@@ -87,7 +90,7 @@ namespace RotationSolver.Commands
 						}
 						else
 						{
-							Svc.Chat.PrintError($"{targetingTypeSet} is not in TargetingTypes list.");
+							Svc.Chat.PrintError($"{targetingTypeSet} is not in the TargetingTypes list.");
 							return;
 						}
 					}

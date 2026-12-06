@@ -1,9 +1,9 @@
 using System.Reflection;
-using RotationSolver.Basic.Actions;
-using RotationSolver.Basic.Data;
-using RotationSolver.Basic.Rotations;
+using RotationSolver.Engine.Actions;
+using RotationSolver.Engine.Data;
+using RotationSolver.Rotations;
 using RotationSolver.RebornRotations.Ranged;
-using static RotationSolver.Basic.Data.ActionID;
+using static RotationSolver.Engine.Data.ActionID;
 
 namespace FightSim;
 
@@ -174,9 +174,9 @@ internal static class MchQueenDecisionCheck
 			var fixture = new Timeline("native object creation", "MCH", 2000, [actor], [[0, 100, 100]], [], [], [], [], [], 0, [], [], [], "MCH", ["MCH"], []);
 			Reset(0x459F, 100, timeline: fixture);
 			var id = Game.Enemies[0].Chara.GameObjectId;
-			Require(Game.FindObject(id) == null && !RotationSolver.Basic.DataCenter.AllTargets.Any() && !Game.Hostiles.Any(), "future timeline actors are absent from lookup, targetable AllTargets and hostile selection");
+			Require(Game.FindObject(id) == null && !RotationSolver.Engine.State.DataCenter.AllTargets.Any() && !Game.Hostiles.Any(), "future timeline actors are absent from lookup, targetable AllTargets and hostile selection");
 			Game.Step(2);
-			Require(Game.FindObject(id)?.BaseId == 0x459F && RotationSolver.Basic.DataCenter.AllTargets.Single().GameObjectId == id && Game.Hostiles.Single().GameObjectId == id, "the same actor becomes visible to all native object boundaries at its observed creation time");
+			Require(Game.FindObject(id)?.BaseId == 0x459F && RotationSolver.Engine.State.DataCenter.AllTargets.Single().GameObjectId == id && Game.Hostiles.Single().GameObjectId == id, "the same actor becomes visible to all native object boundaries at its observed creation time");
 		});
 		foreach (var lifetime in new[] { 3f, 20f })
 		Case("low crystal HP uses predicted payload lifetime " + lifetime, () =>
@@ -1110,7 +1110,7 @@ internal static class MchQueenDecisionCheck
 		Game.Reset(timeline, new Machinist(.2f, .2f), 0);
 		Game.BaseGcd = 2.5f;
 		Game.Step(now);
-		foreach (var property in typeof(RotationSolver.Basic.Rotations.Basic.MachinistRotation).GetProperties(BindingFlags.Public | BindingFlags.Static))
+		foreach (var property in typeof(RotationSolver.Rotations.Ranged.Machinist.MachinistRotation).GetProperties(BindingFlags.Public | BindingFlags.Static))
 			if (property.GetValue(null) is IBaseAction action)
 			{
 				var defaults = action.Setting.CreateConfig?.Invoke() ?? new ActionConfig();

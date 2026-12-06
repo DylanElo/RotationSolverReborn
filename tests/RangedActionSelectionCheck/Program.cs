@@ -19,17 +19,17 @@ string ReadPath(string path)
     return source;
 }
 string Read(string file) => ReadPath("RotationSolver/RebornRotations/Ranged/" + file + ".cs");
-var brd = CSharpSyntaxTree.ParseText(Read("BRD_Reborn")).GetRoot();
-var mch = CSharpSyntaxTree.ParseText(Read("MCH_Reborn")).GetRoot();
+var brd = CSharpSyntaxTree.ParseText(ReadPath("RotationSolver/Rotations/Ranged/Bard/BRD_Reborn.cs")).GetRoot();
+var mch = CSharpSyntaxTree.ParseText(ReadPath("RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn.cs")).GetRoot();
 var sync = CSharpSyntaxTree.ParseText(Read("MCH_SyncPlus")).GetRoot();
-var bardBase = CSharpSyntaxTree.ParseText(ReadPath("RotationSolver/Basic/Rotations/Basic/BardRotation.cs")).GetRoot();
+var bardBase = CSharpSyntaxTree.ParseText(ReadPath("RotationSolver/Rotations/Ranged/Bard/BardRotation.cs")).GetRoot();
 string Members(SyntaxNode source, string owner, params string[] names)
 {
     var cls = source.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == owner);
     return string.Join("\n", names.Select(name =>
     {
         var member = cls.Members.SingleOrDefault(m => m is MethodDeclarationSyntax d && d.Identifier.Text == name || m is PropertyDeclarationSyntax p && p.Identifier.Text == name);
-        if (member == null && baseline != null && name is "TryApplyDoT" or "CanUseDoT" or "ShouldReserveP4BurstWeave" or "ShouldReserveSongWeave" or "ReserveFruSongWeave" or "TargetLivesForDoT" or "HoldReassembleForChainSawCleave") return "";
+        if (member == null && baseline != null && name is "TryApplyDoT" or "CanUseDoT" or "ShouldReserveP4BurstWeave" or "ShouldReserveSongWeave" or "ReserveFruSongWeave" or "TargetLivesForDoT" or "HoldReassembleForChainSawCleave" or "CountCodas" or "FullMetalFieldWithoutWildfire" or "CanPrepareBarrelBeforeDowntime" or "HoldQueenForWildfireWeave") return "";
         if (member == null) throw new Exception($"Required production method missing: {owner}.{name}");
         var body = member.ToString();
         Console.WriteLine($"SOURCE {owner}.{name} {Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body)))[..12]}");
@@ -44,8 +44,8 @@ var nativeBard = "class NativeBardDefaults {" + Members(bardBase, "BardRotation"
     + " public static void Apply(FakeAction a) { var s=a.Setting; switch(a.ID){"
     + string.Join("", nativeBardActions.Select(a => $"case ActionID.{a}: Modify{a}(ref s); break;"))
     + "} a.Setting=s; if(s.CreateConfig!=null)a.Config=s.CreateConfig(); } }\n";
-var production = nativeBard + "class Brd : Boundary {" + brdConstants + Members(brd, "BRD_Reborn", "GeneralGCD", "EmergencyAbility", "AttackAbility", "FinalKillDump", "BurstBuffEndsWithin", "ChargesCapInDowntime", "BurstEndsNextGcd", "ShouldReserveP4BurstWeave", "ShouldReserveSongWeave", "ReserveFruSongWeave", "TwoStackPPBeforeEmpyreal", "CanUseApexArrow", "TryApplyDoT", "CanUseDoT", "DoTPaysOff", "TargetLivesForDoT", "BurstEndRefreshPays", "DotSnapshotOn", "TrackDotSnapshots", "NextDotSnapshot", "DotRefreshed", "BuffSnapshotOn", "FinaleWeight") + "}\n"
-    + "class Mch : Boundary {" + Members(mch, "MCH_Reborn", "GeneralGCD", "AttackAbility", "HoldReassembleForChainSawCleave") + "}\n"
+var production = nativeBard + "class Brd : Boundary {" + brdConstants + Members(brd, "BRD_Reborn", "GeneralGCD", "EmergencyAbility", "AttackAbility", "FinalKillDump", "BurstBuffEndsWithin", "ChargesCapInDowntime", "BurstEndsNextGcd", "ShouldReserveP4BurstWeave", "ShouldReserveSongWeave", "ReserveFruSongWeave", "TwoStackPPBeforeEmpyreal", "CanUseApexArrow", "TryApplyDoT", "CanUseDoT", "DoTPaysOff", "TargetLivesForDoT", "BurstEndRefreshPays", "DotSnapshotOn", "TrackDotSnapshots", "NextDotSnapshot", "DotRefreshed", "BuffSnapshotOn", "FinaleWeight", "CountCodas") + "}\n"
+    + "class Mch : Boundary {" + Members(mch, "MCH_Reborn", "GeneralGCD", "AttackAbility", "HoldReassembleForChainSawCleave", "FullMetalFieldWithoutWildfire", "CanPrepareBarrelBeforeDowntime", "HoldQueenForWildfireWeave") + "}\n"
     + "class Sync : Mch {" + string.Join(" ", sync.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == "MCH_SyncPlus").Members.OfType<FieldDeclarationSyntax>().Where(f => f.Modifiers.Any(SyntaxKind.ConstKeyword) && f.ToString().Contains(" Final")).Select(f => f.ToString())) + Members(sync, "MCH_SyncPlus", "GeneralGCD", "AttackAbility") + "}\n"
     + Whole(mch, "MCHBurstActionPolicy") + "\n" + Whole(sync, "MCHSyncPlusPolicy");
 var actions = Regex.Matches(production, @"\b\w+PvE\b").Select(m => m.Value).Distinct().Order().ToArray();

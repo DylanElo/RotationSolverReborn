@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ECommons.DalamudServices;
+using RotationSolver.Rotations.Melee.Samurai;
 
 namespace RotationSolver.RebornRotations.Melee;
 
@@ -149,7 +150,7 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 	}
 
 	private bool AutomaticDungeon => SyncPlusBurstPlan == SAMSyncPlusPlan.Automatic
-		&& DataCenter.Territory?.ContentType == RotationSolver.Basic.Data.TerritoryContentType.Dungeons;
+		&& DataCenter.Territory?.ContentType == TerritoryContentType.Dungeons;
 	private bool SynchronizePartyBurst => SyncPlusBurstPlan != SAMSyncPlusPlan.Personal
 		&& !AutomaticDungeon && HasPartyBurstSources;
 	private bool TimelineEnabled => UseEncounterTimeline;
@@ -426,8 +427,20 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 	{
 		var candidate = action.Target.Target;
 		if (candidate?.GameObjectId == Player?.GameObjectId)
-			candidate = action.Target.AffectedTargets.FirstOrDefault(t => t.GameObjectId == SchedulerTarget?.GameObjectId)
-				?? action.Target.AffectedTargets.FirstOrDefault();
+		{
+			IBattleChara? first = null;
+			candidate = null;
+			foreach (var t in action.Target.AffectedTargets)
+			{
+				first ??= t;
+				if (t.GameObjectId == SchedulerTarget?.GameObjectId)
+				{
+					candidate = t;
+					break;
+				}
+			}
+			candidate ??= first;
+		}
 		if (candidate == null || !candidate.IsEnemy()) return false;
 
 		var previousTarget = _burstCandidateTarget;

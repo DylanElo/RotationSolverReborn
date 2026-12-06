@@ -1,5 +1,5 @@
 global using System.ComponentModel;
-global using RotationSolver.Basic.Data;
+global using RotationSolver.Engine.Data;
 global using RotationSolver.Data;
 global using RotationSolver;
 
@@ -93,6 +93,7 @@ namespace RotationSolver.Data
     public enum JobRole { None, Ranged }
     public static class DataCenter
     {
+        public static JobRole Role => JobRole.Ranged;
         public static Action<SpecialCommandType>? OnSpecialTypeChanged;
         public static bool State, IsPvP, IsPvPStateEnabled, IsManual, IsTargetOnly, IsAutoDuty, IsHenched, PvPAutomationBlocked;
         public static bool Replay, AutoFace = true;
@@ -100,7 +101,7 @@ namespace RotationSolver.Data
         public static float SpecialTimeLeft = -1;
         public static TargetingType? TargetingTypeOverride;
         public static TargetingType TargetingType => TargetingTypeOverride ?? Service.Config.TargetingTypes[Service.Config.TargetingIndex];
-        public static RotationSolver.IPC.IpcStateOverrides? IpcOverrides;
+        public static RotationSolver.Integrations.IPC.IpcStateOverrides? IpcOverrides;
         public static SpecialCommandType SpecialType;
         public static bool IsInDutyReplay() => Replay;
         public static bool AutoFaceTargetOnActionSetting() => AutoFace;
@@ -108,7 +109,7 @@ namespace RotationSolver.Data
         public static void ResetAllRecords() => Resets++;
     }
 }
-namespace RotationSolver.IPC
+namespace RotationSolver.Integrations.IPC
 {
     public sealed class IpcStateOverrides { }
     public static class Wrath_IPCSubscriber { public static int Releases; public static void Release() => Releases++; }
@@ -121,6 +122,8 @@ namespace RotationSolver.Commands
 {
     public static partial class RSCommands
     {
+        private static bool started = false;
+        private static bool _targetDelayPending = false;
         public static (OtherCommandType Type, string Extra)? LastOther;
         private static void DoOtherCommand(OtherCommandType type, string extra) => LastOther = (type, extra);
     }

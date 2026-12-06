@@ -3,8 +3,8 @@
 // from the real source, with the line it mirrors noted; everything that would ask the game asks Game instead.
 using System.Numerics;
 using FightSim;
-using RotationSolver.Basic.Data;
-using RotationSolver.Basic.Rotations;
+using RotationSolver.Engine.Data;
+using RotationSolver.Rotations;
 
 namespace Dalamud.Game.ClientState.JobGauge.Enums
 {
@@ -64,8 +64,8 @@ namespace Dalamud.Game.ClientState.Objects.Types
 		public float TotalCastTime { get; set; }
 		public float CurrentCastTime { get; set; }
 		/// <summary>Remaining seconds per status (own statuses only: the sim tracks no one else's on enemies).</summary>
-		public Dictionary<RotationSolver.Basic.Data.StatusID, float> Statuses { get; } = [];
-		public Dictionary<RotationSolver.Basic.Data.StatusID, byte> Stacks { get; } = [];
+		public Dictionary<RotationSolver.Engine.Data.StatusID, float> Statuses { get; } = [];
+		public Dictionary<RotationSolver.Engine.Data.StatusID, byte> Stacks { get; } = [];
 		public bool IsTargetable => GameObjectId == 1 || FightSim.Game.Hostiles.Contains(this);
 		public bool IsDead => GameObjectId == 1 && FightSim.Game.Timeline.PlayerDebuffs.Any(d => d.Name == "Dead" && FightSim.Game.Now >= d.Start && FightSim.Game.Now < d.End);
 		public Func<float> HealthRatio { get; init; } = () => 1f;
@@ -73,7 +73,7 @@ namespace Dalamud.Game.ClientState.Objects.Types
 	}
 }
 
-namespace RotationSolver.Basic.Attributes
+namespace RotationSolver.Engine.Attributes
 {
 	public enum ConfigUnitType { None, Seconds, Degree, Yalms, Percent, Pixels }
 
@@ -99,7 +99,7 @@ namespace RotationSolver.Basic.Attributes
 	public sealed class RangeAttribute(float min, float max, ConfigUnitType unit, float speed = 0.005f) : Attribute { }
 }
 
-namespace RotationSolver.Basic.Configuration.RotationConfig
+namespace RotationSolver.Configuration.RotationConfig
 {
 	[AttributeUsage(AttributeTargets.Property)]
 	public sealed class RotationConfigAttribute(CombatType type) : Attribute
@@ -112,7 +112,7 @@ namespace RotationSolver.Basic.Configuration.RotationConfig
 	}
 }
 
-namespace RotationSolver.Basic.Data
+namespace RotationSolver.Engine.Data
 {
 	public enum CombatType : byte { None, PvP, PvE, Both }
 	public enum TerritoryContentType : byte { None, Raids, Dungeons, Trials, UltimateRaids }
@@ -125,10 +125,10 @@ namespace RotationSolver.Basic.Data
 		float ActivationIn, float WindowEndIn, int Target, int TargetParam);
 }
 
-namespace RotationSolver.Basic.Actions
+namespace RotationSolver.Engine.Actions
 {
 	using Dalamud.Game.ClientState.Objects.Types;
-	using RotationSolver.Basic.Helpers;
+	using RotationSolver.Engine.Helpers;
 
 	public interface IAction
 	{
@@ -164,6 +164,7 @@ namespace RotationSolver.Basic.Actions
 		public bool IsFriendly { get; set; }
 		public uint UnlockedByQuestID { get; set; }
 		public SpecialActionType SpecialType { get; set; }
+		public float FixedMoveDistance { get; set; }
 		public uint ObjectBasedMovementObjectOID { get; set; }
 		public ActionID[]? ComboIds { get; set; }
 		public ActionID[]? ComboIdsNot { get; set; }
@@ -395,10 +396,10 @@ namespace RotationSolver.Basic.Actions
 	}
 }
 
-namespace RotationSolver.Basic.Helpers
+namespace RotationSolver.Engine.Helpers
 {
 	using Dalamud.Game.ClientState.Objects.Types;
-	using RotationSolver.Basic.Actions;
+	using RotationSolver.Engine.Actions;
 	// Sim stand-in for the production HP-history tracker: reads the sim's own HP record on the sim clock.
 	internal static class TimeToKillTracker
 	{
@@ -510,7 +511,7 @@ namespace RotationSolver.Basic.Helpers
 	}
 }
 
-namespace RotationSolver.Basic
+namespace RotationSolver.Engine.State
 {
 	using Dalamud.Game.ClientState.Objects.Types;
 
@@ -544,22 +545,25 @@ namespace RotationSolver.Basic
 		public static int NumberOfAllHostilesInMaxRange => Game.Hostiles.Count;
 		public static bool IsMoving => false; // ponytail: movement is not in the timeline
 		public static bool IsExtremeCastingSpecialIndicator() => false; // M10S only
-		public static RotationSolver.Basic.Data.TerritoryInfo? Territory => new(RotationSolver.Basic.Data.TerritoryContentType.UltimateRaids);
+		public static RotationSolver.Engine.Data.TerritoryInfo? Territory => new(RotationSolver.Engine.Data.TerritoryContentType.UltimateRaids);
 		public static uint TerritoryID => Game.IsInFRU ? 1238u : 0u;
 		public static float CalculatedActionAhead => Math.Max(0f, DefaultGCDTotal * Game.ActionAhead); // the user's Action6Head
 		public static ActionID LastComboAction => (Game.Job as FightSim.Machinist)?.LastComboAction ?? ActionID.None;
 		public static float ComboTime => (Game.Job as FightSim.Machinist)?.ComboTime ?? 0f;
 	}
 
+}
+namespace RotationSolver.Engine
+{
 	internal static class Service
 	{
 		public static ActionID GetAdjustedActionId(ActionID id) => Game.Job.Adjusted(id);
 	}
 }
 
-namespace RotationSolver.IPC
+namespace RotationSolver.Integrations.IPC
 {
-	using RotationSolver.Basic.Data;
+	using RotationSolver.Engine.Data;
 
 	/// <summary>BossMod's plan, from the timeline's plan windows (RotationSolver/IPC/BMRPlan_IPCSubscriber.cs).</summary>
 	internal static class BMRPlan_IPCSubscriber
@@ -589,28 +593,34 @@ namespace RotationSolver.RebornRotations
 	}
 }
 
-namespace RotationSolver.Basic.Rotations.Basic
+namespace RotationSolver.Rotations.Ranged.Bard
 {
 	public partial class BardRotation
 	{
 		internal static FightSim.BardGauge JobGauge => FightSim.Bard.Gauge;
 	}
 
+}
+namespace RotationSolver.Rotations.Ranged.Machinist
+{
 	public partial class MachinistRotation
 	{
 		internal static FightSim.MachinistGauge JobGauge => FightSim.Machinist.Gauge;
 		}
 		
+}
+namespace RotationSolver.Rotations.Magical.BlackMage
+{
 		public partial class BlackMageRotation
 		{
 			internal static FightSim.BlackMageGauge JobGauge => FightSim.BlackMage.Gauge;
 	}
 }
 
-namespace RotationSolver.Basic.Rotations
+namespace RotationSolver.Rotations
 {
 	using Dalamud.Game.ClientState.Objects.Types;
-	using RotationSolver.Basic.Actions;
+	using RotationSolver.Engine.Actions;
 
 	/// <summary>
 	/// CustomRotation's statics and hooks the rotations use, and the parts of its dispatcher (CustomRotation_Invoke,

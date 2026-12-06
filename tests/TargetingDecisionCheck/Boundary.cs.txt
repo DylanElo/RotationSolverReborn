@@ -2,7 +2,7 @@
 // to native FindHostile. This harness does not emulate action range or LOS filtering.
 class IBattleChara {
  public ulong GameObjectId,OwnerId; public IBattleChara? TargetObject; public Name Name=new(); public bool Immune; public unsafe void* Struct()=>(void*)1; public bool IsConditionCannotTarget()=>false; public bool IsSpecialExceptionImmune()=>Immune; public bool IsSpecialImmune()=>false; public bool IsOthersPlayersMob()=>false; public bool IsBozjanCEMob()=>false; public bool IsTopPriorityNamedHostile()=>false; public uint BaseId,NameId,CurrentHp=100,MaxHp=100,Fate; public bool IsTargetable=true,Party,Alliance,Special,Forlorn,M9,M10,Occult,Wildfire,Stopped; public int Icon; public float HitboxRadius=1,Distance; public Vector3 Position; public Status[] StatusList=[]; public EventHandlerContent Event; public BattleNpcSubKind Kind;
- public int GetNamePlateIcon()=>Icon;public bool IsAllianceMember()=>Alliance;public bool IsParty()=>Party;
+ public int GetNamePlateIcon()=>Icon;public bool IsAllianceMember()=>Alliance;public bool IsParty()=>Party;public bool HasPriorityStatus()=>false;public bool HasInvincibleStatus()=>Immune;
  public bool TreasureDungeonPrio()=>Special;public bool IsForlorn()=>Forlorn;public bool IsM9SavagePriority()=>M9;public bool IsM10SavagePriority()=>M10;public bool IsSpecialInclusionPriority()=>Special;public bool IsOccultCEMob()=>Occult;
  public bool HasStatus(bool own,StatusID status)=>Wildfire;public bool IsNamed(NPCName name)=>false; public bool IsEnemy()=>true;public uint FateId()=>Fate;public EventHandlerContent GetEventType()=>Event;public BattleNpcSubKind GetBattleNPCSubKind()=>Kind;public float DistanceToPlayer()=>Distance;public bool IsJobs(int[] jobs)=>false;
 }

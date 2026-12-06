@@ -32,29 +32,29 @@ static class Scenarios {
  Reset();nw.Position=new(102.99f,0,85);Check("inside spot tolerance keeps NW",1,veil,rest,sw,nw);nw.Position=new(100,0,85);
  Reset();Check("null candidate enumerable",0,null!);
  Reset();
- var eligible=new[]{veil,rest,sw}.Where(c=>TargetHelper.ValidityCheck(c,[],[])).ToArray();
+ var eligible=new[]{veil,rest,sw}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).ToArray();
  Check("native membership retains targetless SW when NW excluded",2,eligible);
- Reset();Service.Config.FilterStopMark2=true;
- eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],[1])).ToArray();
+ Reset();Service.Config.FilterStopMark2=true;nw.Stopped=true;
+ eligible=MarkingHelper.FilterStopCharacters(new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],null))).ToArray();
  Check("native membership and stop filtering advance to SW",2,eligible);
 
  Reset();nw.Immune=true;
- eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],[])).ToArray();
+ eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).ToArray();
  Check("native immune guard removes NW before ranking",2,eligible);
  Reset();nw.NameId=123;
- eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[123],[])).ToArray();
+ eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[123],null)).ToArray();
  Check("native blacklist removes NW before ranking",2,eligible);nw.NameId=0;
  Reset();nw.IsTargetable=false;
- eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],[])).ToArray();
+ eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).ToArray();
  Check("native untargetable guard advances to SW",2,eligible);
  Reset();nw.CurrentHp=1;
- eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],[])).ToArray();
+ eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).ToArray();
  Check("native one-HP immunity guard advances to SW",2,eligible);
  Reset();DataCenter.IsInFRU=false;
- eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],[])).ToArray();
+ eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).ToArray();
  Check("outside FRU restrictive targetless membership unchanged",0,eligible);
  Reset();DataCenter.IsInFRU=false;veil.TargetObject=Player.Object;
- eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],[])).ToArray();
+ eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).ToArray();
  Check("outside FRU engaged target membership unchanged",4,eligible);veil.TargetObject=null;
 #if TARGET_AVAILABILITY
  var frost=new IBattleChara{GameObjectId=10,BaseId=0x45A9,CurrentHp=2003,MaxHp=10000};

@@ -1,4 +1,4 @@
-using RotationSolver.Basic.Helpers;
+using RotationSolver.Engine.Helpers;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.Loader;
@@ -127,14 +127,14 @@ if (args.Length == 1)
     MethodInfo Method(string type, string method) => assembly.GetType(type, true)!.GetMethod(method, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)!;
     var execute = Method("RotationSolver.Commands.RSCommands", "DoAction");
     var data = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(Path.GetDirectoryName(path)!, "RotationSolver.dll"));
-    var guard = data.GetType("RotationSolver.Basic.DataCenter", true)!.GetMethod("TryUseWithinWeaveLimit", BindingFlags.Static | BindingFlags.NonPublic)!;
+    var guard = data.GetType("RotationSolver.Engine.State.DataCenter", true)!.GetMethod("TryUseWithinWeaveLimit", BindingFlags.Static | BindingFlags.NonPublic)!;
     Check("production final execution uses tested shared guard", Calls(execute).Any(m => m.Name == guard.Name && m.DeclaringType == guard.DeclaringType));
     Check("production shared execution calls actual budget TryUse", Calls(guard).Any(m => m.Name == "TryUse" && m.DeclaringType?.Name == "WeaveBudget"));
     Check("UseAction observer reaches native accepted-request recorder", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "UseOriginal")).Any(m => m.Name == "ObserveAccepted"));
     Check("native BMR UseActionLocation path reaches same observer", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "UseActionLocationDetour")).Any(m => m.Name == "ObserveAccepted"));
     Check("native accepted-request observer records budget before effects", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "ObserveAccepted")).Any(m => m.Name == "RecordRequest" && m.DeclaringType?.Name == "WeaveBudget"));
-    Check("effect handler settles actual native sequence", Calls(Method("RotationSolver.Watcher", "ActionFromSelf")).Any(m => m.Name == "Record" && m.DeclaringType?.Name == "WeaveBudget"));
-    var idleGuard = data.GetType("RotationSolver.Basic.DataCenter", true)!.GetMethod("RefreshWeaveBudget", BindingFlags.Static | BindingFlags.NonPublic)!;
+    Check("effect handler settles actual native sequence", Calls(Method("RotationSolver.Engine.Watcher", "ActionFromSelf")).Any(m => m.Name == "Record" && m.DeclaringType?.Name == "WeaveBudget"));
+    var idleGuard = data.GetType("RotationSolver.Engine.State.DataCenter", true)!.GetMethod("RefreshWeaveBudget", BindingFlags.Static | BindingFlags.NonPublic)!;
     Check("native idle boundary checks both casting and animation lock", Calls(idleGuard).Any(m => m.Name == "get_IsCasting") && Calls(idleGuard).Any(m => m.Name == "get_AnimationLock"));
     Check("native idle boundary calls tested budget refresh", Calls(idleGuard).Any(m => m.Name == "RefreshIdleWindow"));
 }

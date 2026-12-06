@@ -74,6 +74,9 @@ class Boundary {
  public List<StatusInfo> Buffs=new(); public List<Song> Coda=new(); public Song Song; public bool InCombat=true;
  public Dictionary<ulong,(float Remain,float Snapshot)> _dots=new();
  public IBattleChara? CurrentTarget=new(),Player=new(){Position=Vector3.Zero}; public List<IBattleChara> AllHostileTargets=new();
+ public IBattleChara? HostileTarget=>CurrentTarget;
+ public IBattleChara? SchedulerTarget=>CurrentTarget??HostileTarget;
+ public bool FinalPandoraFieldBeforeOverheatEnds=>false;
  public HashSet<ActionID> Held=new(); public ActionID LastAction,LastGCD,LastCombo;
  public MCHSyncPlusWildfireWeave WildfireWeave=MCHSyncPlusWildfireWeave.Other;
  public bool UptimeForDoT=>BMRDowntimeIn>=8;

@@ -148,7 +148,7 @@ public sealed class BLM_SyncPlus : BLM_Default
 	}
 
 	private bool AutomaticDungeon => SyncPlusBurstPlan == BLMSyncPlusPlan.Automatic
-		&& DataCenter.Territory?.ContentType == RotationSolver.Basic.Data.TerritoryContentType.Dungeons;
+		&& DataCenter.Territory?.ContentType == TerritoryContentType.Dungeons;
 	private bool SynchronizePartyBurst => SyncPlusBurstPlan != BLMSyncPlusPlan.Personal
 		&& !AutomaticDungeon && HasPartyBurstSources;
 	private bool TimelineEnabled => UseEncounterTimeline;

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ECommons.DalamudServices;
+using RotationSolver.Rotations.Melee.Viper;
 
 namespace RotationSolver.RebornRotations.Melee;
 
@@ -151,7 +152,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	}
 
 	private bool AutomaticDungeon => SyncPlusBurstPlan == VPRSyncPlusPlan.Automatic
-		&& DataCenter.Territory?.ContentType == RotationSolver.Basic.Data.TerritoryContentType.Dungeons;
+		&& DataCenter.Territory?.ContentType == TerritoryContentType.Dungeons;
 	private bool SynchronizePartyBurst => SyncPlusBurstPlan != VPRSyncPlusPlan.Personal
 		&& !AutomaticDungeon && HasPartyBurstSources;
 	private bool TimelineEnabled => UseEncounterTimeline;
@@ -552,8 +553,20 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		var candidate = action.Target.Target;
 		// Self-centred attacks value a hostile they actually affect, rather than the player target.
 		if (candidate?.GameObjectId == Player?.GameObjectId)
-			candidate = action.Target.AffectedTargets.FirstOrDefault(t => t.GameObjectId == SchedulerTarget?.GameObjectId)
-				?? action.Target.AffectedTargets.FirstOrDefault();
+		{
+			IBattleChara? first = null;
+			candidate = null;
+			foreach (var t in action.Target.AffectedTargets)
+			{
+				first ??= t;
+				if (t.GameObjectId == SchedulerTarget?.GameObjectId)
+				{
+					candidate = t;
+					break;
+				}
+			}
+			candidate ??= first;
+		}
 		if (candidate == null) return false;
 
 		var previousTarget = _burstCandidateTarget;
