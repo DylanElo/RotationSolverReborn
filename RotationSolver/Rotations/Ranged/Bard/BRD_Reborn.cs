@@ -72,10 +72,11 @@ public class BRD_Reborn : BardRotation
 	private bool PaddingFatebreaker => PadFatebreaker && FRUPad.Padding(CurrentTarget, CombatTime);
 
 	/// <summary>
-	/// A DoT or Iron Jaws pays back the potency it gives up against a filler after ~8s of ticks (Stormbite: -120 vs Burst Shot,
-	/// ~46 per tick with Hawk's Eye procs). Closer to a BossMod downtime it is a loss: top FRU Bards skip them on the CT return.
+	/// A DoT or Iron Jaws pays back the potency it gives up against a filler after ~8s of ticks for Stormbite/Iron Jaws
+	/// (-120 vs Burst Shot, ~46 per tick with Hawk's Eye procs) and ~5s for Caustic Bite (-70 vs Burst Shot). Closer to a
+	/// BossMod downtime it is a loss: top FRU Bards skip them on the CT return.
 	/// </summary>
-	// ponytail: one break-even for all DoTs (Caustic pays back sooner, ~5s); BossMod downtime only, not target deaths.
+	internal const float CausticDoTBreakEven = 5f;
 	internal const float DoTBreakEven = 8f;
 
 	internal static bool DoTPaysOff(float downtimeIn) => downtimeIn >= DoTBreakEven;
@@ -1220,7 +1221,7 @@ public class BRD_Reborn : BardRotation
 	private bool TryApplyDoT(out IAction? act)
 	{
 		act = null;
-		if (!UptimeForDoT) return false;
+		if (!(BMRDowntimeIn >= CausticDoTBreakEven)) return false;
 		var openerDots = InCombat && CombatTime <= 7.5f;
 		return (StormbitePvE.EnoughLevel && CanUseDoT(StormbitePvE, out act, skipStatusProvideCheck: openerDots))
 			|| (CausticBitePvE.EnoughLevel && CanUseDoT(CausticBitePvE, out act, skipStatusProvideCheck: openerDots))
@@ -1230,9 +1231,10 @@ public class BRD_Reborn : BardRotation
 
 	private bool CanUseDoT(IBaseAction action, out IAction? act, bool skipStatusProvideCheck = false, float? refreshWithin = null)
 	{
+		var breakEven = action == CausticBitePvE || action == VenomousBitePvE ? CausticDoTBreakEven : DoTBreakEven;
 		// Final kill: a fresh DoT or Iron Jaws refresh only beats Burst Shot with more ticks left than the dump window
 		// (live 10-17: Iron Jaws 4.8s before Pandora died).
-		if (FinalKillIn <= FinalKillDumpWindow)
+		if (FinalKillIn <= FinalKillDumpWindow || !(BMRDowntimeIn >= breakEven))
 		{
 			act = null;
 			return false;
@@ -1241,7 +1243,8 @@ public class BRD_Reborn : BardRotation
 		var canTarget = setting.CanTarget;
 		var jaws = action == IronJawsPvE;
 		// Filter before native resolution: a dying or already-dotted first target must not hide another eligible enemy.
-		setting.CanTarget = t => canTarget(t) && TargetLivesForDoT(t)
+		setting.CanTarget = t => canTarget(t)
+			&& (breakEven == DoTBreakEven ? TargetLivesForDoT(t) : t.GetTTK() is not (> 0f and < CausticDoTBreakEven))
 			&& (jaws || ((!DOTBoss || t.IsBossFromIcon())
 				&& t.WillStatusEndGCD(0, 0, true, setting.TargetStatusProvide ?? [])))
 			&& (refreshWithin == null || t.WillStatusEnd(refreshWithin.Value, true, setting.TargetStatusProvide ?? []));

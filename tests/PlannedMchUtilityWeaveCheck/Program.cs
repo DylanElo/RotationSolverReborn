@@ -19,6 +19,8 @@ var supported = Method("RotationSolver.Updaters.PlannedMchUtilityWeave", "IsSupp
 var reserve = Method("RotationSolver.Updaters.PlannedMchUtilityWeave", "ShouldReserveUtilityWindow");
 var holdGcd = Method("RotationSolver.Updaters.PlannedMchUtilityWeave", "ShouldHoldGcdForUtility");
 var reservable = Method("RotationSolver.Updaters.PlannedMchUtilityWeave", "CanReserveBrdUtility");
+var mchReservable = Method("RotationSolver.Updaters.PlannedMchUtilityWeave", "CanReserveMchUtility");
+var protectedHandoff = Method("RotationSolver.Updaters.PlannedMchUtilityWeave", "IsProtectedHandoff");
 var holdAbility = Method("RotationSolver.Updaters.PlannedMchUtilityWeave", "ShouldHoldAbilityForUtility");
 var checks = 0;
 void Check(string scenario, object[] inputs, int expected)
@@ -68,6 +70,37 @@ foreach (var (name, nativeOwner, id, target, param, option, equivalent, expected
 	if ((bool)reservable.Invoke(null, [nativeOwner, id, target, param, option, equivalent])! != expected) throw new Exception(name);
 	checks++;
 }
+foreach (var (name, nativeOwner, id, target, param, option, equivalent, expected) in new[] {
+	("native Tactician", true, 16889u, 0, 0, "Use88", false, true),
+	("native Dismantle", true, 2887u, 0, 0, "Use", false, true),
+	("legacy fallback cannot hold GCD for MCH utility", false, 16889u, 0, 0, "Use88", false, false),
+	("conditional Tactician already covered by equivalent buff", true, 16889u, 0, 0, "Use88IfNotActive", true, false),
+	("conditional Tactician without equivalent buff", true, 16889u, 0, 0, "Use88IfNotActive", false, true),
+	("unconditional Tactician preserves native condition", true, 16889u, 0, 0, "Use88", true, true),
+	("MCH target override stays with native executor", true, 2887u, 1, 0, "Use", false, false),
+	("BRD utility rejected by MCH reserve", true, 7408u, 0, 0, "Use", false, false) })
+{
+	if ((bool)mchReservable.Invoke(null, [nativeOwner, id, target, param, option, equivalent])! != expected) throw new Exception(name);
+	checks++;
+}
+var actionIdType = protectedHandoff.GetParameters()[1].ParameterType;
+foreach (var (name, nextName, lastName, expected) in new[] {
+	("MCH Wildfire next", "WildfirePvE", "None", true),
+	("MCH Hypercharge next", "HyperchargePvE", "None", true),
+	("MCH Wildfire last", null, "WildfirePvE", true),
+	("BRD BattleVoice next", "BattleVoicePvE", "None", true),
+	("BRD RadiantFinale next", "RadiantFinalePvE", "None", true),
+	("BRD RagingStrikes next", "RagingStrikesPvE", "None", true),
+	("BRD BattleVoice last", null, "BattleVoicePvE", true),
+	("BRD RadiantFinale last", null, "RadiantFinalePvE", true),
+	("BRD RagingStrikes last does not block follow-up", null, "RagingStrikesPvE", false),
+	("ordinary GCD not protected", "HeavyShotPvE", "HeavyShotPvE", false) })
+{
+	uint? nextId = nextName == null ? null : Convert.ToUInt32(Enum.Parse(actionIdType, nextName));
+	var lastAction = Enum.Parse(actionIdType, lastName);
+	if ((bool)protectedHandoff.Invoke(null, [nextId, lastAction])! != expected) throw new Exception(name);
+	checks++;
+}
 foreach (var (name, start, end, gcd, expectedReserve, expectedHold) in new[] {
 	("upcoming narrow Minne saves weave", .3f, .7f, 1f, true, false),
 	("GCD immediately before Minne yields until utility accepted", .1f, .5f, 0f, true, true),
@@ -105,10 +138,12 @@ if (!Calls(queue).Contains(capability)) throw new Exception("Legacy planner queu
 if (!Calls(queue).Contains(brdCapability)) throw new Exception("BRD planner must suppress duplicate native execution");
 if (!Calls(queue).Contains(reserve) || !Calls(queue).Contains(holdGcd)) throw new Exception("Live BRD planner does not reserve weave slots and narrow windows");
 if (!Calls(queue).Contains(reservable)) throw new Exception("Live BRD lookahead ignores tested native ownership or eligibility");
+if (!Calls(queue).Contains(mchReservable)) throw new Exception("Live MCH lookahead ignores tested native ownership or eligibility");
+if (!Calls(endpoint).Contains(protectedHandoff)) throw new Exception("Live IPC endpoint does not use tested burst handoff policy");
 if (!Calls(queue).Contains(holdAbility)) throw new Exception("Live BRD lookahead allows first filler to lock out urgent utility");
 if (!Calls(endpoint).Contains(supported)) throw new Exception("Live IPC does not use tested job allowlist");
 if (endpoint.GetCustomAttributesData().All(a => a.AttributeType.Name != "EzIPCAttribute")) throw new Exception("Weave gate is not exposed over IPC");
-checks += 9;
+checks += 11;
 Console.WriteLine($"PASS {checks} BRD/MCH native planner weave and integration checks against {path}");
 
 static List<MethodBase> Calls(MethodInfo method)

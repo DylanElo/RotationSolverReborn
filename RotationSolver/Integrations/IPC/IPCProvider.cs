@@ -29,8 +29,8 @@ namespace RotationSolver.Integrations.IPC
 		public int PlannedMchUtilityWeave(uint actionId, float animationLock, float deadline)
 		{
 			DataCenter.RefreshWeaveBudget(ActionUpdater.NextGCDAction != null);
-			var protectedHandoff = ActionUpdater.NextAction?.AdjustedID is (uint)ActionID.WildfirePvE or (uint)ActionID.HyperchargePvE
-				|| DataCenter.LastAction == ActionID.WildfirePvE;
+			var protectedHandoff = Updaters.PlannedMchUtilityWeave.IsProtectedHandoff(
+				ActionUpdater.NextAction?.AdjustedID, DataCenter.LastAction);
 			var decision = Updaters.PlannedMchUtilityWeave.Decide(
 				Service.Config.UseBmrPlan && DataCenter.State && !DataCenter.IsTargetOnly
 					&& !Service.Config.TeachingMode

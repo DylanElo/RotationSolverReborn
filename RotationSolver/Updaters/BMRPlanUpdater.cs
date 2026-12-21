@@ -106,7 +106,7 @@ internal static class BMRPlanUpdater
 		}
 
 		var now = Stopwatch.GetTimestamp();
-		var pollInterval = DataCenter.InCombat && DataCenter.Job == ECommons.ExcelServices.Job.BRD
+		var pollInterval = DataCenter.InCombat && DataCenter.Job is ECommons.ExcelServices.Job.BRD or ECommons.ExcelServices.Job.MCH
 			? .25 : FallbackPollIntervalSeconds;
 		if (_dirty || _lastPollTimestamp == 0 || Stopwatch.GetElapsedTime(_lastPollTimestamp, now).TotalSeconds >= pollInterval)
 		{
@@ -134,18 +134,24 @@ internal static class BMRPlanUpdater
 		var rotationActions = RotationUpdater.CurrentRotationActions ?? [];
 		var dutyActions = DataCenter.CurrentDutyRotation?.AllActions ?? [];
 		var nativeBrdWeaveOwner = BMRPlan_IPCSubscriber.HasNativeBrdWeaveOwner;
+		var nativeMchWeaveOwner = BMRPlan_IPCSubscriber.HasNativeMchWeaveOwner;
 		var reservationHorizon = ActionUpdater.NextGCDAction == null ? DataCenter.DefaultGCDTotal : DataCenter.DefaultGCDRemain;
 		DataCenter.BMRReservedUtilityActions.Clear();
 		DataCenter.BMRUtilityGcdHold = false;
 		DataCenter.BMRUtilityAbilityHold = false;
-		if (DataCenter.InCombat && DataCenter.Job == ECommons.ExcelServices.Job.BRD)
+		if (DataCenter.InCombat && DataCenter.Job is ECommons.ExcelServices.Job.BRD or ECommons.ExcelServices.Job.MCH)
 		{
+			var isBrd = DataCenter.Job == ECommons.ExcelServices.Job.BRD;
+			var rangeMitActive = StatusHelper.PlayerHasStatus(false, StatusHelper.RangePhysicalDefense);
 			foreach (var planned in actions)
 			{
 				// Lookahead cannot resolve dispel/target conditions; reserve only native self utilities.
-				if (!PlannedMchUtilityWeave.CanReserveBrdUtility(nativeBrdWeaveOwner, planned.ActionId,
-						planned.Target, planned.TargetParam, planned.OptionName,
-						StatusHelper.PlayerHasStatus(false, StatusHelper.RangePhysicalDefense))
+				var canReserve = isBrd
+					? PlannedMchUtilityWeave.CanReserveBrdUtility(nativeBrdWeaveOwner, planned.ActionId,
+						planned.Target, planned.TargetParam, planned.OptionName, rangeMitActive)
+					: PlannedMchUtilityWeave.CanReserveMchUtility(nativeMchWeaveOwner, planned.ActionId,
+						planned.Target, planned.TargetParam, planned.OptionName, rangeMitActive);
+				if (!canReserve
 					|| !PlannedMchUtilityWeave.ShouldReserveUtilityWindow(planned.ActivationIn - elapsedSincePoll,
 						planned.WindowEndIn - elapsedSincePoll, reservationHorizon)) continue;
 				var utility = ((ActionID)planned.ActionId).GetActionFromID(false, rotationActions, dutyActions);
@@ -175,8 +181,6 @@ internal static class BMRPlanUpdater
 		{
 			return;
 		}
-
-		var nativeMchWeaveOwner = BMRPlan_IPCSubscriber.HasNativeMchWeaveOwner;
 
 		foreach (var planned in actions)
 		{

@@ -21,6 +21,18 @@ internal static class PlannedMchUtilityWeave
 			&& !(actionId == (uint)ActionID.TroubadourPvE
 				&& optionName.EndsWith("IfNotActive", StringComparison.Ordinal) && equivalentActive);
 
+	internal static bool CanReserveMchUtility(bool nativeOwner, uint actionId, int target, int targetParam,
+		string optionName, bool equivalentActive)
+		=> nativeOwner && (actionId is (uint)ActionID.TacticianPvE or (uint)ActionID.DismantlePvE)
+			&& target == 0 && targetParam == 0
+			&& !(actionId == (uint)ActionID.TacticianPvE
+				&& optionName.EndsWith("IfNotActive", StringComparison.Ordinal) && equivalentActive);
+
+	internal static bool IsProtectedHandoff(uint? nextActionId, ActionID lastAction)
+		=> nextActionId is (uint)ActionID.WildfirePvE or (uint)ActionID.HyperchargePvE
+				or (uint)ActionID.BattleVoicePvE or (uint)ActionID.RadiantFinalePvE or (uint)ActionID.RagingStrikesPvE
+			|| lastAction is ActionID.WildfirePvE or ActionID.BattleVoicePvE or ActionID.RadiantFinalePvE;
+
 	internal static bool ShouldReserveUtilityWindow(float activationIn, float windowEndIn, float gcdRemain)
 		=> float.IsFinite(activationIn) && float.IsFinite(windowEndIn) && float.IsFinite(gcdRemain)
 			&& windowEndIn > 0 && activationIn <= windowEndIn

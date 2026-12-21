@@ -282,7 +282,7 @@ public partial class BardRotation
 		setting.UnlockedByQuestID = 66624;
 		setting.CreateConfig = () => new ActionConfig()
 		{
-			AoeCount = 3,
+			AoeCount = 2,
 		};
 	}
 
