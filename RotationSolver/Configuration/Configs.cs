@@ -54,11 +54,13 @@ internal partial class Configs : IPluginConfiguration, IM3Settings
 	public bool ControlWindowLinkAutoFull { get; set; } = false;
 	public bool ControlWindowLinkManualCleave { get; set; } = false;
 
-	public bool IsMainWindowLock { get; set; } = false;
-
 	private const float OldDefaultSpacing = 1.5f;
 
 	public bool SpacingDefaultUpdated { get; set; } = false;
+
+	public Dictionary<string, float> WindowOpacities { get; set; } = [];
+
+	public Dictionary<string, float> WindowBlurs { get; set; } = [];
 
 	bool IM3Settings.UiDescriptionTooltips => !UiInlineDescriptions;
 
@@ -168,6 +170,12 @@ internal partial class Configs : IPluginConfiguration, IM3Settings
 				}
 			}
 		}
+	}
+
+	internal void NormalizeWindowAppearance()
+	{
+		WindowOpacities = UI.WindowAppearanceStore.NormalizeOpacities(WindowOpacities);
+		WindowBlurs = UI.WindowAppearanceStore.NormalizeBlurs(WindowBlurs);
 	}
 
 	internal void UpdateSpacingDefault()

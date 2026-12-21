@@ -39,7 +39,7 @@ foreach (var alias in new[] { Service.COMMAND, Service.ALTCOMMAND })
     Check(alias + " whitespace opens config", RotationSolverPlugin.OpenCount == opens + 2);
     commands.Dispatch(alias + " aUtO");
     Check(alias + " mixed-case Auto enters production Auto state", DataCenter.State && !DataCenter.IsManual && !DataCenter.IsTargetOnly && !DataCenter.IsAutoDuty);
-    Check(alias + " Auto resets cancel timer", ActionUpdater.AutoCancelTime == DateTime.MinValue);
+    Check(alias + " Auto resets cancel timer", ActionUpdater.AutoCancelTick == 0);
     ActionUpdater.NextAction = new object(); ActionUpdater.NextGCDAction = new object();
     Service.CanMove = false;
     var resets = DataCenter.Resets; var releases = Wrath_IPCSubscriber.Releases;

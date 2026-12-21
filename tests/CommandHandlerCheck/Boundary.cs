@@ -116,7 +116,7 @@ namespace RotationSolver.Integrations.IPC
 }
 namespace RotationSolver.Updaters
 {
-    public static class ActionUpdater { public static object? NextAction, NextGCDAction; public static DateTime AutoCancelTime; }
+    public static class ActionUpdater { public static object? NextAction, NextGCDAction; public static long AutoCancelTick; }
 }
 namespace RotationSolver.Commands
 {

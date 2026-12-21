@@ -1221,8 +1221,9 @@ public class BRD_Reborn : BardRotation
 	{
 		act = null;
 		if (!UptimeForDoT) return false;
-		return (StormbitePvE.EnoughLevel && CanUseDoT(StormbitePvE, out act))
-			|| (CausticBitePvE.EnoughLevel && CanUseDoT(CausticBitePvE, out act))
+		var openerDots = InCombat && CombatTime <= 7.5f;
+		return (StormbitePvE.EnoughLevel && CanUseDoT(StormbitePvE, out act, skipStatusProvideCheck: openerDots))
+			|| (CausticBitePvE.EnoughLevel && CanUseDoT(CausticBitePvE, out act, skipStatusProvideCheck: openerDots))
 			|| (!StormbitePvE.EnoughLevel && CanUseDoT(WindbitePvE, out act))
 			|| (!CausticBitePvE.EnoughLevel && CanUseDoT(VenomousBitePvE, out act));
 	}

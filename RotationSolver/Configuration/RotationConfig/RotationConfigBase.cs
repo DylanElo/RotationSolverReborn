@@ -167,7 +167,6 @@ internal abstract class RotationConfigBase : IRotationConfig
 			Order = int.MaxValue;
 			Tooltip = string.Empty;
 		}
-
 		Reload();
 	}
 
@@ -274,7 +273,10 @@ internal abstract class RotationConfigBase : IRotationConfig
 		}
 		catch (Exception ex)
 		{
-			PluginLog.Error($"Failed to convert type: {ex.Message}");
+			if (!type.IsEnum || ex is not FormatException)
+			{
+				PluginLog.Error($"Failed to convert type: {ex.Message}");
+			}
 			try
 			{
 				_property.SetValue(currentRotation, ChangeType(DefaultValue, type));
@@ -312,9 +314,7 @@ internal abstract class RotationConfigBase : IRotationConfig
 				}
 			}
 
-			// Log a warning and return the default value if no match is found
-			PluginLog.Warning($"Invalid enum value '{value}' for type '{type.Name}'. Using default value.");
-			return Enum.GetValues(type).GetValue(0) ?? throw new InvalidOperationException($"No default value available for enum type '{type.Name}'.");
+			throw new FormatException($"Invalid enum value '{value}' for type '{type.Name}'.");
 		}
 		else if (type == typeof(bool))
 		{

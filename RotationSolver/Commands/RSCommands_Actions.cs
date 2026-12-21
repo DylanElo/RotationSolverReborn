@@ -13,7 +13,7 @@ namespace RotationSolver.Commands
 		private static TimeSpan _clickDelay = TimeSpan.Zero;
 		private static bool _lastState;
 		private static bool started = false;
-		internal static DateTime _lastUsedTime = DateTime.MinValue;
+		internal static long _lastUsedTick = long.MinValue;
 		internal static uint _lastActionID;
 		internal static bool _lastActionIsBaseAction;
 		private static float _lastCountdownTime = 0;
@@ -149,7 +149,7 @@ namespace RotationSolver.Commands
 					_clickDelay = RandomSeconds(Service.Config.ClickingDelay.X, Service.Config.ClickingDelay.Y);
 					_lastActionID = nextAction.AdjustedID;
 					_lastActionIsBaseAction = nextAction is IBaseAction;
-					_lastUsedTime = DateTime.Now;
+					_lastUsedTick = Environment.TickCount64;
 
 					try
 					{
@@ -376,7 +376,7 @@ namespace RotationSolver.Commands
 						CancelState();
 					}
 
-					ActionUpdater.AutoCancelTime = DateTime.MinValue;
+					ActionUpdater.AutoCancelTick = 0;
 					return;
 				}
 
@@ -385,10 +385,10 @@ namespace RotationSolver.Commands
 					return;
 				}
 
-				if (ActionUpdater.AutoCancelTime != DateTime.MinValue &&
+				if (ActionUpdater.AutoCancelTick != 0 &&
 					(!DataCenter.State || DataCenter.InCombat))
 				{
-					ActionUpdater.AutoCancelTime = DateTime.MinValue;
+					ActionUpdater.AutoCancelTick = 0;
 				}
 
 				var currentJob = Player.Job;
@@ -401,14 +401,14 @@ namespace RotationSolver.Commands
 					(Service.Config.AutoOffCutScene && !DataCenter.IsAutoDuty && Svc.Condition[ConditionFlag.OccupiedInCutSceneEvent]) ||
 					(Service.Config.AutoOffSwitchClass && jobChanged) ||
 					(Service.Config.CancelStateOnCombatBeforeCountdown && Service.CountDownTime > 0.2f && DataCenter.InCombat) ||
-					(ActionUpdater.AutoCancelTime != DateTime.MinValue && DateTime.Now > ActionUpdater.AutoCancelTime))
+					(ActionUpdater.AutoCancelTick != 0 && Environment.TickCount64 > ActionUpdater.AutoCancelTick))
 				{
 					if (DataCenter.State)
 					{
 						CancelState();
 					}
 
-					ActionUpdater.AutoCancelTime = DateTime.MinValue;
+					ActionUpdater.AutoCancelTick = 0;
 					return;
 				}
 
@@ -418,7 +418,7 @@ namespace RotationSolver.Commands
 					return;
 				}
 
-				if (Service.Config.AutoOnYes && !DataCenter.State)
+				if (Service.Config.AutoOnYes && !DataCenter.State && TargetUpdater.UpdatedThisFrame)
 				{
 					HashSet<ulong>? targetedIds = null;
 

@@ -10,7 +10,7 @@ using RotationSolver.UI.SearchableConfigs;
 
 namespace RotationSolver.UI.Windows;
 
-internal sealed class FirstStartTutorialWindow : Window
+internal sealed class FirstStartTutorialWindow : M3Window
 {
 	private const ImGuiWindowFlags BaseFlags = ImGuiWindowFlags.NoTitleBar
 		| ImGuiWindowFlags.NoCollapse
@@ -98,8 +98,6 @@ internal sealed class FirstStartTutorialWindow : Window
 	private static bool _practiceToggle = PracticeToggleDefault;
 	private static float _practiceSlider = PracticeSliderDefault;
 
-	private M3Style.Scope _theme;
-
 	public FirstStartTutorialWindow()
 		: base("Rotation Solver Reborn Tutorial###rsrFirstStartTutorial", BaseFlags)
 	{
@@ -119,7 +117,7 @@ internal sealed class FirstStartTutorialWindow : Window
 			new("UI Customization", FontAwesomeIcon.Palette, Chapter.GettingStarted,
 				"Every RSR window takes its colors from a single accent color. Pick one you like and set the text and element sizes; this tour updates as you go.",
 				DrawAppearance,
-				[new("Open the UI page", MainWindowTab.UI)]),
+				[new("Open the Appearance page", MainWindowTab.Appearance)]),
 
 			new("Turning RSR on", FontAwesomeIcon.PowerOff, Chapter.GettingStarted,
 				"RSR is always in one of a few modes. It does nothing until autorotation is activated, and it can switch itself off again after combat.",
@@ -153,7 +151,7 @@ internal sealed class FirstStartTutorialWindow : Window
 			new("Overlays", FontAwesomeIcon.Desktop, Chapter.Configure,
 				"Optional windows that show what RSR is doing, and teaching mode, which lights up the next action on your hotbars.",
 				DrawOverlaysStep,
-				[new("Open the UI page", MainWindowTab.UI)]),
+				[new("Open the Windows page", MainWindowTab.Windows), new("Open the Appearance page", MainWindowTab.Appearance)]),
 
 			new("Lists and duties", FontAwesomeIcon.ListUl, Chapter.Configure,
 				"Lists that tell every job how to react to certain statuses and actions, plus switches for specific kinds of content.",
@@ -214,21 +212,11 @@ internal sealed class FirstStartTutorialWindow : Window
 		base.OnClose();
 	}
 
-	public override void PreDraw()
+	protected override void PreDrawThemed()
 	{
-		_theme = M3Style.Push(M3Window.DefaultDensity);
-
 		var viewport = ImGui.GetMainViewport();
 		ImGui.SetNextWindowSize(Vector2.Min(PreferredSize * M3.Scale, viewport.Size * 0.9f), ImGuiCond.FirstUseEver);
 		ImGui.SetNextWindowPos(viewport.Pos + (viewport.Size * 0.5f), ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
-		base.PreDraw();
-	}
-
-	public override void PostDraw()
-	{
-		base.PostDraw();
-		_theme.Dispose();
-		_theme = default;
 	}
 
 	public override void Draw()
@@ -332,12 +320,12 @@ internal sealed class FirstStartTutorialWindow : Window
 		var textY = origin.Y + ((height - textHeight) * 0.5f);
 		using (ImRaii.PushFont(M3.HeadlineSmall))
 		{
-			drawList.AddText(new Vector2(textX, textY), M3.U32(s.OnSurface), M3Navigation.Truncate(title, textWidth));
+			drawList.AddText(new Vector2(textX, textY), M3.TextU32(s.OnSurface), M3Navigation.Truncate(title, textWidth));
 		}
 
 		using (ImRaii.PushFont(M3.TitleMedium))
 		{
-			drawList.AddText(new Vector2(textX, textY + titleHeight + (2f * scale)), M3.U32(s.Primary), M3Navigation.Truncate(subtitle, textWidth));
+			drawList.AddText(new Vector2(textX, textY + titleHeight + (2f * scale)), M3.TextU32(s.Primary), M3Navigation.Truncate(subtitle, textWidth));
 		}
 	}
 
@@ -453,7 +441,7 @@ internal sealed class FirstStartTutorialWindow : Window
 				var color = current ? s.OnSecondaryContainer
 					: done ? M3.Alpha(s.OnSurface, 0.9f)
 					: M3.Alpha(s.OnSurfaceVariant, 0.85f);
-				drawList.AddText(new Vector2(textX, center.Y - (labelSize.Y * 0.5f)), M3.U32(color), label);
+				drawList.AddText(new Vector2(textX, center.Y - (labelSize.Y * 0.5f)), M3.TextU32(color), label);
 			}
 			else if (hovered)
 			{
@@ -478,7 +466,7 @@ internal sealed class FirstStartTutorialWindow : Window
 	{
 		using var font = ImRaii.PushFont(M3.LabelSmall);
 		var text = number.ToString();
-		drawList.AddText(center - (ImGui.CalcTextSize(text) * 0.5f), M3.U32(color), text);
+		drawList.AddText(center - (ImGui.CalcTextSize(text) * 0.5f), M3.TextU32(color), text);
 	}
 
 	private void DrawPage(float height)
@@ -552,7 +540,7 @@ internal sealed class FirstStartTutorialWindow : Window
 		var textTop = origin.Y + ((height - textHeight) * 0.5f);
 		using (ImRaii.PushFont(M3.LabelSmall))
 		{
-			drawList.AddText(new Vector2(textX, textTop), M3.U32(s.Primary), M3Navigation.Truncate(overline, textWidth));
+			drawList.AddText(new Vector2(textX, textTop), M3.TextU32(s.Primary), M3Navigation.Truncate(overline, textWidth));
 		}
 
 		using (ImRaii.PushFont(M3.HeadlineSmall))
@@ -563,7 +551,7 @@ internal sealed class FirstStartTutorialWindow : Window
 		ImGui.SetCursorScreenPos(new Vector2(origin.X, origin.Y + height));
 		ImGui.Dummy(new Vector2(width, M3.Space1));
 
-		using (ImRaii.PushColor(ImGuiCol.Text, M3.Alpha(s.OnSurfaceVariant, 0.95f)))
+		using (ImRaii.PushColor(ImGuiCol.Text, M3.TextColor(s.OnSurfaceVariant, 0.95f)))
 		{
 			ImGui.TextWrapped(step.Summary);
 		}
@@ -669,7 +657,7 @@ internal sealed class FirstStartTutorialWindow : Window
 		var labelGap = 6f * scale;
 		var blockTop = top + ((height - (labelSize.Y + labelGap + barHeight)) * 0.5f);
 
-		ImGui.GetWindowDrawList().AddText(new Vector2(left + ((width - labelSize.X) * 0.5f), blockTop), M3.U32(s.OnSurfaceVariant, 0.9f), label);
+		ImGui.GetWindowDrawList().AddText(new Vector2(left + ((width - labelSize.X) * 0.5f), blockTop), M3.TextU32(s.OnSurfaceVariant, 0.9f), label);
 
 		var fraction = M3Motion.Approach("##tutorial_progress", (_stepIndex + 1) / (float)_steps.Length, M3Motion.EmphasisedDuration);
 		ImGui.SetCursorScreenPos(new Vector2(left, blockTop + labelSize.Y + labelGap));
@@ -738,7 +726,7 @@ internal sealed class FirstStartTutorialWindow : Window
 		}
 
 		Gap(8f);
-		DrawNote("All of these are on the UI page too: the color, sizes and descriptions under Customize UI, and the tips under Information.");
+		DrawNote("All of these are on the Appearance page too: the color, sizes and descriptions under Customize UI, and the tips under Information.");
 	}
 
 	private static void DrawModes()
@@ -768,7 +756,7 @@ internal sealed class FirstStartTutorialWindow : Window
 				"From chat or a macro: /rotation Auto, /rotation Manual, /rotation TargetOnly and /rotation Off. /rsr works anywhere /rotation does.",
 				"The state window: /rotation Control opens a small Auto / Manual / Off switch you can leave on screen.",
 				"The server info bar: the RSR entry at the top of the screen shows the current state, and clicking it cycles through states.",
-				"The Control window (UI page) puts the state, the rotation's status and the special commands on screen during combat.");
+				"The Control window (Windows page) puts the state, the rotation's status and the special commands on screen during combat.");
 
 			Gap(4f);
 			if (M3Widgets.Button("##tutorial_open_state_window", "Open the state window", M3ButtonStyle.Tonal, FontAwesomeIcon.ToggleOn))
@@ -886,10 +874,10 @@ internal sealed class FirstStartTutorialWindow : Window
 		var textTop = origin.Y + ((height - textHeight) * 0.5f);
 		using (ImRaii.PushFont(M3.TitleMedium))
 		{
-			drawList.AddText(new Vector2(textX, textTop), M3.U32(accent), M3Navigation.Truncate(name, textWidth));
+			drawList.AddText(new Vector2(textX, textTop), M3.TextU32(accent), M3Navigation.Truncate(name, textWidth));
 		}
 
-		drawList.AddText(new Vector2(textX, textTop + titleHeight + (2f * scale)), M3.U32(s.OnSurfaceVariant, 0.9f),
+		drawList.AddText(new Vector2(textX, textTop + titleHeight + (2f * scale)), M3.TextU32(s.OnSurfaceVariant, 0.9f),
 			M3Navigation.Truncate(subtitle, textWidth));
 
 		ImGui.SetCursorScreenPos(new Vector2(origin.X + width - buttonWidth, origin.Y + ((height - M3Widgets.ButtonHeight) * 0.5f)));
@@ -907,7 +895,7 @@ internal sealed class FirstStartTutorialWindow : Window
 		var description = FirstParagraph(rotation.Description ?? attributes?.Description);
 		if (description.Length > 0)
 		{
-			using var color = ImRaii.PushColor(ImGuiCol.Text, M3.Alpha(s.OnSurfaceVariant, 0.95f));
+			using var color = ImRaii.PushColor(ImGuiCol.Text, M3.TextColor(s.OnSurfaceVariant, 0.95f));
 			ImGui.TextWrapped(description);
 		}
 	}
@@ -994,7 +982,7 @@ internal sealed class FirstStartTutorialWindow : Window
 		}
 
 		Gap(4f);
-		using var color = ImRaii.PushColor(ImGuiCol.Text, M3.Alpha(M3.Scheme.OnSurfaceVariant, 0.95f));
+		using var color = ImRaii.PushColor(ImGuiCol.Text, M3.TextColor(M3.Scheme.OnSurfaceVariant, 0.95f));
 		ImGui.TextWrapped(current switch
 		{
 			0 => "Off: single-target actions only. The safest choice near enemies you must not pull.",
@@ -1024,7 +1012,7 @@ internal sealed class FirstStartTutorialWindow : Window
 		var types = Service.Config.TargetingTypes;
 		if (types.Count == 0)
 		{
-			using var color = ImRaii.PushColor(ImGuiCol.Text, M3.Alpha(s.OnSurfaceVariant, 0.95f));
+			using var color = ImRaii.PushColor(ImGuiCol.Text, M3.TextColor(s.OnSurfaceVariant, 0.95f));
 			ImGui.TextWrapped("The list is empty. RSR fills in its defaults the first time it needs a rule.");
 			return;
 		}
@@ -1074,7 +1062,7 @@ internal sealed class FirstStartTutorialWindow : Window
 				Service.Config.TeachingMode);
 		}
 
-		DrawNote("Sizes, colors and locks for all of these are on the UI page, along with the server info bar entry and toast notifications.");
+		DrawNote("Sizes and locks for all of these are on the Windows page. Colors, the server info bar entry and toast notifications are on the Appearance page.");
 	}
 
 	private static void DrawListsStep()
@@ -1405,7 +1393,7 @@ internal sealed class FirstStartTutorialWindow : Window
 		var y = origin.Y + ((height - textHeight) * 0.5f);
 		foreach (var line in lines)
 		{
-			drawList.AddText(new Vector2(origin.X + padding.X, y), M3.U32(s.OnSurface, 0.95f), M3Navigation.Truncate(line, textWidth));
+			drawList.AddText(new Vector2(origin.X + padding.X, y), M3.TextU32(s.OnSurface, 0.95f), M3Navigation.Truncate(line, textWidth));
 			y += lineHeight + lineGap;
 		}
 

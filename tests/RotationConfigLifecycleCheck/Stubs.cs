@@ -1,5 +1,10 @@
 using System.Collections.Concurrent;
 
+namespace RebornMaterial
+{
+	internal record M3Segment(string Label);
+}
+
 namespace ECommons.ExcelServices
 {
 	internal enum Job : byte

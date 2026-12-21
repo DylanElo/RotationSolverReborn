@@ -532,6 +532,7 @@ internal static class RotationUpdater
 		}
 
 		CurrentRotationActions = rotation.AllActions;
+		_actionsRefreshTick = Environment.TickCount64;
 	}
 
 	internal static string ResolveRetiredRotationChoice(string configuredRotationName)

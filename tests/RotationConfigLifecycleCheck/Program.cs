@@ -17,11 +17,13 @@ var plusConfigs = new RotationConfigSet(plus);
 
 Assert(classic.BurstPlan == ClassicPlan.Default, "Classic did not fall back from the Plus-only dormant value.");
 Assert(plus.BurstPlan == PlusPlan.Saved, "Unselected Plus did not load its own persisted value during construction.");
-Assert(classicValues[nameof(ClassicRotation.BurstPlan)] == "Automatic (FRU + dungeons)", "Classic's dormant Plus-only value was not normalized, or constructing Plus overwrote it again.");
+Assert(classicValues[nameof(ClassicRotation.BurstPlan)] == "Automatic (timeline + dungeons)", "Constructing rotations rewrote Classic's dormant value.");
 Assert(!classicValues.ContainsKey(nameof(PlusRotation.PlusOnlyPlan)), "Constructing Plus wrote its unique enum key into the selected Classic bucket.");
-Assert(plusValues[nameof(PlusRotation.PlusOnlyPlan)] == "Plus-only default", "Plus's enum default was not persisted in Plus's own bucket.");
+Assert(!plusValues.ContainsKey(nameof(PlusRotation.PlusOnlyPlan)), "Constructing Plus eagerly persisted its enum default.");
 Assert(plusConfigs.Single(config => config.Name == nameof(PlusRotation.PlusOnlyPlan)).IsDefault,
-	"A persisted enum description was not recognized as its declared default.");
+	"An absent enum configuration was not recognized as its declared default.");
+var plusCombo = (RotationConfigCombo)plusConfigs.Single(config => config.Name == nameof(PlusRotation.BurstPlan));
+Assert(plusCombo.IsSegmented && plusCombo.Segments.Length == 3, "Upstream segmented options were not retained.");
 
 plusValues[nameof(PlusRotation.BurstPlan)] = "Plus switched";
 Assert(plus.BurstPlan == PlusPlan.Saved, "The runtime value changed before the rotation switch.");
@@ -31,18 +33,21 @@ plusConfigs.Reload();
 
 Assert(plus.BurstPlan == PlusPlan.Switched, "Switching did not refresh the selected rotation's runtime property.");
 Assert(classic.BurstPlan == ClassicPlan.Default, "Switching Plus changed Classic's runtime property.");
-Assert(classicValues[nameof(ClassicRotation.BurstPlan)] == "Automatic (FRU + dungeons)", "Switching Plus changed Classic's persisted value.");
+Assert(classicValues[nameof(ClassicRotation.BurstPlan)] == "Automatic (timeline + dungeons)", "Switching Plus changed Classic's persisted value.");
 
 var plusBurstPlan = plusConfigs.Single(config => config.Name == nameof(PlusRotation.BurstPlan));
 Assert(!plusBurstPlan.IsDefault, "A non-default enum value was reported as default.");
 plusBurstPlan.Value = plusBurstPlan.DefaultValue;
 Assert(plusBurstPlan.IsDefault && plus.BurstPlan == PlusPlan.Default,
 	"Resetting an enum to its declared default did not update the runtime property.");
+plusBurstPlan.Value = "Automatic (timeline + dungeons)";
+Assert(plusBurstPlan.IsDefault && plus.BurstPlan == PlusPlan.Default,
+	"A persisted enum description was not recognized as its declared default.");
 plusBurstPlan.Value = "Plus saved";
 
 Assert(plus.BurstPlan == PlusPlan.Saved, "Updating Plus's configuration did not update its runtime property.");
 Assert(plusValues[nameof(PlusRotation.BurstPlan)] == "Plus saved", "Updating Plus did not persist to Plus's bucket.");
-Assert(classicValues[nameof(ClassicRotation.BurstPlan)] == "Automatic (FRU + dungeons)", "Updating Plus leaked into Classic's bucket.");
+Assert(classicValues[nameof(ClassicRotation.BurstPlan)] == "Automatic (timeline + dungeons)", "Updating Plus leaked into Classic's bucket.");
 
 var siblingJobValues = configs.GetRotationConfigurations(Job.GLA, plusName);
 siblingJobValues[nameof(PlusRotation.BurstPlan)] = "Plus switched";
@@ -66,10 +71,10 @@ static void Assert(bool condition, string message)
 internal enum ClassicPlan : byte
 {
 	[Description("Automatic (FRU + dungeons)")]
-	Default,
+	Default = 1,
 
 	[Description("Classic saved")]
-	Saved,
+	Saved = 0,
 }
 
 internal enum PlusPlan : byte
@@ -98,7 +103,7 @@ internal sealed class ClassicRotation : ICustomRotation
 
 internal sealed class PlusRotation : ICustomRotation
 {
-	[RotationConfig(CombatType.PvE)]
+	[RotationConfig(CombatType.PvE, Segmented = true)]
 	public PlusPlan BurstPlan { get; set; } = PlusPlan.Default;
 
 	[RotationConfig(CombatType.PvE)]

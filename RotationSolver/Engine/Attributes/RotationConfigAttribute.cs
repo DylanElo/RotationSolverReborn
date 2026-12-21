@@ -48,4 +48,6 @@ public class RotationConfigAttribute(CombatType type) : Attribute
 	/// Stable display order. Unspecified settings retain their existing relative order.
 	/// </summary>
 	public int Order { get; set; } = int.MaxValue;
+
+	public bool Segmented { get; set; }
 }
