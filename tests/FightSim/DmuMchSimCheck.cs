@@ -47,18 +47,26 @@ internal static class DmuMchSimCheck
 		};
 
 		var results = new List<ScenarioResult>();
+		var expectedMinWf = new Dictionary<string, int>
+		{
+			["nominal"] = 9,
+			["faster"] = 8,
+			["slower"] = 9,
+		};
 		foreach (var (name, scale) in scenarios)
 		{
 			var phases = BuildPhases(basePhases, scale);
-			var res = RunContinuousScenario(name, phases, Path.Combine(traceDir, $"rsr-dmu-{name}.csv"));
+			var res = RunContinuousScenario(name, phases, Path.Combine(traceDir, $"rsr-dmu-{name}-after.csv"));
 			results.Add(res);
 			PrintScenario(res, phases);
 
 			Assert(res.DowntimeCasts == 0, $"{name}: zero casts during downtime ({res.DowntimeCasts})");
-			Assert(res.Wildfire >= 5, $"{name}: realistic continuous Wildfire count ({res.Wildfire})");
+			Assert(res.Wildfire >= expectedMinWf[name], $"{name}: optimal continuous Wildfire count ({res.Wildfire} >= {expectedMinWf[name]})");
+			Assert(res.MissedBursts.Count == 0, $"{name}: zero avoidable missed continuous Barrel burst windows (missed={res.MissedBursts.Count})");
 			Assert(res.Hypercharge is >= 15 and <= 45, $"{name}: realistic continuous Hypercharge count ({res.Hypercharge})");
-			Assert(res.Barrel >= 5 && res.Fmf >= 5, $"{name}: Barrel ({res.Barrel}) and FMF ({res.Fmf}) executed continuously");
+			Assert(res.Barrel >= expectedMinWf[name] && res.Fmf >= expectedMinWf[name], $"{name}: Barrel ({res.Barrel}) and FMF ({res.Fmf}) match continuous WF cadence");
 			Assert(res.Queen >= 10, $"{name}: continuous Automaton Queen count ({res.Queen})");
+			Assert(res.Potions >= 2, $"{name}: continuous Potion count >= 2 ({res.Potions})");
 			Assert(File.Exists(res.TracePath) && new FileInfo(res.TracePath).Length > 100, $"{name}: trace saved to {res.TracePath}");
 		}
 
@@ -127,16 +135,39 @@ internal static class DmuMchSimCheck
 			actors.Add(new TimelineActor(p.Id, baseId, p.Id, [[p.Start, p.End]], hpCurve, [[p.Start, 100, 100]], null));
 			if (p.DualBoss)
 				actors.Add(new TimelineActor(p.Id + "_add", baseId + 1u, p.Id + "_Chaos", [[p.Start, p.End]], hpCurve, [[p.Start, 100, 100]], null));
+		}
 
-			foreach (var b in p.BurstsRel)
+		// Schedule continuous 120s burst windows (respecting real targetability & downtime — no naive per-phase 0s resets).
+		var plannedWindows = new List<(string PhaseId, float Start, bool IsPot)>();
+		float nextBurstAt = 0f;
+		float? lastPotAt = null;
+		while (nextBurstAt + 12f <= total)
+		{
+			// Find the earliest targetable moment >= nextBurstAt with >= 12s remaining in the phase.
+			float? placed = null;
+			string? placedPhase = null;
+			float placedPhaseEnd = 0f;
+			foreach (var p in phases)
 			{
-				var absStart = p.Start + b;
-				var absEnd = Math.Min(p.End, absStart + 20f);
-				var isPot = p.PotionRel.HasValue && MathF.Abs(b - p.PotionRel.Value) < 1f;
-				buffs.Add(new PartyBuff("Divination", "AST", 1.06f, absStart, absEnd));
-				buffs.Add(new PartyBuff("Starry Muse", "PCT", 1.05f, absStart, absEnd));
-				windows.Add(new PlanWindow(absStart, absEnd, isPot));
+				if (p.End - 12f < nextBurstAt) continue;
+				var candidate = MathF.Max(p.Start, nextBurstAt);
+				if (candidate + 12f <= p.End)
+				{
+					placed = candidate;
+					placedPhase = p.Id;
+					placedPhaseEnd = p.End;
+					break;
+				}
 			}
+			if (placed is not float winStart || placedPhase == null) break;
+			var winEnd = MathF.Min(placedPhaseEnd, winStart + 20f);
+			var isPot = lastPotAt is null || winStart - lastPotAt.Value >= 270f;
+			if (isPot) lastPotAt = winStart;
+			buffs.Add(new PartyBuff("Divination", "AST", 1.06f, winStart, winEnd));
+			buffs.Add(new PartyBuff("Starry Muse", "PCT", 1.05f, winStart, winEnd));
+			windows.Add(new PlanWindow(winStart, winEnd, isPot));
+			plannedWindows.Add((placedPhase, winStart, isPot));
+			nextBurstAt = winStart + 120f;
 		}
 
 		// ONE single Reset at t = 0.0s — NEVER reset again across P1 -> P5!
@@ -170,7 +201,7 @@ internal static class DmuMchSimCheck
 		int wfActiveHits = 0;
 		float? wfActiveUntil = null;
 		var wfHits = new List<int>();
-		var wfTimes = new List<float>();
+		var barrelTimes = new List<float>();
 
 		string PhaseAt(float t)
 		{
@@ -226,8 +257,8 @@ internal static class DmuMchSimCheck
 				var nameAct = chosen is MedicineItem ? "Potion" : ((ActionID)chosen.ID).ToString();
 				if (chosen.ID == (uint)HyperchargePvE) hc++;
 				else if (chosen.ID == (uint)BlazingShotPvE) blazing++;
-				else if (chosen.ID == (uint)WildfirePvE) { wf++; wfActiveUntil = Game.Now + 10.0f; wfActiveHits = 0; wfTimes.Add(Game.Now); }
-				else if (chosen.ID == (uint)BarrelStabilizerPvE) barrel++;
+				else if (chosen.ID == (uint)WildfirePvE) { wf++; wfActiveUntil = Game.Now + 10.0f; wfActiveHits = 0; }
+				else if (chosen.ID == (uint)BarrelStabilizerPvE) { barrel++; barrelTimes.Add(Game.Now); }
 				else if (chosen.ID == (uint)FullMetalFieldPvE) fmf++;
 				else if (chosen.ID == (uint)AutomatonQueenPvE) queen++;
 				else if (chosen is MedicineItem) pots++;
@@ -264,14 +295,10 @@ internal static class DmuMchSimCheck
 		File.WriteAllText(tracePath, csv.ToString());
 
 		var missed = new List<string>();
-		foreach (var p in phases)
+		foreach (var (phaseId, winStart, _) in plannedWindows)
 		{
-			foreach (var b in p.BurstsRel)
-			{
-				var abs = p.Start + b;
-				if (!wfTimes.Any(wt => MathF.Abs(wt - abs) <= 15f))
-					missed.Add($"{p.Id}@{abs:F1}s");
-			}
+			if (!barrelTimes.Any(bt => MathF.Abs(bt - winStart) <= 10f))
+				missed.Add($"{phaseId}@{winStart:F1}s");
 		}
 
 		return new ScenarioResult(name, total, totalActs, hc, blazing, wf, wfHits, barrel, fmf, queen, pots,
