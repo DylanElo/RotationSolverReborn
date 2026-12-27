@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "1.0.0",
+  "fixtureId": "dmu-mch-fightsim-fixture-v1",
+  "encounter": "DMU",
+  "name": "Dancing Mad (Ultimate) - Machinist Regression Fixture",
+  "job": "MCH",
+  "role": "D3",
+  "level": 100,
+  "mode": "offline_regression_fixture",
+  "sourceRef": "BossModReborn-ManaFRU/BossMod/Modules/Dawntrail/Ultimate/DMU/DMUStates.cs @ 252a1d92f20648e77fc1622161bd13cbdbef276d",
+  "constants": {
+    "wildfireCooldownSec": 120.0,
+    "wildfireWindowSec": 10.0,
+    "barrelCooldownSec": 120.0,
+    "barrelTokenDurationSec": 30.0,
+    "queenFullRunSec": 17.4,
+    "tacticianCooldownSec": 90.0,
+    "dismantleCooldownSec": 120.0,
+    "potionCooldownSec": 270.0
+  },
+  "phases": [
+    {
+      "id": "P1",
+      "name": "Kefka",
+      "entryDowntimeSec": 0.0,
+      "uptimeSec": 201.9,
+      "exitDowntimeSec": 0.0,
+      "cumulativeStartSec": 0.0,
+      "cumulativeEndSec": 201.9,
+      "hpPushThresholdPct": 14.9,
+      "targetableDuringMechanics": true,
+      "plannedBurstsRelSec": [0.0, 120.0],
+      "potionRelSec": 0.0
+    },
+    {
+      "id": "P2",
+      "name": "God Kefka",
+      "entryDowntimeSec": 10.3,
+      "uptimeSec": 173.5,
+      "exitDowntimeSec": 0.0,
+      "cumulativeStartSec": 212.2,
+      "cumulativeEndSec": 385.7,
+      "targetableDuringMechanics": true,
+      "forsakenWindowRelSec": { "castStart": 20.4, "castEnd": 27.4, "finalResolve": 124.5, "bossTargetable": true },
+      "plannedBurstsRelSec": [0.0, 120.0],
+      "potionRelSec": null
+    },
+    {
+      "id": "P3",
+      "name": "Exdeath & Chaos",
+      "entryDowntimeSec": 46.2,
+      "uptimeSec": 304.6,
+      "exitDowntimeSec": 0.0,
+      "cumulativeStartSec": 431.9,
+      "cumulativeEndSec": 736.5,
+      "dualBoss": true,
+      "targetableDuringMechanics": true,
+      "plannedBurstsRelSec": [0.0, 120.0, 240.0],
+      "potionRelSec": 0.0
+    },
+    {
+      "id": "P4",
+      "name": "Kefka Says",
+      "entryDowntimeSec": 2.1,
+      "uptimeSec": 128.7,
+      "exitDowntimeSec": 31.0,
+      "cumulativeStartSec": 738.6,
+      "cumulativeEndSec": 898.3,
+      "hpPushThresholdPct": 24.9,
+      "barrelTokenSurvivesExitDt": false,
+      "mustSendBurstForHpCheck": true,
+      "targetableDuringMechanics": true,
+      "plannedBurstsRelSec": [0.0],
+      "potionRelSec": null
+    },
+    {
+      "id": "P5",
+      "name": "Ultima Kefka",
+      "entryDowntimeSec": 0.1,
+      "uptimeSec": 221.6,
+      "exitDowntimeSec": 0.0,
+      "cumulativeStartSec": 898.4,
+      "cumulativeEndSec": 1120.0,
+      "maxTwoMinBursts": 2,
+      "preTargetableTacticianCue": "I'll raze...",
+      "targetableDuringMechanics": true,
+      "plannedBurstsRelSec": [0.0, 120.0],
+      "potionRelSec": 0.0
+    }
+  ],
+  "negativeAssertions": {
+    "p4BarrelTokenExpiryDeltaSec": -1.0,
+    "rejectHoldP4ForExtraP5Burst": true,
+    "rejectCastDuringDowntime": true
+  }
+}

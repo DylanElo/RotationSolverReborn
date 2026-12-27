@@ -17,6 +17,12 @@ using RotationSolver.RebornRotations.Ranged;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
+if (args.Contains("--check-dmu-mch"))
+{
+	DmuMchPlanCheck.Run();
+	return 0;
+}
+
 if (args.Contains("--check-mch-pandora-buff-queen"))
 {
 	MchPandoraBuffQueenCheck.Run();
