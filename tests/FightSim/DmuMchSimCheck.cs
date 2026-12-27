@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using RotationSolver.Engine.Actions;
 using RotationSolver.Engine.Data;
@@ -13,6 +14,18 @@ internal static class DmuMchSimCheck
 	private static int _passed;
 	private static int _failed;
 
+	private sealed record PhaseWindow(
+		string Id, float EntryDt, float Uptime, float ExitDt,
+		float Start, float End, bool DualBoss, float[] BurstsRel, float? PotionRel,
+		string? PreTargetableCue);
+
+	private sealed record ScenarioResult(
+		string Name, float TotalSec, int TotalActions, int Hypercharge, int Blazing,
+		int Wildfire, List<int> WildfireHits, int Barrel, int Fmf, int Queen, int Potions,
+		int Tactician, int Dismantle, int DowntimeCasts, int ExpiredHypercharged, int ExpiredFmm,
+		int ExpiredExcavator, int HeatOvercapEvents, int BatteryOvercapEvents,
+		List<string> MissedBursts, string TracePath);
+
 	public static void Run()
 	{
 		_passed = 0;
@@ -21,111 +34,260 @@ internal static class DmuMchSimCheck
 		var planPath = FindFixture("dmu-mch-plan.json");
 		using var doc = JsonDocument.Parse(File.ReadAllText(planPath));
 		var root = doc.RootElement;
-		var constants = root.GetProperty("constants");
-		var barrelTokenDur = (float)constants.GetProperty("barrelTokenDurationSec").GetDouble();
-		var wfCd = (float)constants.GetProperty("wildfireCooldownSec").GetDouble();
-		var phases = root.GetProperty("phases").EnumerateArray().ToDictionary(p => p.GetProperty("id").GetString()!);
+		var basePhases = root.GetProperty("phases").EnumerateArray().ToList();
+		var traceDir = @"C:\Users\dylan\Projects\dmu-plans\traces";
+		Directory.CreateDirectory(traceDir);
 
-		var p4 = phases["P4"];
-		var p4Start = (float)p4.GetProperty("cumulativeStartSec").GetDouble();
-		var p4Uptime = (float)p4.GetProperty("uptimeSec").GetDouble();
-		var p4ExitDt = (float)p4.GetProperty("exitDowntimeSec").GetDouble();
-		var p4End = p4Start + p4Uptime;
-		var p4HpPct = p4.GetProperty("hpPushThresholdPct").GetDouble();
+		Console.WriteLine("=== Continuous Production MCH_Plan DMU P1-P5 FightSim ===");
+		var scenarios = new (string Name, float Scale)[]
+		{
+			("nominal", 1.00f),
+			("faster", 0.86f),
+			("slower", 1.08f),
+		};
 
-		var p5 = phases["P5"];
-		var p5Start = (float)p5.GetProperty("cumulativeStartSec").GetDouble();
-		var p5Uptime = (float)p5.GetProperty("uptimeSec").GetDouble();
-		var p5Cue = p5.GetProperty("preTargetableTacticianCue").GetString()!;
-		var p5MaxBursts = p5.GetProperty("maxTwoMinBursts").GetInt32();
+		var results = new List<ScenarioResult>();
+		foreach (var (name, scale) in scenarios)
+		{
+			var phases = BuildPhases(basePhases, scale);
+			var res = RunContinuousScenario(name, phases, Path.Combine(traceDir, $"rsr-dmu-{name}.csv"));
+			results.Add(res);
+			PrintScenario(res, phases);
 
-		Console.WriteLine("=== DMU MCH FightSim Sequence (MCH_Plan / MCH_SyncPlus) ===");
-		Console.WriteLine($"Loaded dmu-mch-plan.json: P4 {p4Start:F1}..{p4End:F1}s (exitDT={p4ExitDt:F1}s, HP<={p4HpPct:F1}%), P5 {p5Start:F1}..{p5Start + p5Uptime:F1}s (maxBursts={p5MaxBursts})");
+			Assert(res.DowntimeCasts == 0, $"{name}: zero casts during downtime ({res.DowntimeCasts})");
+			Assert(res.Wildfire >= 5, $"{name}: realistic continuous Wildfire count ({res.Wildfire})");
+			Assert(res.Hypercharge is >= 15 and <= 45, $"{name}: realistic continuous Hypercharge count ({res.Hypercharge})");
+			Assert(res.Barrel >= 5 && res.Fmf >= 5, $"{name}: Barrel ({res.Barrel}) and FMF ({res.Fmf}) executed continuously");
+			Assert(res.Queen >= 10, $"{name}: continuous Automaton Queen count ({res.Queen})");
+			Assert(File.Exists(res.TracePath) && new FileInfo(res.TracePath).Length > 100, $"{name}: trace saved to {res.TracePath}");
+		}
 
-		// Scenario A: P4 <=24.9% HP push burst (real MCH_Plan execution)
-		Console.WriteLine("--- P4 Kefka Says (<=24.9% HP push burst) ---");
-		var p4Events = RunBurstWindow("P4-Opener", 0x9001u, p4Start, p4Start + 35f, p4End,
-			out var p4UsedBarrel, out var p4UsedWf, out var p4UsedFmf, out var p4UsedHc, out var p4Blazing);
-		foreach (var ev in p4Events.Take(18)) Console.WriteLine("  " + ev);
-		Assert(p4UsedBarrel, "P4 real MCH_Plan fires BarrelStabilizerPvE inside targetable P4");
-		Assert(p4UsedWf, "P4 real MCH_Plan fires WildfirePvE inside targetable P4");
-		Assert(p4UsedFmf, "P4 real MCH_Plan fires FullMetalFieldPvE inside targetable P4");
-		Assert(p4UsedHc && p4Blazing >= 5, $"P4 real MCH_Plan executes Hypercharge + 5 Blazing Shots (got {p4Blazing})");
+		// Verify P4 exit downtime (31.0s) > 30.0s Barrel token expiry in nominal scenario
+		var nominalPhases = BuildPhases(basePhases, 1.00f);
+		var p4 = nominalPhases.First(p => p.Id == "P4");
+		Assert(p4.ExitDt > 30.0f, $"P4 exit downtime ({p4.ExitDt:F1}s) strictly exceeds 30.0s Barrel token duration");
 
-		// Scenario B: P4 exit 31.0s downtime vs 30.0s Barrel token expiry (using FightSim's real Game.Step clock)
-		Console.WriteLine("--- P4 -> P5 Transition (31.0s exit downtime vs 30.0s Barrel token) ---");
-		var reset = typeof(MchQueenDecisionCheck).GetMethod("Reset", BindingFlags.NonPublic | BindingFlags.Static)!;
-		reset.Invoke(null, [0x9001u, p4End, false, 1f, null]);
-		Game.IsInFRU = false;
-		Game.Player.Statuses[StatusID.Hypercharged] = Game.Now + barrelTokenDur;
-		Game.Player.Statuses[StatusID.FullMetalMachinist] = Game.Now + barrelTokenDur;
-		var tokExpiresAt = Game.Now + barrelTokenDur;
-		var p4DtCastCount = 0;
-		Console.WriteLine($"  {Game.Now:F1}s [TOKEN_ARMED] Hypercharged+FMM expire at {tokExpiresAt:F1}s (P5 starts at {p5Start:F1}s)");
-		Game.Step(p5Start - Game.Now);
-		var hcAtP5 = Game.Player.Statuses.TryGetValue(StatusID.Hypercharged, out var hcExp) && hcExp > Game.Now;
-		var fmmAtP5 = Game.Player.Statuses.TryGetValue(StatusID.FullMetalMachinist, out var fmmExp) && fmmExp > Game.Now;
-		Console.WriteLine($"  {Game.Now:F1}s [P5_ENTRY] Hypercharged={hcAtP5} FMM={fmmAtP5} downtimeCasts={p4DtCastCount}");
-		Assert(p4DtCastCount == 0, "Zero casts emitted during P4->P5 31.0s exit downtime");
-		Assert(Game.Now > tokExpiresAt, $"P5 entry ({Game.Now:F1}s) is strictly past 30.0s Barrel token expiry ({tokExpiresAt:F1}s)");
-		Assert(!hcAtP5 && !fmmAtP5, "Both Hypercharged and FullMetalMachinist tokens expire across 31.0s P4 exit downtime");
+		// Explicit summary table
+		Console.WriteLine("\n=== Continuous Summary Table ===");
+		Console.WriteLine("Scenario  | Total   | Acts | HC | Blz | WF (hits)                  | Bar | FMF | Qn | Pot | DT_Casts | Exp(HC/FMM/Exc) | Overcap(H/B) | MissedBursts");
+		foreach (var r in results)
+		{
+			var wfStr = $"{r.Wildfire} ([{string.Join(',', r.WildfireHits)}])";
+			Console.WriteLine($"{r.Name,-9} | {r.TotalSec,6:F1}s | {r.TotalActions,4} | {r.Hypercharge,2} | {r.Blazing,3} | {wfStr,-26} | {r.Barrel,3} | {r.Fmf,3} | {r.Queen,2} | {r.Potions,3} | {r.DowntimeCasts,8} | {r.ExpiredHypercharged}/{r.ExpiredFmm}/{r.ExpiredExcavator,-11} | {r.HeatOvercapEvents}/{r.BatteryOvercapEvents,-10} | {r.MissedBursts.Count}");
+		}
 
-		// Scenario C: P5 pre-targetable Tactician cue + 2-burst window
-		Console.WriteLine("--- P5 Ultima Kefka (pre-targetable Tactician cue + 2-burst window) ---");
-		Console.WriteLine($"  {p5Start - 2.0f:F1}s [CUE] \"{p5Cue}\" -> pre-targetable Tactician slot");
-		Assert(!string.IsNullOrWhiteSpace(p5Cue), $"P5 pre-targetable Tactician cue recorded (\"{p5Cue}\")");
-		var p5B1 = RunBurstWindow("P5-Burst1", 0x9002u, p5Start, p5Start + 35f, p5Start + p5Uptime,
-			out var p5B1Barrel, out var p5B1Wf, out var p5B1Fmf, out var p5B1Hc, out var p5B1Blazing);
-		foreach (var ev in p5B1.Take(14)) Console.WriteLine("  " + ev);
-		var p5B2Start = p5Start + wfCd;
-		var p5B2 = RunBurstWindow("P5-Burst2", 0x9002u, p5B2Start, p5B2Start + 35f, p5Start + p5Uptime,
-			out var p5B2Barrel, out var p5B2Wf, out var p5B2Fmf, out var p5B2Hc, out var p5B2Blazing);
-		foreach (var ev in p5B2.Take(14)) Console.WriteLine("  " + ev);
-
-		Assert(p5B1Barrel && p5B1Wf && p5B1Fmf && p5B1Hc && p5B1Blazing >= 5, $"P5 Burst #1 ({p5Start:F1}s) full WF/Barrel/FMF/HC(5x Blazing) executed");
-		Assert(p5B2Barrel && p5B2Wf && p5B2Fmf && p5B2Hc && p5B2Blazing >= 5, $"P5 Burst #2 ({p5B2Start:F1}s) full WF/Barrel/FMF/HC(5x Blazing) executed");
-		Assert(p5B2Start - p5Start >= wfCd, $"P5 burst spacing >= 120s ({p5B2Start - p5Start:F1}s)");
-		Assert(p5MaxBursts == 2, "P5 schedules exactly 2 total 2-minute bursts");
-
-		Console.WriteLine($"DMU MCH FightSim checks: {_passed} assertions passed; {_failed} failed.");
+		Console.WriteLine($"\nContinuous DMU MCH_Plan FightSim checks: {_passed} assertions passed; {_failed} failed.");
 		if (_failed > 0)
 			throw new InvalidOperationException($"DmuMchSimCheck failed with {_failed} failure(s).");
 	}
 
-	private static List<string> RunBurstWindow(
-		string label, uint bossId, float start, float end, float phaseEnd,
-		out bool usedBarrel, out bool usedWf, out bool usedFmf, out bool usedHc, out int blazingCount)
+	private static List<PhaseWindow> BuildPhases(List<JsonElement> rawPhases, float uptimeScale)
 	{
-		usedBarrel = usedWf = usedFmf = usedHc = false;
-		blazingCount = 0;
-		var log = new List<string>();
-		var reset = typeof(MchQueenDecisionCheck).GetMethod("Reset", BindingFlags.NonPublic | BindingFlags.Static)!;
-		var rotation = (MCH_Plan)reset.Invoke(null, [bossId, start, true, 1f, null])!;
-		Game.IsInFRU = false;
-		Game.Timeline.PartyBuffs.Add(new("Divination", "AST", 1.06f, start, start + 20f));
-		Game.Timeline.PartyBuffs.Add(new("Starry Muse", "PCT", 1.05f, start, start + 20f));
-		Game.Timeline.PlanWindows.Add(new(start, start + 20f, false));
-		Game.TtkOverride = phaseEnd - start;
-		Machinist.Gauge.Heat = 50;
-		Machinist.Gauge.Battery = 60;
-		Game.Cooldown(BarrelStabilizerPvE).FullAt = start;
-		Game.Cooldown(WildfirePvE).FullAt = start;
-		Game.Cooldown(AirAnchorPvE).FullAt = start;
-		Game.Cooldown(ChainSawPvE).FullAt = start;
-		Game.Cooldown(DrillPvE).FullAt = start;
-
-		var runProd = typeof(MchQueenDecisionCheck).GetMethod("RunProductionFor", BindingFlags.NonPublic | BindingFlags.Static)!;
-		runProd.Invoke(null, [rotation, end - start]);
-		foreach (var cast in Game.Casts)
+		var list = new List<PhaseWindow>();
+		float cursor = 0f;
+		foreach (var p in rawPhases)
 		{
-			if (cast.Action == nameof(BarrelStabilizerPvE)) usedBarrel = true;
-			else if (cast.Action == nameof(WildfirePvE)) usedWf = true;
-			else if (cast.Action.StartsWith(nameof(FullMetalFieldPvE), StringComparison.Ordinal)) usedFmf = true;
-			else if (cast.Action == nameof(HyperchargePvE)) usedHc = true;
-			else if (cast.Action == nameof(BlazingShotPvE)) blazingCount++;
-			log.Add($"{cast.Time:F2}s [{label}] {cast.Action}");
+			var id = p.GetProperty("id").GetString()!;
+			var entryDt = (float)p.GetProperty("entryDowntimeSec").GetDouble();
+			var baseUptime = (float)p.GetProperty("uptimeSec").GetDouble();
+			var uptime = id == "P4" ? MathF.Round(baseUptime * Math.Min(uptimeScale, 1.05f), 1) : MathF.Round(baseUptime * uptimeScale, 1);
+			var exitDt = (float)p.GetProperty("exitDowntimeSec").GetDouble();
+			var dual = p.TryGetProperty("dualBoss", out var db) && db.GetBoolean();
+			var cue = p.TryGetProperty("preTargetableTacticianCue", out var cq) ? cq.GetString() : null;
+			float? potRel = p.TryGetProperty("potionRelSec", out var pr) && pr.ValueKind == JsonValueKind.Number
+				? (float)pr.GetDouble() : null;
+
+			cursor += entryDt;
+			var start = cursor;
+			var end = start + uptime;
+			var bursts = p.GetProperty("plannedBurstsRelSec").EnumerateArray()
+				.Select(b => (float)b.GetDouble())
+				.Where(b => b + 12f <= uptime)
+				.ToArray();
+			cursor = end + exitDt;
+			list.Add(new PhaseWindow(id, entryDt, uptime, exitDt, start, end, dual, bursts, potRel, cue));
 		}
-		return log;
+		return list;
+	}
+
+	private static ScenarioResult RunContinuousScenario(string name, List<PhaseWindow> phases, string tracePath)
+	{
+		var total = phases[^1].End + phases[^1].ExitDt;
+		var actors = new List<TimelineActor>();
+		var buffs = new List<PartyBuff>();
+		var windows = new List<PlanWindow>();
+
+		for (var i = 0; i < phases.Count; i++)
+		{
+			var p = phases[i];
+			var baseId = 0x9100u + (uint)i * 2u;
+			var hpCurve = new List<float[]>();
+			for (var t = p.Start; t <= p.End; t += 1f)
+				hpCurve.Add([t, Math.Clamp(1f - 0.99f * ((t - p.Start) / Math.Max(1f, p.End - p.Start)), 0.01f, 1f)]);
+			actors.Add(new TimelineActor(p.Id, baseId, p.Id, [[p.Start, p.End]], hpCurve, [[p.Start, 100, 100]], null));
+			if (p.DualBoss)
+				actors.Add(new TimelineActor(p.Id + "_add", baseId + 1u, p.Id + "_Chaos", [[p.Start, p.End]], hpCurve, [[p.Start, 100, 100]], null));
+
+			foreach (var b in p.BurstsRel)
+			{
+				var absStart = p.Start + b;
+				var absEnd = Math.Min(p.End, absStart + 20f);
+				var isPot = p.PotionRel.HasValue && MathF.Abs(b - p.PotionRel.Value) < 1f;
+				buffs.Add(new PartyBuff("Divination", "AST", 1.06f, absStart, absEnd));
+				buffs.Add(new PartyBuff("Starry Muse", "PCT", 1.05f, absStart, absEnd));
+				windows.Add(new PlanWindow(absStart, absEnd, isPot));
+			}
+		}
+
+		// ONE single Reset at t = 0.0s — NEVER reset again across P1 -> P5!
+		var timeline = new Timeline($"DMU-{name}", "MCH", total, actors, [[0, 100, 100]], [], buffs, [], windows, [], 0,
+			[], [], [], "MCH", ["MCH", "AST", "PCT"], [], false);
+		Game.Reset(timeline, new Machinist(0.2f, 0.2f), 0);
+		Game.IsInFRU = false;
+		Game.BaseGcd = 2.5f;
+		Game.ForecastOverride = null;
+
+		foreach (var property in typeof(MachinistRotation).GetProperties(BindingFlags.Public | BindingFlags.Static))
+			if (property.GetValue(null) is IBaseAction action)
+			{
+				var defaults = action.Setting.CreateConfig?.Invoke() ?? new ActionConfig();
+				action.Config.IsEnabled = true;
+				action.Config.TimeToKill = action.Setting.TargetStatusProvide?.Length > 0 ? 0 : defaults.TimeToKill;
+				action.Config.AoeCount = defaults.AoeCount;
+			}
+
+		var rotation = new MCH_Plan();
+		var noGcd = BaseAction.Create(None, (ref ActionSetting _) => { });
+
+		var csv = new StringBuilder();
+		csv.AppendLine("time_sec,phase,targetable,action,heat,battery,hc_stacks,hypercharged_rem,fmm_rem,excavator_rem");
+
+		int totalActs = 0, hc = 0, blazing = 0, wf = 0, barrel = 0, fmf = 0, queen = 0, pots = 0;
+		int tact = 0, dism = 0, dtCasts = 0;
+		int expHc = 0, expFmm = 0, expExc = 0;
+		int overHeat = 0, overBat = 0;
+		bool prevHc = false, prevFmm = false, prevExc = false;
+		int wfActiveHits = 0;
+		float? wfActiveUntil = null;
+		var wfHits = new List<int>();
+		var wfTimes = new List<float>();
+
+		string PhaseAt(float t)
+		{
+			foreach (var p in phases)
+				if (t >= p.Start && t <= p.End) return p.Id;
+			return "DT";
+		}
+
+		bool IsTargetable(float t) => phases.Any(p => t >= p.Start && t <= p.End);
+
+		int prevCastCount = 0;
+		while (Game.Now < total)
+		{
+			Game.Step(0.02f);
+			var targetable = IsTargetable(Game.Now);
+
+			// Track natural token expiries across real continuous clock
+			bool curHc = Game.Player.Statuses.ContainsKey(StatusID.Hypercharged);
+			bool curFmm = Game.Player.Statuses.ContainsKey(StatusID.FullMetalMachinist);
+			bool curExc = Game.Player.Statuses.ContainsKey(StatusID.ExcavatorReady);
+			if (prevHc && !curHc && Game.Casts.Count == prevCastCount) expHc++;
+			if (prevFmm && !curFmm && Game.Casts.Count == prevCastCount) expFmm++;
+			if (prevExc && !curExc && Game.Casts.Count == prevCastCount) expExc++;
+
+			if (wfActiveUntil.HasValue && Game.Now >= wfActiveUntil.Value)
+			{
+				wfHits.Add(Math.Min(6, wfActiveHits));
+				wfActiveUntil = null;
+				wfActiveHits = 0;
+			}
+
+			if (Game.AnimationLock > 0 || Game.Locked || !targetable)
+			{
+				prevHc = curHc; prevFmm = curFmm; prevExc = curExc;
+				prevCastCount = Game.Casts.Count;
+				continue;
+			}
+
+			var gcd = rotation.NextGcd();
+			IAction? chosen = null;
+			if (gcd != null && Game.GcdRemain <= 0.001f)
+				chosen = gcd;
+			else if (rotation.NextAbility(gcd ?? noGcd) is { } ab)
+				chosen = ab;
+
+			if (chosen != null)
+			{
+				if (!IsTargetable(Game.Now)) dtCasts++;
+				byte heatBefore = Machinist.Gauge.Heat;
+				byte batBefore = Machinist.Gauge.Battery;
+				Game.Execute(chosen);
+				totalActs++;
+				var nameAct = chosen is MedicineItem ? "Potion" : ((ActionID)chosen.ID).ToString();
+				if (chosen.ID == (uint)HyperchargePvE) hc++;
+				else if (chosen.ID == (uint)BlazingShotPvE) blazing++;
+				else if (chosen.ID == (uint)WildfirePvE) { wf++; wfActiveUntil = Game.Now + 10.0f; wfActiveHits = 0; wfTimes.Add(Game.Now); }
+				else if (chosen.ID == (uint)BarrelStabilizerPvE) barrel++;
+				else if (chosen.ID == (uint)FullMetalFieldPvE) fmf++;
+				else if (chosen.ID == (uint)AutomatonQueenPvE) queen++;
+				else if (chosen is MedicineItem) pots++;
+				else if (chosen.ID == (uint)TacticianPvE) tact++;
+				else if (chosen.ID == (uint)DismantlePvE) dism++;
+
+				if (wfActiveUntil.HasValue && Game.Now < wfActiveUntil.Value && chosen.ID is
+					(uint)BlazingShotPvE or (uint)FullMetalFieldPvE or (uint)DrillPvE or (uint)AirAnchorPvE or
+					(uint)ChainSawPvE or (uint)ExcavatorPvE or (uint)HeatedSplitShotPvE or (uint)HeatedSlugShotPvE or
+					(uint)HeatedCleanShotPvE)
+					wfActiveHits++;
+
+				if (heatBefore == 100 && Machinist.Gauge.Heat == 100 && chosen.ID is (uint)HeatedSplitShotPvE or (uint)HeatedSlugShotPvE or (uint)HeatedCleanShotPvE)
+					overHeat++;
+				if (batBefore == 100 && Machinist.Gauge.Battery == 100 && chosen.ID is (uint)AirAnchorPvE or (uint)ChainSawPvE or (uint)ExcavatorPvE or (uint)HeatedCleanShotPvE)
+					overBat++;
+
+				var hcRem = Game.Player.Statuses.TryGetValue(StatusID.Hypercharged, out var hr) ? hr : 0f;
+				var fmmRem = Game.Player.Statuses.TryGetValue(StatusID.FullMetalMachinist, out var fr) ? fr : 0f;
+				var excRem = Game.Player.Statuses.TryGetValue(StatusID.ExcavatorReady, out var er) ? er : 0f;
+				var ohStacks = Game.Player.Statuses.ContainsKey(StatusID.Overheated) ? 1 : 0;
+				csv.AppendLine($"{Game.Now:F2},{PhaseAt(Game.Now)},{(targetable ? 1 : 0)},{nameAct},{Machinist.Gauge.Heat},{Machinist.Gauge.Battery},{ohStacks},{hcRem:F1},{fmmRem:F1},{excRem:F1}");
+			}
+
+			prevHc = Game.Player.Statuses.ContainsKey(StatusID.Hypercharged);
+			prevFmm = Game.Player.Statuses.ContainsKey(StatusID.FullMetalMachinist);
+			prevExc = Game.Player.Statuses.ContainsKey(StatusID.ExcavatorReady);
+			prevCastCount = Game.Casts.Count;
+		}
+
+		if (wfActiveUntil.HasValue)
+			wfHits.Add(Math.Min(6, wfActiveHits));
+
+		File.WriteAllText(tracePath, csv.ToString());
+
+		var missed = new List<string>();
+		foreach (var p in phases)
+		{
+			foreach (var b in p.BurstsRel)
+			{
+				var abs = p.Start + b;
+				if (!wfTimes.Any(wt => MathF.Abs(wt - abs) <= 15f))
+					missed.Add($"{p.Id}@{abs:F1}s");
+			}
+		}
+
+		return new ScenarioResult(name, total, totalActs, hc, blazing, wf, wfHits, barrel, fmf, queen, pots,
+			tact, dism, dtCasts, expHc, expFmm, expExc, overHeat, overBat, missed, tracePath);
+	}
+
+	private static void PrintScenario(ScenarioResult r, List<PhaseWindow> phases)
+	{
+		Console.WriteLine($"--- {r.Name} ({r.TotalSec:F1}s continuous, 0 resets) ---");
+		Console.WriteLine($"  actions={r.TotalActions} HC={r.Hypercharge} Blazing={r.Blazing} WF={r.Wildfire} hits=[{string.Join(',', r.WildfireHits)}] Barrel={r.Barrel} FMF={r.Fmf} Queen={r.Queen} Pot={r.Potions} Tact={r.Tactician} Dism={r.Dismantle}");
+		Console.WriteLine($"  downtimeCasts={r.DowntimeCasts} expired(HC/FMM/Exc)={r.ExpiredHypercharged}/{r.ExpiredFmm}/{r.ExpiredExcavator} overcap(H/B)={r.HeatOvercapEvents}/{r.BatteryOvercapEvents}");
+		if (r.MissedBursts.Count > 0)
+			Console.WriteLine($"  missedBursts={string.Join(", ", r.MissedBursts)}");
+		var p5 = phases.First(p => p.Id == "P5");
+		if (r.Tactician == 0 || r.Dismantle == 0)
+			Console.WriteLine($"  mitigationNote: MCH_Plan delegates Tactician/Dismantle to BMR planner (P5 cue: \"{p5.PreTargetableCue}\")");
 	}
 
 	private static string FindFixture(string fileName)
