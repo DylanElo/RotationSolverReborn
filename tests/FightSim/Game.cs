@@ -117,6 +117,9 @@ public static class Game
 	public static int Level { get; set; } = 100;
 	// Optional external-boundary inputs for selector regressions; whole-fight replay keeps its measured defaults.
 	public static bool IsInFRU { get; set; } = true;
+	internal static FightProfile Profile { get; private set; } = FightProfile.Fru;
+	/// <summary>Seconds with something attackable but nothing within range.</summary>
+	public static float OutOfRange { get; private set; }
 	public static bool ManualTargeting { get; set; }
 	public static (float Start, float End)? ForecastOverride { get; set; }
 	public static float? TtkOverride { get; set; }
@@ -188,7 +191,9 @@ public static class Game
 	public static void Reset(Timeline timeline, IJob job, int seed)
 	{
 		Level = 100;
-		IsInFRU = true;
+		Profile = FightProfile.Find(timeline) ?? FightProfile.Fru; // decision checks build logs with stand-in actors
+		IsInFRU = Profile == FightProfile.Fru;
+		OutOfRange = 0f;
 		ManualTargeting = false;
 		ForecastOverride = null;
 		TtkOverride = null;
@@ -251,10 +256,22 @@ public static class Game
 		return cd;
 	}
 
-	public static bool InRange(IBattleChara chara) => chara.GameObjectId == 1 || Hostiles.Contains(chara);
+	public static bool InRange(IBattleChara chara) => chara.GameObjectId == 1 || Hostiles.Contains(chara) && Reaches(chara);
 
-	// ponytail: hitboxes are not in the log; FRU bosses are ~5y, adds ~1y. Change here if a fight disagrees.
-	private static float Hitbox(IBattleChara c) => c.BaseId is 0x459B or 0x459F or 0x45A7 or 0x45A9 or 0x45AB or 0x45AF ? 5f : 1f;
+	/// <summary>Ranged weaponskills reach 25y from hitbox edge to hitbox edge (the player's is 0.5y).</summary>
+	private static bool Reaches(IBattleChara chara)
+	{
+		if (!Profile.CheckRange || Enemies.Find(e => e.Chara == chara) is not { } enemy) return true;
+		// shortcut: the log only places an actor when something hits it, so this is its last known spot.
+		var (x, y) = enemy.Position;
+		var dx = x - Enemy.Sample(Timeline.PlayerPos, 1, 100f);
+		var dy = y - Enemy.Sample(Timeline.PlayerPos, 2, 100f);
+		var reach = 25.5f + Hitbox(chara);
+		return dx * dx + dy * dy <= reach * reach;
+	}
+
+	// Hitboxes are not in the log.
+	private static float Hitbox(IBattleChara c) => Profile.Hitbox(c.BaseId);
 
 	/// <summary>Who an AoE reaches: circles and lines, or the production target resolver's 120 degree cone with hitbox adjustment.</summary>
 	public static IBattleChara[] AffectedBy(ActionSpec spec, IBattleChara target)
@@ -381,6 +398,7 @@ public static class Game
 		}
 		Refresh();
 		Job.Advance(dt);
+		if (Hostiles.Count > 0 && !Hostiles.Any(InRange)) OutOfRange += dt;
 		AutoAttack();
 	}
 
@@ -393,7 +411,7 @@ public static class Game
 
 	private static void AutoAttack()
 	{
-		if (Now < _nextAuto || Target == null || Locked) return;
+		if (Now < _nextAuto || Target == null || Locked || !InRange(Target)) return;
 		_nextAuto = Now + Job.AutoDelay;
 		Hit(Target, Job.AutoPotency, "Shot");
 	}

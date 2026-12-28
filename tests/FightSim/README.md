@@ -1,7 +1,7 @@
 # FightSim
 
 Runs the real BRD Plan or MCH Plan rotation (`BardRotation.cs`, `BRD_Reborn.cs`, `BRD_Plan.cs`; `MachinistRotation.cs`,
-`MCH_Reborn.cs`, `MCH_SyncPlus.cs`, `MCH_Plan.cs`; `FRUPad.cs`, compiled from this checkout) through a whole logged FRU pull
+`MCH_Reborn.cs`, `MCH_SyncPlus.cs`, `MCH_Plan.cs`; `FRUPad.cs`, compiled from this checkout) through a whole logged FRU or M11S pull
 and reports its expected DPS next to the log's, overall, per phase and per action.
 
 ```powershell
@@ -13,6 +13,16 @@ dotnet run --project tests/FightSim -- --check-downtime
 
 The job comes from the timeline (`"job"`, written by timeline.py from the player's FFLogs job; BRD when absent). The rotation
 defaults to BRD_Plan / MCH_Plan; `--rotation` takes any rotation class name. MCH has no procs, so its seeds are identical.
+
+## Fights
+
+`FightProfile.cs` holds what a log does not say: BossMod module, territory, boss ids, hitboxes and whether range applies.
+The fight is recognised from the boss ids in the log, and a log with no profile is refused. FRU and M11S have profiles.
+
+M11S has one phase and no downtime forecast (BossMod's module flags none), so every plan window is visible. Its range check
+holds hits while everything is over 25y away (hitbox edge to edge), from the positions the log last recorded, and prints the
+seconds lost. It is not yet validated against a real M11S log: potencies are still the FRU-measured ones, and only enemies the
+logged player targeted count. `--check-fight-profiles` covers detection, forecast, plan windows and range.
 
 ## HP checks
 Every run ends with an `HP check` block for the timed phases whose boss only has to be under 20% when the phase timer runs out
@@ -250,7 +260,7 @@ calibration now infers distinct Codas from logged songs, consumes them at Finale
 ## Not modelled
 
 - Phase timings are fixed by the log. Your damage does not move HP checks or phase ends.
-- Movement and range: you are always in range of a targetable enemy. Uptime lost to mechanics is not modelled (~19s in the clean kill).
+- Movement and range: in FRU you are always in range of a targetable enemy (see Fights for M11S). Uptime lost to mechanics is not modelled (~19s in the clean kill).
 - Enemy hitboxes are assumed (FRU bosses 5y, adds 1y). Only enemies the logged player targeted count as hostiles.
 - By default mitigation utilities are not cast. `--replay-utilities` replays the clear's recorded Troubadour, Minne and Warden casts as utility intents, sharing the production weave budget and deadline policy. Each recorded cast anchors a sensitivity window using its configured native duration (including 0.5s CT Minne and 0.4s P5 Minne). It requires every recorded intent to execute and audits emitted rolling GCD windows for triple weaves. Exact native activation times, targets, eligibility and packet latency are not reconstructed: duration after the logged cast is an approximation of remaining slack. Warden also receives synthetic reservations; native production reserves only resolved default/self Minne and Troubadour. Native request races are checked separately by WeaveBudgetCheck and production binding checks.
 - Potion +7% and the log's Finale Coda count (3) are assumptions. Two-Coda Encore now uses the documented800 potency.

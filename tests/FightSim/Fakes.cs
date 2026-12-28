@@ -533,9 +533,9 @@ namespace RotationSolver.Engine.State
 		public static bool HasHostilesInMaxRange => HasHostilesInRange;
 		public static float BMRNextDowntimeIn => Game.DowntimeIn;
 		public static float BMRNextDowntimeEndIn => Game.DowntimeEndIn;
-		// BossMod's FRU module is loaded; it publishes no vulnerability windows.
+		// BossMod's module for the fight is loaded; it publishes no vulnerability windows.
 		public static bool BMRHasActiveModule => true;
-		public static string? BMRActiveModuleName => "FRU";
+		public static string? BMRActiveModuleName => Game.Profile.BmrModule;
 		public static float BMRNextVulnerableIn => float.MaxValue;
 		public static float BMRNextVulnerableEndIn => float.MaxValue;
 		public static bool BMRDebugTimelineDowntimeFunc => true;
@@ -545,8 +545,8 @@ namespace RotationSolver.Engine.State
 		public static int NumberOfAllHostilesInMaxRange => Game.Hostiles.Count;
 		public static bool IsMoving => false; // ponytail: movement is not in the timeline
 		public static bool IsExtremeCastingSpecialIndicator() => false; // M10S only
-		public static RotationSolver.Engine.Data.TerritoryInfo? Territory => new(RotationSolver.Engine.Data.TerritoryContentType.UltimateRaids);
-		public static uint TerritoryID => Game.IsInFRU ? 1238u : 0u;
+		public static RotationSolver.Engine.Data.TerritoryInfo? Territory => new(Game.Profile.ContentType);
+		public static uint TerritoryID => Game.IsInFRU || Game.Profile != FightProfile.Fru ? Game.Profile.TerritoryId : 0u;
 		public static float CalculatedActionAhead => Math.Max(0f, DefaultGCDTotal * Game.ActionAhead); // the user's Action6Head
 		public static ActionID LastComboAction => (Game.Job as FightSim.Machinist)?.LastComboAction ?? ActionID.None;
 		public static float ComboTime => (Game.Job as FightSim.Machinist)?.ComboTime ?? 0f;
