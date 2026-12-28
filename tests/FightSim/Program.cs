@@ -275,7 +275,8 @@ static double Sd(IEnumerable<double> xs)
 void ApplyConfig(object rotation, string job, string rotationType)
 {
 	if (config.ValueKind != JsonValueKind.Object) return;
-	if (config.GetProperty("_rotationConfigurationsDict").TryGetProperty(job, out var byRotation)
+	if (config.TryGetProperty("_rotationConfigurationsDict", out var rotConfigs)
+		&& rotConfigs.TryGetProperty(job, out var byRotation)
 		&& byRotation.TryGetProperty(rotationType, out var values))
 	{
 		foreach (var prop in rotation.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
@@ -293,7 +294,8 @@ void ApplyConfig(object rotation, string job, string rotationType)
 			prop.SetValue(rotation, value);
 		}
 	}
-	if (config.GetProperty("_rotationActionConfigDict").TryGetProperty(job, out var actions))
+	if (config.TryGetProperty("_rotationActionConfigDict", out var actionConfigs)
+		&& actionConfigs.TryGetProperty(job, out var actions))
 	{
 		var jobRotation = job == "MCH" ? typeof(MachinistRotation) : job == "BLM" ? typeof(BlackMageRotation) : typeof(BardRotation);
 		foreach (var prop in jobRotation.GetProperties(BindingFlags.Static | BindingFlags.Public).Where(p => p.PropertyType == typeof(IBaseAction)))
