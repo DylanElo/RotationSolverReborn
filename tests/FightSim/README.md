@@ -11,6 +11,10 @@ dotnet run --project tests/FightSim -- tests/FightSim/timelines/fru-mch-jJXkAtKa
 dotnet run --project tests/FightSim -- --check-downtime
 ```
 
+Settings come from `%APPDATA%\XIVLauncher\pluginConfigs\RotationSolver.json` (or `--config`), in either the standard
+layout or the old flat one; the `RSR config:` line shows how many were found. A file in neither layout stops the run.
+`-- --check-settings` checks the reader.
+
 The job comes from the timeline (`"job"`, written by timeline.py from the player's FFLogs job; BRD when absent). The rotation
 defaults to BRD_Plan / MCH_Plan; `--rotation` takes any rotation class name. MCH has no procs, so its seeds are identical.
 

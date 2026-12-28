@@ -101,6 +101,11 @@ if (args.Contains("--check-downtime"))
 	DowntimeForecastCheck.Run();
 	return 0;
 }
+if (args.Contains("--check-settings"))
+{
+	SavedSettingsCheck.Run();
+	return 0;
+}
 
 var path = args.FirstOrDefault(a => !a.StartsWith("--")) ?? throw new ArgumentException("usage: FightSim <timeline.json> [--seeds N] [--config RotationSolver.json] [--rotation NAME] [--trace]");
 string? Opt(string name) => args.SkipWhile(a => a != name).Skip(1).FirstOrDefault();
@@ -171,10 +176,13 @@ IJob NewJob() => jobName == "MCH" ? new Machinist(crit, dh) : jobName == "BLM" ?
 Game.BaseGcd = float.Parse(Opt("--gcd") ?? (jobName == "MCH" ? "2.50" : jobName == "BLM" ? "2.41" : "2.48")); // measured from the logs' GCD gaps
 Console.WriteLine($"{timeline.Source} {timeline.Player} {jobName} {rotationType.Name}: {timeline.Duration:F0}s, crit {crit:P1} DH {dh:P1}, {timeline.PlanWindows.Count} plan windows");
 
-var config = File.Exists(configPath) ? JsonDocument.Parse(File.ReadAllText(configPath)).RootElement : default;
-if (config.ValueKind == JsonValueKind.Object && config.TryGetProperty("_action6headDict", out var aheadByJob) && aheadByJob.TryGetProperty(jobName, out var aheadValue))
-	Game.ActionAhead = aheadValue.GetSingle();
-Console.WriteLine(config.ValueKind == JsonValueKind.Object ? $"RSR config: {configPath}" : "RSR config: none, rotation defaults");
+// An explicit --config that is missing fails here; only the default path may be absent.
+var settings = Opt("--config") != null || File.Exists(configPath)
+	? SavedSettings.Read(JsonDocument.Parse(File.ReadAllText(configPath)).RootElement, jobName) : null;
+if (settings?.ActionAhead is { } ahead)
+	Game.ActionAhead = ahead;
+Console.WriteLine(settings == null ? "RSR config: none, rotation defaults"
+	: $"RSR config: {configPath} ({jobName}: {settings.Rotation(rotationType.FullName!)?.EnumerateObject().Count() ?? 0} {rotationType.Name} options, {settings.Actions?.EnumerateObject().Count() ?? 0} action settings)");
 
 var phases = Phases(timeline, profile);
 var runs = new List<(double Total, Dictionary<string, double> ByAction, double[] ByPhase)>();
@@ -274,10 +282,8 @@ static double Sd(IEnumerable<double> xs)
 // Copies the user's RSR settings: the rotation's [RotationConfig] properties and the per-action configs (enabled, AoE count, TTK, refresh).
 void ApplyConfig(object rotation, string job, string rotationType)
 {
-	if (config.ValueKind != JsonValueKind.Object) return;
-	if (config.TryGetProperty("_rotationConfigurationsDict", out var rotConfigs)
-		&& rotConfigs.TryGetProperty(job, out var byRotation)
-		&& byRotation.TryGetProperty(rotationType, out var values))
+	if (settings == null) return;
+	if (settings.Rotation(rotationType) is { } values)
 	{
 		foreach (var prop in rotation.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
 			.Where(p => p.GetCustomAttribute<RotationConfigAttribute>() != null && p.CanWrite))
@@ -294,15 +300,14 @@ void ApplyConfig(object rotation, string job, string rotationType)
 			prop.SetValue(rotation, value);
 		}
 	}
-	if (config.TryGetProperty("_rotationActionConfigDict", out var actionConfigs)
-		&& actionConfigs.TryGetProperty(job, out var actions))
+	if (settings.Actions != null)
 	{
 		var jobRotation = job == "MCH" ? typeof(MachinistRotation) : job == "BLM" ? typeof(BlackMageRotation) : typeof(BardRotation);
 		foreach (var prop in jobRotation.GetProperties(BindingFlags.Static | BindingFlags.Public).Where(p => p.PropertyType == typeof(IBaseAction)))
 		{
 			var action = (BaseAction)prop.GetValue(null)!;
 			var gameId = job == "MCH" ? Machinist.GameId(action.ActionId) : job == "BLM" ? BlackMage.GameId(action.ActionId) : Bard.GameId(action.ActionId);
-			if (!actions.TryGetProperty(gameId.ToString(), out var c)) continue;
+			if (settings.Action(gameId) is not { } c) continue;
 			// BaseAction.Config: a stored AoE or refresh count only stands while the rotation's default it was set against is unchanged.
 			byte? Applied(string name) => c.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetByte() : null;
 			var defaults = action.Setting.CreateConfig?.Invoke() ?? new ActionConfig();
