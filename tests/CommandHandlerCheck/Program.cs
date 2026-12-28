@@ -1,6 +1,7 @@
 using ECommons.DalamudServices;
 using ECommons.GameHelpers;
 using RotationSolver.Commands;
+using RotationSolver.Configuration;
 using RotationSolver.Integrations.IPC;
 using RotationSolver.Updaters;
 
@@ -72,6 +73,22 @@ foreach (var alias in new[] { Service.COMMAND, Service.ALTCOMMAND })
     Check(alias + " special dispatcher executes production special handler", DataCenter.SpecialType == SpecialCommandType.Burst && RSCommands._specialString == "Burst");
     commands.Dispatch(alias + " sEtTiNgS  AutoBurst false ");
     Check(alias + " other dispatcher preserves trimmed payload", RSCommands.LastOther == (OtherCommandType.Settings, "AutoBurst false"));
+    var beforeCfg = RotationSolverPlugin.OpenCount;
+    var state = DataCenter.State;
+    ConfigStore.Instance = null;
+    ConfigCommand.Arguments.Clear();
+    commands.Dispatch(alias + " cfg list");
+    Check(alias + " cfg before the store loads does nothing", ConfigCommand.Arguments.Count == 0 && RotationSolverPlugin.OpenCount == beforeCfg);
+    ConfigStore.Instance = new();
+    Svc.Chat.Messages.Clear();
+    commands.Dispatch(alias + " CfG  set Burst.Mode Off --temp ");
+    Check(alias + " cfg passes trimmed arguments with their case", ConfigCommand.Arguments.SequenceEqual(new[] { "set Burst.Mode Off --temp" }));
+    Check(alias + " cfg prints every result line", Svc.Chat.Messages.SequenceEqual(new[] { "first set Burst.Mode Off --temp", "second" }));
+    commands.Dispatch(alias + " cfg");
+    Check(alias + " bare cfg reaches the config command", ConfigCommand.Arguments.Count == 2 && ConfigCommand.Arguments[1] == "");
+    Check(alias + " cfg leaves rotation state and the window alone", DataCenter.State == state && RotationSolverPlugin.OpenCount == beforeCfg);
+    commands.Dispatch(alias + " cfgx");
+    Check(alias + " cfg prefix alone is not the config command", ConfigCommand.Arguments.Count == 2 && RotationSolverPlugin.OpenCount == beforeCfg + 1);
     var beforeUnknown = RotationSolverPlugin.OpenCount;
     commands.Dispatch(alias + " UnknownCommand");
     Check(alias + " unknown opens config", RotationSolverPlugin.OpenCount == beforeUnknown + 1);

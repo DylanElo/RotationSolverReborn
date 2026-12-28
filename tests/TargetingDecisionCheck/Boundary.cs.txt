@@ -38,4 +38,5 @@ class ClientState {public uint TerritoryType;}
 enum TerritoryContentType {None,Eureka}
 class Territory {public TerritoryContentType ContentType;}
 enum TargetHostileType {AllTargetsCanAttack,TargetsHaveTarget,AllTargetsWhenSolo,AllTargetsWhenSoloInDuty,SoloDeepDungeonSmart}
-enum NPCName {BlackStar,MythicIdol}
+// Only distinct values matter here; the production order comes from TimedTreasureMobs itself.
+enum NPCName {BlackStar=1000,MythicIdol,Abharamu,AlpacaOfFortune,AltarMatanga,FuathTrickster,FuathTrickster_9774,GoldWhisker,GoldWhisker_7625,GoldenSupporter,GoldyCat,GymnasiouLampas,GymnasiouLyssa,NamazuStickywhisker,RainbowGolem,TheKeeperOfTheKeys,TheKeeperOfTheKeys_9773,UolonOfFortune,Vaultkeeper}

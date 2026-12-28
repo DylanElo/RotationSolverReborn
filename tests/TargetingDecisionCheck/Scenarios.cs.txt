@@ -56,6 +56,18 @@ static class Scenarios {
  Reset();DataCenter.IsInFRU=false;veil.TargetObject=Player.Object;
  eligible=new[]{veil,rest,sw,nw}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).ToArray();
  Check("outside FRU engaged target membership unchanged",4,eligible);veil.TargetObject=null;
+
+ // Treasure hunts: numbered icons first in ascending order, then timed mobs in production order, then everything else.
+ IBattleChara Treasure(ulong id,NPCName name=0,int icon=0)=>new(){GameObjectId=id,NameId=(uint)name,Icon=icon};
+ var plain=Treasure(20);var whisker=Treasure(21,NPCName.GoldWhisker);var keeper=Treasure(22,NPCName.Vaultkeeper);var first=Treasure(23,icon:60687);var third=Treasure(24,icon:60689);
+ void Hunt(bool numbered,bool timed,bool inHunt=true){Reset();DataCenter.IsInFRU=false;DataCenter.IsInTreasureHunt=inHunt;Service.Config.Treasuredungeonnumbered=numbered;Service.Config.Treasuredungeontimed=timed;}
+ Hunt(true,true);Check("treasure lowest number first",23,plain,keeper,whisker,third,first);
+ Hunt(true,true);Check("treasure next number after the first dies",24,plain,keeper,whisker,third);
+ Hunt(true,true);Check("treasure timed mobs follow the authored order",21,plain,keeper,whisker);
+ Hunt(true,true);Check("treasure timed mob before ordinary target",22,plain,keeper);
+ Hunt(true,false);Check("treasure timed option off keeps ordinary order",20,plain,keeper,whisker);
+ Hunt(true,true,false);Check("timed names outside a treasure hunt stay ordinary",20,plain,keeper,whisker);
+ DataCenter.IsInTreasureHunt=false;
 #if TARGET_AVAILABILITY
  var frost=new IBattleChara{GameObjectId=10,BaseId=0x45A9,CurrentHp=2003,MaxHp=10000};
  var oracle=new IBattleChara{GameObjectId=11,BaseId=0x45AB,CurrentHp=1805,MaxHp=10000};

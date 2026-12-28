@@ -2,6 +2,7 @@ global using System.ComponentModel;
 global using RotationSolver.Engine.Data;
 global using RotationSolver.Data;
 global using RotationSolver;
+global using RotationSolver.Configuration;
 
 namespace Dalamud.Game.Command
 {
@@ -86,6 +87,15 @@ namespace RotationSolver
         public static string GetDescription(this UiString value) => Language + value;
         public static string ToStateString(this StateCommandType value) => value.ToString();
         public static string ToSpecialString(this SpecialCommandType value) => value.ToString();
+    }
+}
+namespace RotationSolver.Configuration
+{
+    public sealed class ConfigStore { public static ConfigStore? Instance { get; set; } }
+    public static class ConfigCommand
+    {
+        public static List<string> Arguments { get; } = [];
+        public static List<string> Run(ConfigStore store, string arguments) { Arguments.Add(arguments); return ["first " + arguments, "second"]; }
     }
 }
 namespace RotationSolver.Data
