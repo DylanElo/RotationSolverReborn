@@ -1,5 +1,13 @@
 # MCH changelog (this fork)
 
+## 2026-12-28 — MCH Sync / Plan: Excavator and Chain Saw before Air Anchor and Drill
+
+- Outside Overheat, on a single target, a ready Excavator or Chain Saw now goes before Air Anchor and Drill.
+  Chain Saw drifted about 5s a use and lost casts at phase ends.
+- FightSim, 13 FRU pulls at five GCD speeds: Chain Saw casts +6% (now the 17 a kill top logs cast); expected
+  damage +0.33% on five top kills and +0.12% on eight own pulls. Single pulls move between -1.0% and +1.7%,
+  so judge further changes on the average, not on one log.
+
 ## 2026-10-15 — BRD/MCH Plan audit fixes
 
 - MCH Plan bursts on the planned window alone when there are no party buffs to wait for (no raid-buff job in the
