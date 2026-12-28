@@ -86,6 +86,11 @@ if (args.Contains("--check-final-kill"))
 	FinalKillCheck.Run();
 	return 0;
 }
+if (args.Contains("--check-fight-profiles"))
+{
+	FightProfileCheck.Run();
+	return 0;
+}
 if (args.Contains("--check-fru-pad"))
 {
 	FruPadCheck.Run();
@@ -153,6 +158,11 @@ if (args.Contains("--check-brd-model"))
 	BardDamageCheck.Run(timeline);
 	return 0;
 }
+if (FightProfile.Find(timeline) is not { } profile)
+{
+	Console.Error.WriteLine($"No fight profile for {timeline.Source} (enemy ids {string.Join(", ", timeline.Actors.Select(a => $"0x{a.BaseId:X}").Distinct())}). Add one to FightProfile.cs.");
+	return 1;
+}
 var crit = timeline.Stats.GetValueOrDefault("crit", 0.2f);
 var dh = timeline.Stats.GetValueOrDefault("dh", 0.2f);
 var jobName = timeline.Job ?? "BRD";
@@ -166,7 +176,7 @@ if (config.ValueKind == JsonValueKind.Object && config.TryGetProperty("_action6h
 	Game.ActionAhead = aheadValue.GetSingle();
 Console.WriteLine(config.ValueKind == JsonValueKind.Object ? $"RSR config: {configPath}" : "RSR config: none, rotation defaults");
 
-var phases = Phases(timeline);
+var phases = Phases(timeline, profile);
 var runs = new List<(double Total, Dictionary<string, double> ByAction, double[] ByPhase)>();
 // P2 Usurper / P3 Oracle end on a timer and only check HP <= 20%: the player's damage moves the HP at the end of the window.
 var hpChecks = new (string Name, uint BaseId, double MaxHp)[] { ("P2 Usurper", 0x459F, 25151231), ("P3 Oracle", 0x45A7, 30909445) }
@@ -231,6 +241,7 @@ foreach (var name in runs.SelectMany(r => r.ByAction.Keys).Concat(log.ByAction.K
 	var l = log.ByAction.GetValueOrDefault(name);
 	Console.WriteLine($"{name,-22}{s,10:F0}{l,10:F0}{s - l,10:F0}");
 }
+if (profile.CheckRange) Console.WriteLine($"\n{profile.Name}: {Game.OutOfRange:F1}s with nothing in range (last seed).");
 // HP at the end of each timed phase: the log's, moved by the sim's difference in damage over the window (real damage per potency
 // from the log's own hits). Only this player's damage changes; the party's is the log's.
 if (hpChecks.Count > 0)
@@ -303,13 +314,13 @@ void ApplyConfig(object rotation, string job, string rotationType)
 	}
 }
 
-// FRU phases by the first appearance of each phase's boss.
-static List<(string Name, float Start, float End)> Phases(Timeline t)
+// Phases by the first appearance of each phase's boss.
+static List<(string Name, float Start, float End)> Phases(Timeline t, FightProfile profile)
 {
-	var starts = new (string, uint[])[] { ("P1", [0x459B]), ("P2", [0x459F]), ("P3", [0x45A7]), ("P4", [0x45A9, 0x45AB]), ("P5", [0x45AF]) }
-		.Select(p => (p.Item1, Start: t.Actors.Where(a => p.Item2.Contains(a.BaseId)).Select(a => a.Spans[0][0]).DefaultIfEmpty(float.NaN).Min()))
+	var starts = profile.Phases
+		.Select(p => (p.Name, Start: t.Actors.Where(a => p.BaseIds.Contains(a.BaseId)).Select(a => a.Spans[0][0]).DefaultIfEmpty(float.NaN).Min()))
 		.Where(p => !float.IsNaN(p.Start)).ToList();
-	return starts.Select((p, i) => (p.Item1, i == 0 ? 0f : p.Start, i + 1 < starts.Count ? starts[i + 1].Start : t.Duration)).ToList();
+	return starts.Select((p, i) => (p.Name, i == 0 ? 0f : p.Start, i + 1 < starts.Count ? starts[i + 1].Start : t.Duration)).ToList();
 }
 
 static string Norm(string name) => name.Replace(" ", "").Replace("'", "");

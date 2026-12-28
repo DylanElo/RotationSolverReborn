@@ -1,0 +1,27 @@
+using RotationSolver.Engine.Data;
+
+namespace FightSim;
+
+/// <summary>What a log does not say about its fight, or the rotation reads from the game: one entry per scoreable fight.</summary>
+internal sealed record FightProfile(
+	string Name, string BmrModule, uint TerritoryId, TerritoryContentType ContentType,
+	(string Name, uint[] BaseIds)[] Phases, Dictionary<uint, float> Hitboxes, bool CheckRange)
+{
+	/// <summary>Enemies without a listed hitbox are adds.</summary>
+	public float Hitbox(uint baseId) => Hitboxes.GetValueOrDefault(baseId, 1f);
+
+	// Range is not applied to FRU: its recorded scores assume a player always in reach.
+	public static readonly FightProfile Fru = new("FRU", "FRU", 1238, TerritoryContentType.UltimateRaids,
+		[("P1", [0x459B]), ("P2", [0x459F]), ("P3", [0x45A7]), ("P4", [0x45A9, 0x45AB]), ("P5", [0x45AF])],
+		new() { [0x459B] = 5f, [0x459F] = 5f, [0x45A7] = 5f, [0x45A9] = 5f, [0x45AB] = 5f, [0x45AF] = 5f }, CheckRange: false);
+
+	// Ids and hitboxes from BossMod's M11STheTyrant module; its states flag no downtime. Territory as RSR's IsInM11S.
+	public static readonly FightProfile M11S = new("M11S", "M11STheTyrant", 1327, TerritoryContentType.Raids,
+		[("P1", [0x4AEC])], new() { [0x4AEC] = 5f, [0x4AED] = 2.16f }, CheckRange: true);
+
+	private static readonly FightProfile[] All = [Fru, M11S];
+
+	/// <summary>The fight whose bosses the log contains, or null when there is no profile for it.</summary>
+	public static FightProfile? Find(Timeline timeline)
+		=> All.FirstOrDefault(p => timeline.Actors.Any(a => p.Phases.Any(phase => phase.BaseIds.Contains(a.BaseId))));
+}

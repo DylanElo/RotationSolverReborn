@@ -1,6 +1,6 @@
 namespace FightSim;
 
-/// <summary>FRU's Timeline.NextDowntimeIn/EndIn visibility: flags in the current BossMod phase only.</summary>
+/// <summary>BossMod's Timeline.NextDowntimeIn/EndIn visibility: flags in the current phase only.</summary>
 internal sealed class DowntimeForecast
 {
 	private sealed record Phase(float Enter, List<float> Starts, List<float> Ends);
@@ -8,6 +8,11 @@ internal sealed class DowntimeForecast
 
 	public DowntimeForecast(Timeline timeline)
 	{
+		if ((FightProfile.Find(timeline) ?? FightProfile.Fru) != FightProfile.Fru)
+		{
+			_phases.Add(new Phase(0f, [], [])); // one phase with no downtime flags: unknown, but every plan window is in it
+			return;
+		}
 		// FRUStates has four phases: P1, P2, combined P3/P4, P5. HP-triggered phase changes
 		// have no DowntimeStart flag. NextTransitionWithFlag never walks into the next phase.
 		uint[][] ids = [[0x459B], [0x459F, 0x45A3, 0x45A5], [0x45A7, 0x45A9, 0x45AB], [0x45AF]];
