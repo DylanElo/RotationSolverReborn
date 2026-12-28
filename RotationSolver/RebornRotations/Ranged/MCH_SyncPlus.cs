@@ -1151,8 +1151,27 @@ public class MCH_SyncPlus : MCH_Reborn
 
 		// The base rotation preserves a 1-2-3 combo before checking tool GCDs. That can turn an
 		// Air Anchor which comes ready at the queue boundary into two filler GCDs of drift.
-		if (!(HasReassembled && DataCenter.IsInFRU && SchedulerTarget is { BaseId: 0x45A9 or 0x45AB })
-			&& MCHSyncPlusPolicy.ShouldPrioritizeAirAnchor(payloadPending, IsOverheated, SpreadShotPvE.CanUse(out _))
+		var singleTargetToolsNext = MCHSyncPlusPolicy.ShouldPrioritizeAirAnchor(payloadPending, IsOverheated, SpreadShotPvE.CanUse(out _));
+
+		// A Reassemble already up on the P4 pair belongs to the base cleave choice, ahead of the single-target priorities.
+		var holdingP4Cleave = HasReassembled && DataCenter.IsInFRU && SchedulerTarget is { BaseId: 0x45A9 or 0x45AB };
+
+		// Excavator and Chain Saw lead the single-target tools. Behind Air Anchor and Drill, Chain Saw drifted
+		// about 5s a use and lost casts at phase ends: the sim cast 16 a FRU kill where top logs cast 17.
+		if (singleTargetToolsNext && !holdingP4Cleave)
+		{
+			if (!ShouldHoldExcavatorForBattery && ExcavatorPvE.CanUse(out act, skipTTKCheck: true))
+			{
+				return true;
+			}
+
+			if (!ShouldHoldTool(ChainSawPvE) && ChainSawPvE.CanUse(out act))
+			{
+				return true;
+			}
+		}
+
+		if (!holdingP4Cleave && singleTargetToolsNext
 			&& !ShouldHoldTool(AirAnchorPvE) && AirAnchorPvE.CanUse(out act))
 		{
 			return true;
