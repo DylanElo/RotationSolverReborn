@@ -21,8 +21,9 @@ The fight is recognised from the boss ids in the log, and a log with no profile 
 
 M11S has one phase and no downtime forecast (BossMod's module flags none), so every plan window is visible. Its range check
 holds hits while everything is over 25y away (hitbox edge to edge), from the positions the log last recorded, and prints the
-seconds lost. It is not yet validated against a real M11S log: potencies are still the FRU-measured ones, and only enemies the
-logged player targeted count. `--check-fight-profiles` covers detection, forecast, plan windows and range.
+seconds lost. Checked against one MCH kill (YrdPJbcCy6aWxGkH#8: sim 0.5% under the log) and one BRD kill (4Px8VdBcQwFznCkr#1: 2.3% over),
+20 seeds, rotation defaults; neither was ever out of range, so the range check is only covered by `--check-fight-profiles`.
+Potencies are still the FRU-measured ones, and only enemies the logged player targeted count. `--check-fight-profiles` covers detection, forecast, plan windows and range.
 
 ## HP checks
 Every run ends with an `HP check` block for the timed phases whose boss only has to be under 20% when the phase timer runs out
