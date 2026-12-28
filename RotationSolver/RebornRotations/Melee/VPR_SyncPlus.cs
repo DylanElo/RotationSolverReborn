@@ -479,14 +479,15 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			HasReadyToReawaken, SerpentOffering,
 			SerpentsIrePvE.EnoughLevel && SerpentsIrePvE.IsEnabled && SerpentsIrePvE.Cooldown.ElapsedAfter(ReawakenDelayTimer), SecondsUntilExpectedPartyBurst,
 			Decision.ForceRelease);
-	protected override bool AllowViceCombo => (RattlingCoilStacks < MaxRattling || EarnedViceCoilLoss)
+	protected override bool AllowViceCombo => !ViceReserveForIre && (RattlingCoilStacks < MaxRattling || EarnedViceCoilLoss)
 		&& !FinishNormalCombo && (TimingChoice.ViceBefore || !VPRSyncPlusPolicy.ShouldDelayViceCombo(
 		SynchronizePartyBurst, ReawakenReady, PartyBurstActive, SecondsUntilExpectedPartyBurst,
 		GCDTime(3) + 1f,
 		SwiftTime > Math.Max(SwiftTimer, GCDTime(3) + 1f)
 			&& HuntersTime > Math.Max(HuntersTimer, GCDTime(3) + 1f), ShouldHoldFlexibleResources));
 	// Fury needs both weave slots. Reserve them only with room for both a native Vice fallback and imminent Ire.
-	private bool ReserveWeaveForIre => IsBurst && !ReserveBurst && !HasReadyToReawaken
+	private bool ReserveWeaveForIre => ViceReserveForIre && !ShouldCommitPersonalBurst && !Decision.ForceRelease;
+	private bool ViceReserveForIre => IsBurst && !ReserveBurst && !HasReadyToReawaken
 		&& NoAbilityReady && NODREAD && !HasReawakenedActive && AnguineTributeStacks == 0
 		&& RattlingCoilStacks + 1 < MaxRattling && HasHostilesInRange && !TargetDying
 		&& SerpentsLineageTrait.EnoughLevel && SerpentsIrePvE.EnoughLevel && SerpentsIrePvE.IsEnabled
@@ -497,7 +498,6 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		&& HuntersTime > GCDTime(1) + Math.Max(HuntersTimer, ReawakenPayload)
 		&& (SchedulerTarget?.GetTTK() ?? 0f) > GCDTime(1) + ReawakenAdmission
 		&& (!TimelineAvailable || DowntimeIn > GCDTime(1) + ReawakenAdmission)
-		&& !ShouldCommitPersonalBurst && !Decision.ForceRelease
 		&& Decision.Downtime == VPRSyncPlusDowntimeAction.None && !TimingChoice.FuryBefore;
 
 	protected override bool AllowUncoiledFury => !ReserveWeaveForIre && !PrioritizeEarnedGenerator && (!FinishNormalCombo || !HasHostilesInRange)
