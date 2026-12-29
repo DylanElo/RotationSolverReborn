@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public enum Job { MCH, AST, BRD, DNC, DRG, MNK, NIN, PCT, RPR, RDM, SCH, SMN, WAR }
+public enum StatusID { None, BattleVoice, Divination, TechnicalFinish, BattleLitany, Brotherhood, Mug, Dokumori, Dokumori_4303, StarryMuse, ArcaneCircle, Embolden, Embolden_1297, ChainStratagem, ChainStratagem_1406, SearingLight, RadiantFinale_2964, RadiantFinale }
+public sealed class ClassJobRef { public uint RowId; }
+public sealed class Member
+{
+    public ClassJobRef ClassJob = new();
+    public byte Level = 100;
+    public static Member Of(Job job) => new() { ClassJob = new() { RowId = (uint)job } };
+}
+public static class Svc { public static readonly List<Member> Party = []; }
+
+public partial class Rotation
+{
+    public static readonly List<Member> PartyMembers = [];
+    public static Member Player = Member.Of(Job.MCH);
+    public static int Version => PartyBuffsVersion;
+
+// PRODUCTION MEMBERS
+}
+
+public static class Scenarios
+{
+    private static int _failed, _count;
+
+    private static void Check(bool condition, string message)
+    {
+        _count++;
+        if (!condition) { _failed++; Console.WriteLine("FAIL " + message); }
+    }
+
+    private static string Read(Member[] targetable, Member[] party)
+    {
+        Rotation.PartyMembers.Clear();
+        Rotation.PartyMembers.AddRange(targetable);
+        Svc.Party.Clear();
+        Svc.Party.AddRange(party);
+        // The list is rebuilt at most every 15 ms.
+        System.Threading.Thread.Sleep(50);
+        return string.Join(",", Rotation.Buffs.Select(b => b.Name).Order());
+    }
+
+    public static int Run()
+    {
+        var mch = Member.Of(Job.MCH);
+        var ast = Member.Of(Job.AST);
+        var brd = Member.Of(Job.BRD);
+        var all = "Battle Voice,Divination,Radiant Finale";
+
+        Check(Read([mch, ast, brd], [mch, ast, brd]) == all, "full party lists every raid buff once");
+        var version = Rotation.Version;
+        Check(Read([mch, brd], [mch, ast, brd]) == all, "a member accepting a raise keeps their raid buff expected");
+        Check(Rotation.Version == version, "the party's buffs did not change while they were untargetable");
+        Check(Read([mch, brd], [mch, brd]) == "Battle Voice,Radiant Finale", "a member who left the party drops off");
+        Check(Rotation.Version == version + 1, "the change in the party is noticed");
+        Check(Read([mch, ast], []) == "Divination", "duty support members are not in the party list but still count");
+        Check(Read([], []) == "", "a lone Machinist expects no raid buff");
+
+        Console.WriteLine($"{_count} assertions, {_failed} failed");
+        return _failed == 0 ? 0 : 1;
+    }
+}
