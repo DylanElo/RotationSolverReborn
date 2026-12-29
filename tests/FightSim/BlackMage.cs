@@ -45,7 +45,7 @@ public sealed class BlackMage : IJob
 	public static float Mp { get; private set; } = 10000f;
 	private readonly float _critRate, _critDamage, _dhRate;
 	private readonly Dictionary<string, double> _unit = [];
-	private float _tickIn = 3f, _elementLeft, _nextThunderhead;
+	private float _tickIn = 3f, _nextThunderhead;
 	private readonly Dictionary<IBattleChara, (float End, float Snapshot, float Next)> _dots = [];
 
 	public BlackMage(float critRate, float dhRate, Timeline timeline)
@@ -160,7 +160,6 @@ public sealed class BlackMage : IJob
 		Gauge = new BlackMageGauge();
 		Mp = 10000f;
 		_dots.Clear();
-		_elementLeft = 0f;
 	}
 
 	public void Advance(float dt)
@@ -175,15 +174,11 @@ public sealed class BlackMage : IJob
 			_tickIn += 3f;
 			if (Gauge.Element <= 0 && Game.InCombat) Mp = Math.Min(10000f, Mp + 200f + (Has(StatusID.LucidDreaming) ? 550f : 0f));
 		}
-		if (Gauge.Element != 0)
+		// Since patch 7.2 Astral Fire and Umbral Ice no longer expire, so Enochian runs on through downtime.
+		if (Gauge.Element != 0 && (Gauge.PolyglotIn -= dt) <= 0f)
 		{
-			_elementLeft -= dt;
-			if (_elementLeft <= 0f) { Gauge.Element = 0; Gauge.AstralSoul = 0; Gauge.PolyglotIn = 30f; }
-			else if ((Gauge.PolyglotIn -= dt) <= 0f)
-			{
-				Gauge.Polyglot = (byte)Math.Min(3, Gauge.Polyglot + 1);
-				Gauge.PolyglotIn += 30f;
-			}
+			Gauge.Polyglot = (byte)Math.Min(3, Gauge.Polyglot + 1);
+			Gauge.PolyglotIn += 30f;
 		}
 		foreach (var (target, dot) in _dots.ToList())
 		{
@@ -200,10 +195,9 @@ public sealed class BlackMage : IJob
 
 	private void Flip(int to)
 	{
-		if (Math.Sign(Gauge.Element) != Math.Sign(to) && Gauge.Element != 0) { Gauge.Paradox = true; } // Astral Soul survives a flip (the top log's 5.6 soul per Flare Star leaves no room for resets); only the element expiring clears it
+		if (Math.Sign(Gauge.Element) != Math.Sign(to) && Gauge.Element != 0) { Gauge.Paradox = true; } // Astral Soul survives a flip (the top log's 5.6 soul per Flare Star leaves no room for resets)
 		else if (Gauge.Element == 0) Gauge.PolyglotIn = Math.Min(Gauge.PolyglotIn, 30f);
 		Gauge.Element = to;
-		_elementLeft = 15f;
 	}
 
 	private void Restore()
@@ -235,20 +229,20 @@ public sealed class BlackMage : IJob
 				p.Statuses.Remove(StatusID.Firestarter); Flip(3); Hit(target, spec.Id); break;
 			case FireIvPvE:
 				Mp -= MpNeed(FireIvPvE); if (Hearts > 0) Gauge.UmbralHearts--;
-				Gauge.AstralSoul = Math.Min(6, Gauge.AstralSoul + 1); _elementLeft = 15f; Hit(target, spec.Id); break;
+				Gauge.AstralSoul = Math.Min(6, Gauge.AstralSoul + 1); Hit(target, spec.Id); break;
 			case DespairPvE:
-				Mp = 0f; Gauge.AstralSoul = Math.Min(6, Gauge.AstralSoul + 1); _elementLeft = 15f; Hit(target, spec.Id); break;
+				Mp = 0f; Gauge.AstralSoul = Math.Min(6, Gauge.AstralSoul + 1); Hit(target, spec.Id); break;
 			case FlareStarPvE:
-				Gauge.AstralSoul = 0; _elementLeft = 15f; Hit(target, spec.Id); break;
+				Gauge.AstralSoul = 0; Hit(target, spec.Id); break;
 			case ScathePvE: Mp -= 800f; Hit(target, spec.Id); break;
 			case ParadoxPvE:
 				if (Fire > 0) Mp -= 1600f;
-				Gauge.Paradox = false; p.Statuses[StatusID.Firestarter] = 30f; _elementLeft = 15f; Hit(target, spec.Id); break;
+				Gauge.Paradox = false; p.Statuses[StatusID.Firestarter] = 30f; Hit(target, spec.Id); break;
 			case BlizzardPvE or BlizzardIiiPvE:
 				Restore(); Flip(spec.Id == BlizzardIiiPvE ? -3 : Gauge.Element < 0 ? Math.Max(-3, Gauge.Element - 1) : -1); Hit(target, spec.Id); break;
-			case BlizzardIvPvE: Restore(); Gauge.UmbralHearts = 3; _elementLeft = 15f; Hit(target, spec.Id); break;
+			case BlizzardIvPvE: Restore(); Gauge.UmbralHearts = 3; Hit(target, spec.Id); break;
 			case UmbralSoulPvE:
-				Restore(); Gauge.Element = Math.Max(-3, Gauge.Element - 1); Gauge.UmbralHearts = (byte)Math.Min(3, Gauge.UmbralHearts + 1); _elementLeft = 15f; break;
+				Restore(); Gauge.Element = Math.Max(-3, Gauge.Element - 1); Gauge.UmbralHearts = (byte)Math.Min(3, Gauge.UmbralHearts + 1); break;
 			case XenoglossyPvE or FoulPvE: Gauge.Polyglot--; Hit(target, spec.Id); break;
 			case HighThunderPvE:
 				p.Statuses.Remove(StatusID.Thunderhead);
@@ -263,7 +257,7 @@ public sealed class BlackMage : IJob
 				break;
 			case TransposePvE: Flip(Gauge.Element > 0 ? -1 : 1); break;
 			case ManafontPvE:
-				Mp = 10000f; Gauge.Element = 3; _elementLeft = 15f; Gauge.UmbralHearts = 3; Gauge.Paradox = true; p.Statuses[StatusID.Thunderhead] = 999f; break;
+				Mp = 10000f; Gauge.Element = 3; Gauge.UmbralHearts = 3; Gauge.Paradox = true; p.Statuses[StatusID.Thunderhead] = 999f; break;
 			case AmplifierPvE: Gauge.Polyglot = (byte)Math.Min(3, Gauge.Polyglot + 1); break;
 			case LeyLinesPvE: p.Statuses[StatusID.LeyLines] = 30f; p.Statuses[StatusID.CircleOfPower] = 30f; break;
 			case TriplecastPvE: p.Statuses[StatusID.Triplecast] = 15f; p.Stacks[StatusID.Triplecast] = 3; break;

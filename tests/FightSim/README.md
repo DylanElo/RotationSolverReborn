@@ -308,7 +308,7 @@ until then); damage uses per-action units taken from the log itself (median hit,
 casts, timing and buffs. The log column leaves out Flare and Foul (AoE-only). Timelines: `fru-blm-*.json` (top-3 FRU BLM kills).
 
 ```powershell
-dotnet run --project tests/FightSim -c Release -- tests/FightSim/timelines/fru-blm-qf3-260.json --gcd 2.407 [--rotation BLM_Default] [--manafont-unblocked] [LogBurstReport=true]
+dotnet run --project tests/FightSim -c Release -- tests/FightSim/timelines/fru-blm-qf3-260.json --gcd 2.407 [--rotation BLM_Reborn] [--manafont-unblocked] [LogBurstReport=true]
 ```
 
 `--gcd` is the log's measured GCD (2.407 / 2.454 / 2.447). `NAME=value` sets a rotation property; `FIGHTSIM_LOG=1` prints the Sync scheduler log.

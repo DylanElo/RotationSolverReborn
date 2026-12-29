@@ -70,6 +70,10 @@ namespace Dalamud.Game.ClientState.Objects.Types
 		public bool IsDead => GameObjectId == 1 && FightSim.Game.Timeline.PlayerDebuffs.Any(d => d.Name == "Dead" && FightSim.Game.Now >= d.Start && FightSim.Game.Now < d.End);
 		public Func<float> HealthRatio { get; init; } = () => 1f;
 		public IEnumerable<StatusEntry> StatusList => Statuses.Where(s => s.Value > 0).Select(s => new StatusEntry { StatusId = (uint)s.Key, RemainingTime = s.Value });
+		// Positions are only read by AoE target counting, which the single-target sim switches off.
+		public System.Numerics.Vector3 Position => default;
+		public float HitboxRadius => 0f;
+		public IBattleChara? TargetObject => null;
 	}
 }
 
@@ -205,6 +209,9 @@ namespace RotationSolver.Engine.Actions
 		public bool EnoughLevelAndQuest() => EnoughLevel;
 		public uint MPNeed => Game.Job.MpNeed(action.ActionId);
 		public float CastTime => 2.0f; // only the countdown reads it
+		public float Range => 25f;
+		public float EffectRange => 5f;
+		public bool IsQuestUnlocked() => true;
 	}
 
 	public readonly struct ActionCooldownInfo(BaseAction action)
@@ -468,6 +475,9 @@ namespace RotationSolver.Engine.Helpers
 
 		public static float GetHealthRatio(this IBattleChara chara) => chara.HealthRatio();
 		public static bool IsBossFromIcon(this IBattleChara chara) => true;
+		public static bool CanSee(this IBattleChara chara) => true;
+		public static bool IsEnemy(this IBattleChara chara) => true;
+		public static float DistanceToPlayer(this IBattleChara chara) => 0f;
 		// ObjectHelper.IsDying with the user's DyingTimeToKill 10 and IsDyingConfig 0.02.
 		public static bool IsDying(this IBattleChara chara) => chara != null && (chara.GetTTK() <= 10f || chara.GetHealthRatio() < 0.02f);
 
@@ -544,6 +554,8 @@ namespace RotationSolver.Engine.State
 		public static IBattleChara? HostileTarget => Game.Target;
 		public static int NumberOfAllHostilesInMaxRange => Game.Hostiles.Count;
 		public static bool IsMoving => false; // ponytail: movement is not in the timeline
+		public static float MovingRaw => 0f;
+		public static bool IsInM9S => false;
 		public static bool IsExtremeCastingSpecialIndicator() => false; // M10S only
 		public static RotationSolver.Engine.Data.TerritoryInfo? Territory => new(Game.Profile.ContentType);
 		public static uint TerritoryID => Game.IsInFRU || Game.Profile != FightProfile.Fru ? Game.Profile.TerritoryId : 0u;
@@ -558,6 +570,23 @@ namespace RotationSolver.Engine
 	internal static class Service
 	{
 		public static ActionID GetAdjustedActionId(ActionID id) => Game.Job.Adjusted(id);
+		public static FakeConfig Config { get; } = new();
+	}
+
+	/// <summary>Cleave: BLM_Reborn counts one AoE target and keeps Flare Star, since the sim is single target.</summary>
+	internal sealed class FakeConfig
+	{
+		public Configuration.ConfigTypes.AoEType AoEType => Configuration.ConfigTypes.AoEType.Cleave;
+		public bool NoNewHostiles => false;
+		public bool M9SCleaveOnly => false;
+	}
+}
+
+namespace RotationSolver.Configuration
+{
+	public static class ConfigTypes
+	{
+		public enum AoEType : byte { Off, Cleave, Full }
 	}
 }
 
@@ -609,6 +638,18 @@ namespace RotationSolver.Rotations.Ranged.Machinist
 		}
 		
 }
+namespace RotationSolver.Rotations.Magical
+{
+	/// <summary>
+	/// Shadows System.Environment for BLM_Reborn (a parent namespace wins over the global usings), so its downtime
+	/// clock runs on sim time.
+	/// </summary>
+	internal static class Environment
+	{
+		public static long TickCount64 => (long)(FightSim.Game.Now * 1000f) + 1000;
+	}
+}
+
 namespace RotationSolver.Rotations.Magical.BlackMage
 {
 		public partial class BlackMageRotation
@@ -666,6 +707,9 @@ namespace RotationSolver.Rotations
 		public static bool IsBurst => Game.AutoBurst;
 		protected static IBattleChara? HostileTarget => DataCenter.HostileTarget;
 		public static bool IsDead => Game.Player.IsDead;
+		public static TimeSpan TimeSinceLastAction => TimeSpan.FromSeconds(Game.TimeSinceLastAction);
+		public static bool IsManual => false;
+		public static float NextAbilityToNextGCD => Math.Max(0f, DataCenter.DefaultGCDRemain - Game.AnimationLock);
 		public static bool IsMoving => DataCenter.IsMoving;
 		public static int NumberOfAllHostilesInMaxRange => DataCenter.NumberOfAllHostilesInMaxRange;
 		public static float LiveComboTime => DataCenter.ComboTime;

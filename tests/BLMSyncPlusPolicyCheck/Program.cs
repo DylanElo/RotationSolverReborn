@@ -156,19 +156,12 @@ CheckDecision("Predicted party burst holds and banks resources",
 	hold, bank, "raid buffs predicted in 5.0s");
 
 // 2. Pure Policy Checks: Manafont
-var shouldUseManafont = Method(policy, "ShouldUseManafont");
-Check("Manafont allowed when committed, in Astral Fire, MP == 0, not reserved", true,
-	shouldUseManafont.Invoke(null, [commit, true, 0u, false]));
-Check("Manafont blocked when burst gate is Hold", false,
-	shouldUseManafont.Invoke(null, [hold, true, 0u, false]));
-Check("Manafont blocked when MP > 0", false,
-	shouldUseManafont.Invoke(null, [commit, true, 2000u, false]));
-Check("Manafont blocked outside Astral Fire", false,
-	shouldUseManafont.Invoke(null, [commit, false, 0u, false]));
-Check("Manafont blocked when reserved for next boss", false,
-	shouldUseManafont.Invoke(null, [commit, true, 0u, true]));
+var shouldAllowManafont = Method(policy, "ShouldAllowManafont");
+Check("Manafont allowed on Commit", true, shouldAllowManafont.Invoke(null, [commit, false]));
+Check("Manafont allowed when burst is free", true, shouldAllowManafont.Invoke(null, [free, false]));
+Check("Manafont held on Hold", false, shouldAllowManafont.Invoke(null, [hold, false]));
+Check("Manafont held when reserved", false, shouldAllowManafont.Invoke(null, [commit, true]));
 
-// 3. Pure Policy Checks: Ley Lines
 var shouldUseLeyLines = Method(policy, "ShouldUseLeyLines");
 Check("Ley Lines allowed when committed, stationary, safe timeline", true,
 	shouldUseLeyLines.Invoke(null, [commit, false, false, false, (ushort)1, false]));
@@ -194,12 +187,6 @@ Check("Polyglot spend blocked when stacks == 0", false,
 var idleDecision = evaluate.Invoke(null, [Snapshot(burstReady: false, burstReadySoon: false)])!;
 Check("Generic no-reason-to-wait Commit does not drain Polyglot outside a spend window", false,
 	shouldSpendPolyglot.Invoke(null, [gateProp.GetValue(idleDecision)!, (byte)1, false]));
-
-var shouldBankPolyglot = Method(policy, "ShouldBankPolyglot");
-Check("Polyglot banked when holding and not overcapping", true,
-	shouldBankPolyglot.Invoke(null, [hold, bank, (byte)1, false, false]));
-Check("Polyglot forced to spend when about to overcap", false,
-	shouldBankPolyglot.Invoke(null, [hold, bank, (byte)3, true, true]));
 
 var shouldDumpPolyglot = Method(policy, "ShouldDumpPolyglotBeforeDowntime");
 Check("Polyglot dumped before downtime when downtime <= 3s", true,
@@ -234,10 +221,12 @@ Check("Do not repeatedly reset while idle", false, shouldReset.Invoke(null, [-1f
 
 var rotationType = assembly.GetType($"{ns}BLM_SyncPlus", true)!;
 var rotation = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(rotationType);
-rotationType.GetProperty("LeylineMadness")!.SetValue(rotation, true);
-var inheritedLeyLines = rotationType.GetProperty("AllowAutomaticLeyLines", BindingFlags.NonPublic | BindingFlags.Instance)!;
-Check("Inherited Ley Lines path remains disabled even when legacy setting is enabled", false,
-	inheritedLeyLines.GetValue(rotation));
+rotationType.GetProperty("UseLeyLines")!.SetValue(rotation, true);
+rotationType.GetProperty("UsePotion")!.SetValue(rotation, true);
+object? Hook(string name) => rotationType.GetProperty(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(rotation);
+Check("Base Ley Lines path stays disabled so Sync alone places them", false, Hook("AllowAutomaticLeyLines"));
+Check("Base potion path stays disabled so Sync alone times them", false, Hook("AllowAutomaticPotion"));
+Check("Builds on the upstream Black Mage", "BLM_Reborn", rotationType.BaseType!.Name);
 var instanceFlags = BindingFlags.NonPublic | BindingFlags.Instance;
 var observedBuffsField = rotationType.GetField("_observedPartyBuffs", instanceFlags)!;
 observedBuffsField.SetValue(rotation, Activator.CreateInstance(observedBuffsField.FieldType));

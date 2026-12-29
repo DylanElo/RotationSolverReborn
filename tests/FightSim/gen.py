@@ -26,7 +26,7 @@ JOBS = {
     ],
     ("BlackMageRotation", "RotationSolver.Rotations.Magical.BlackMage"): [
         "RotationSolver/Rotations/Magical/BlackMage/BlackMageRotation.cs",
-        "RotationSolver/RebornRotations/Magical/BLM_Default.cs",
+        "RotationSolver/Rotations/Magical/BlackMage/BLM_Reborn.cs",
         "RotationSolver/RebornRotations/Magical/BLM_SyncPlus.cs",
         "tests/FightSim/BlackMage.cs",
         "tests/FightSim/BlackMageActions.cs",
