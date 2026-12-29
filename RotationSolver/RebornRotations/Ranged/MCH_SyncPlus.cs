@@ -661,13 +661,13 @@ public class MCH_SyncPlus : MCH_Reborn
 		var now = EncounterTime;
 		var interrupted = _interruptionStartedAt >= 0f && now - _interruptionStartedAt >= BuffWaitInterruptionSeconds;
 		if (!InCombat || IsDead || interrupted || !WildfirePvE.Cooldown.HasOneCharge
-			|| !MCHSyncPlusPolicy.IsBuffWait(decision.Reason))
+			|| !MCHSyncPlusScheduler.IsBuffWait(decision.Reason))
 		{
 			_buffWaitStartedAt = -1f;
 			return decision;
 		}
 		if (_buffWaitStartedAt < 0f || now < _buffWaitStartedAt) _buffWaitStartedAt = now;
-		return MCHSyncPlusPolicy.ReleasesBuffWait(decision.Reason, now - _buffWaitStartedAt,
+		return MCHSyncPlusScheduler.ReleasesBuffWait(decision.Reason, now - _buffWaitStartedAt,
 				DataCenter.IsInFRU ? 0f : RaidBuffWaitLimit, DowntimeWithin(WildfirePayloadWindow))
 			? new(MCHSyncPlusBurstGate.Commit, MCHSyncPlusResourcePlan.Spend, "no raid buffs came; releasing")
 			: decision;
@@ -2398,6 +2398,16 @@ internal static class MCHSyncPlusScheduler
 
 	private static bool Known(float seconds) => seconds is > 0f and < float.MaxValue;
 
+	/// <summary>The scheduler holding Wildfire with no raid buff on.</summary>
+	internal static bool IsBuffWait(string reason)
+		=> reason is NoBurstReason or LiveBuffWaitReason
+			|| reason.StartsWith(PredictedBuffReasonPrefix, StringComparison.Ordinal);
+
+	/// <summary>A predicted buff is still worth the wait: the prediction runs out on its own.</summary>
+	internal static bool ReleasesBuffWait(string reason, float waited, float limit, bool downtimeSoon)
+		=> limit > 0f && waited >= limit && !downtimeSoon
+			&& reason is NoBurstReason or LiveBuffWaitReason;
+
 	internal static MCHSyncPlusDecision Evaluate(MCHSyncPlusSnapshot s)
 	{
 		if (!s.AutoBurst)
@@ -2839,16 +2849,6 @@ internal static class MCHSyncPlusPolicy
 		bool targetDying,
 		bool downtimeSoon)
 		=> hasWildfire && detonatorReady && (targetDying || downtimeSoon);
-
-	/// <summary>The scheduler holding Wildfire with no raid buff on.</summary>
-	internal static bool IsBuffWait(string reason)
-		=> reason is MCHSyncPlusScheduler.NoBurstReason or MCHSyncPlusScheduler.LiveBuffWaitReason
-			|| reason.StartsWith(MCHSyncPlusScheduler.PredictedBuffReasonPrefix, StringComparison.Ordinal);
-
-	/// <summary>A predicted buff is still worth the wait: the prediction runs out on its own.</summary>
-	internal static bool ReleasesBuffWait(string reason, float waited, float limit, bool downtimeSoon)
-		=> limit > 0f && waited >= limit && !downtimeSoon
-			&& reason is MCHSyncPlusScheduler.NoBurstReason or MCHSyncPlusScheduler.LiveBuffWaitReason;
 
 	/// <summary>
 	/// Below Full Metal Field a Wildfire cannot go out without its Hypercharge, and with a tool back every 20s the usual 8s

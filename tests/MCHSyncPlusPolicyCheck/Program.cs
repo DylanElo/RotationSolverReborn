@@ -1096,7 +1096,7 @@ Check("No Wildfire committed: 8s", 8f, rest.Invoke(null, [false, false, false, t
 Check("Wildfire already up: 8s", 8f, rest.Invoke(null, [false, true, true, true]));
 Check("Wildfire on cooldown: 8s", 8f, rest.Invoke(null, [false, true, false, false]));
 const string noBurst = "no burst confirmed; Wildfire and Barrel wait for raid buffs";
-var releases = Method(policy, "ReleasesBuffWait");
+var releases = Method(scheduler, "ReleasesBuffWait");
 Check("A wait at the limit ends", true, releases.Invoke(null, [noBurst, 60f, 60f, false]));
 Check("A live-buff wait at the limit ends", true, releases.Invoke(null, ["waiting for a live raid buff", 61f, 60f, false]));
 Check("Under the limit keeps waiting", false, releases.Invoke(null, [noBurst, 59f, 60f, false]));
