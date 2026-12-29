@@ -81,6 +81,12 @@ if (args.Contains("--check-mch-queen-model"))
 	return 0;
 }
 
+if (args.Contains("--check-mch-synced"))
+{
+	MchSyncedCheck.Run(args);
+	return 0;
+}
+
 if (args.Contains("--check-final-kill"))
 {
 	FinalKillCheck.Run();

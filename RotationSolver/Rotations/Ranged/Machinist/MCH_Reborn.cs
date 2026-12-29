@@ -758,6 +758,9 @@ public class MCH_Reborn : MachinistRotation
 	}
 	#endregion
 
+	/// <summary>A tool returning within this many seconds holds Hypercharge back.</summary>
+	protected virtual float ToolRestSeconds => 8f;
+
 	/// <summary>
 	/// True when a tool GCD comes back inside the eight seconds a Hypercharge dump occupies, which
 	/// is the window where starting one pushes that tool late.
@@ -774,7 +777,8 @@ public class MCH_Reborn : MachinistRotation
 		get
 		{
 			// A tool that only comes back after the final kill is nothing to protect.
-			var REST_TIME = FinalKillIn < 8f ? FinalKillIn : 8f;
+			var rest = ToolRestSeconds;
+			var REST_TIME = FinalKillIn < rest ? FinalKillIn : rest;
 			// Cannot AOE: on AoE targeting the single-target tools are not the priority this
 			// window protects, so nothing is worth delaying Hypercharge for.
 			if (SpreadShotPvE.CanUse(out _)) return false;

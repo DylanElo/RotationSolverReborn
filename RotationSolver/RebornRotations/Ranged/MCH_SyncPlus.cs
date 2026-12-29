@@ -986,6 +986,9 @@ public class MCH_SyncPlus : MCH_Reborn
 			&& WildfirePvE.IsEnabled && WildfirePvE.EnoughLevel && !HasWildfire && !HasHypercharged
 			&& (Heat < 100 || (PartyBurstActive && WildfirePvE.Cooldown.HasOneCharge));
 
+	protected override float ToolRestSeconds
+		=> MCHSyncPlusPolicy.ToolRestSeconds(FullMetalFieldPvE.EnoughLevel, ShouldUseWildfire, HasWildfire, WildfirePvE.Cooldown.HasOneCharge);
+
 	protected override bool ShouldUseHypercharge
 		=> (HasWildfire || !FatebreakerPaddingWithin(HyperchargePayloadWindow)) && MCHSyncPlusPolicy.ShouldUseHypercharge(
 			// Keep the earlier phase-objective policy; P4 also reserves a paid payload for Pandora below.
@@ -2801,6 +2804,13 @@ internal static class MCHSyncPlusPolicy
 		bool targetDying,
 		bool downtimeSoon)
 		=> hasWildfire && detonatorReady && (targetDying || downtimeSoon);
+
+	/// <summary>
+	/// Below Full Metal Field a Wildfire cannot go out without its Hypercharge, and with a tool back every 20s the usual 8s
+	/// protection left it waiting while the raid buffs ran. While one waits, only a tool due inside the Overheat itself holds it.
+	/// </summary>
+	internal static float ToolRestSeconds(bool fullMetalLearned, bool commitWildfire, bool hasWildfire, bool wildfireReady)
+		=> !fullMetalLearned && commitWildfire && !hasWildfire && wildfireReady ? 6f : 8f;
 
 	/// <summary>
 	/// Heat 100 releases a fresh Hypercharge even while Full Metal Machinist is held - EXCEPT while
