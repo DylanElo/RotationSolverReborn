@@ -187,8 +187,17 @@ public sealed class Machinist : IJob
 		Game.Annotate($"{b} Battery");
 		Gauge.LastSummonBatteryPower = b;
 		Gauge.Battery = 0;
-		Gauge.SummonEnd = Game.Now + 17.5f;
 		_queenHits.Clear();
+		// Below Automaton Queen's level this is the Rook: 9s of Volley Fire, then Overload as it shuts down.
+		// The tooltips give 35 and 160 at 50 Battery, doubling at 100. The volley spacing is assumed.
+		if (Game.Level < 80)
+		{
+			Gauge.SummonEnd = Game.Now + 9f;
+			foreach (var at in new[] { 1.5f, 3.0f, 4.5f, 6.0f, 7.5f }) _queenHits.Add((Game.Now + at, null, 0.7f * b, "Volley Fire"));
+			_queenHits.Add((Game.Now + 9.5f, null, 3.2f * b, "Rook Overload"));
+			return;
+		}
+		Gauge.SummonEnd = Game.Now + 17.5f;
 		foreach (var at in new[] { 6.4f, 7.9f, 9.5f, 11.0f, 12.6f }) _queenHits.Add((Game.Now + at, null, 2.15f * b, "Arm Punch"));
 		_queenHits.Add((Game.Now + 14.7f, null, 6.2f * b, "Pile Bunker"));
 		_queenHits.Add((Game.Now + 17.4f, null, 6.9f * b, "Crowned Collider"));
@@ -198,8 +207,15 @@ public sealed class Machinist : IJob
 	private void Overdrive()
 	{
 		// Pile Bunker starts the finishing sequence; a later order cannot replay that finisher.
-		if (!_queenHits.Any(h => h.Name == "Pile Bunker")) return;
 		var b = Gauge.LastSummonBatteryPower;
+		if (_queenHits.Any(h => h.Name == "Rook Overload"))
+		{
+			_queenHits.Clear();
+			_queenHits.Add((Game.Now + 0.8f, null, 3.2f * b, "Rook Overload"));
+			Gauge.SummonEnd = Game.Now + 0.9f;
+			return;
+		}
+		if (!_queenHits.Any(h => h.Name == "Pile Bunker")) return;
 		_queenHits.Clear();
 		_queenHits.Add((Game.Now + 0.3f, null, 6.2f * b, "Pile Bunker"));
 		_queenHits.Add((Game.Now + 2.8f, null, 6.9f * b, "Crowned Collider"));
