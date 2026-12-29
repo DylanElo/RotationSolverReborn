@@ -930,9 +930,11 @@ public class MCH_SyncPlus : MCH_Reborn
 	/// </summary>
 	private bool PendingWildfireAroundFullMetal
 		=> MCHSyncPlusPolicy.ShouldHoldHyperchargeForFullMetalWildfire(
-			HasFullMetalMachinist || IsLastGCD(false, FullMetalFieldPvE) || PendingPandoraFallbackWildfire,
+			HasFullMetalMachinist || IsLastGCD(false, FullMetalFieldPvE) || FullMetalGoneBeforeWildfire || PendingPandoraFallbackWildfire,
 			ShouldUseWildfire,
-			WildfirePvE.Cooldown.HasOneCharge && WildfirePvE.CanUse(out _, skipTTKCheck: true),
+			WildfirePvE.Cooldown.HasOneCharge && WildfirePvE.CanUse(out _, skipTTKCheck: true)
+				// With FMF spent the hold lasts until Wildfire goes, so a target it may not go on must not start it.
+				&& (!FullMetalGoneBeforeWildfire || WildfireResolvedTargetAllowed),
 			CanStartWildfirePayload);
 
 	// Keep the pre-Stun CT Barrel's next payload together when it fits inside the remaining P5 buffs.
@@ -950,7 +952,18 @@ public class MCH_SyncPlus : MCH_Reborn
 		&& BarrelStabilizerPvE.Cooldown.ElapsedAfter(5f);
 
 	protected override bool HoldQueenForWildfireWeave
-		=> HasFullMetalMachinist && !HasWildfire && Battery < 100 && PendingWildfireAroundFullMetal;
+		=> (HasFullMetalMachinist || FullMetalGoneBeforeWildfire) && !HasWildfire && Battery < 100 && PendingWildfireAroundFullMetal;
+
+	// Barrel Stabilizer's statuses arrive a moment after the press.
+	private const float BarrelStatusDelay = 2f;
+
+	// Full Metal Field is already spent and Wildfire is not out: there is nothing left to arrange it around, so it
+	// leads its Hypercharge as it does below level 100. (M1, 2026-12-30: a Queen and a Double Check took the weaves
+	// after Full Metal Field, and Hypercharge went before Wildfire.) FRU keeps its own handoffs.
+	private bool FullMetalGoneBeforeWildfire
+		=> !DataCenter.IsInFRU && FullMetalFieldPvE.EnoughLevel && !HasFullMetalMachinist && !HasWildfire && !IsOverheated
+			&& (IsLastGCD(false, FullMetalFieldPvE) || !(BarrelStabilizerPvE.Cooldown.IsCoolingDown
+				&& BarrelStabilizerPvE.Cooldown.RecastTimeRemain > BarrelStabilizerPvE.Cooldown.RecastTime - BarrelStatusDelay));
 
 	private bool CanStartWildfirePayload
 		=> HyperchargePvE.CanUse(out _, skipTTKCheck: true)
@@ -1338,10 +1351,10 @@ public class MCH_SyncPlus : MCH_Reborn
 			OnQueenDeployed(Battery);
 			return true;
 		}
-		// Below Full Metal Field, Wildfire leads its Hypercharge here, ahead of every Hypercharge path: a capped gauge
-		// used to take the first weave, and Wildfire cannot open while overheated.
+		// Below Full Metal Field, or once it is spent, Wildfire leads its Hypercharge here, ahead of every Hypercharge
+		// path: Hypercharge used to take the first weave, and Wildfire cannot open while overheated.
 		if (MCHSyncPlusPolicy.ShouldLeadHyperchargeWithWildfire(
-				FullMetalFieldPvE.EnoughLevel,
+				FullMetalFieldPvE.EnoughLevel && !FullMetalGoneBeforeWildfire,
 				ShouldUseWildfire,
 				HasWildfire,
 				IsOverheated,
@@ -2777,13 +2790,13 @@ internal static class MCHSyncPlusPolicy
 			&& !targetEndsBeforePayload && targetAllowed;
 
 	/// <summary>
-	/// Below Full Metal Field, Wildfire is pressed when its Hypercharge could start: Heat in hand and no tool
-	/// due inside the overheat. A ready Barrel goes first for its free Hypercharge.
+	/// With no Full Metal Field to come, Wildfire is pressed when its Hypercharge could start: Heat in hand and no
+	/// tool due inside the overheat. A ready Barrel goes first for its free Hypercharge.
 	/// </summary>
 	internal static bool ShouldLeadHyperchargeWithWildfire(
-		bool fullMetalLearned, bool commitWildfire, bool hasWildfire, bool overheated,
+		bool fullMetalToCome, bool commitWildfire, bool hasWildfire, bool overheated,
 		bool hasHeatForHypercharge, bool toolChargeSoon, bool barrelPending, bool downtimeSoon)
-		=> !fullMetalLearned && commitWildfire && !hasWildfire && !overheated
+		=> !fullMetalToCome && commitWildfire && !hasWildfire && !overheated
 			&& hasHeatForHypercharge && !toolChargeSoon && !barrelPending && !downtimeSoon;
 
 	internal const float DetonateWithin = 2f;
