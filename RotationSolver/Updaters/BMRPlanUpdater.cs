@@ -112,7 +112,7 @@ internal static class BMRPlanUpdater
 		{
 			try
 			{
-				DataCenter.BMRPlannedActions = BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(Service.Config.BMRPlanLookAheadSeconds);
+				DataCenter.BMRPlannedActions = BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(Service.Config.BMRPlanLookAheadSeconds) ?? [];
 				_lastPollTimestamp = now;
 				_dirty = false;
 			}

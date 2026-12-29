@@ -91,13 +91,14 @@ internal static class BMRPlan_IPCSubscriber
 		_actionsChangedCallback?.Invoke();
 	}
 
-	internal static List<BMRPlannedAction> GetUpcomingPlannedActions(float lookAheadSeconds)
+	/// <summary>The planned actions ahead, or null when BossMod gave no readable answer. An empty list is an answer.</summary>
+	internal static List<BMRPlannedAction>? GetUpcomingPlannedActions(float lookAheadSeconds)
 	{
 		var func = GetUpcomingActions;
 		if (func == null)
 		{
 			PluginLog.LogDebug("[BMRPlan_IPCSubscriber] GetUpcomingActions IPC func is not bound (BossModReborn.Plan.GetUpcomingActions endpoint not found).");
-			return [];
+			return null;
 		}
 
 		try
@@ -106,17 +107,17 @@ internal static class BMRPlan_IPCSubscriber
 			PluginLog.LogDebug($"[BMRPlan_IPCSubscriber] Plan.GetUpcomingActions({lookAheadSeconds}) raw result: {json}");
 			if (string.IsNullOrEmpty(json))
 			{
-				return [];
+				return null;
 			}
 
-			var result = System.Text.Json.JsonSerializer.Deserialize<List<BMRPlannedAction>>(json) ?? [];
-			PluginLog.LogDebug($"[BMRPlan_IPCSubscriber] Deserialized {result.Count} planned action(s).");
+			var result = System.Text.Json.JsonSerializer.Deserialize<List<BMRPlannedAction>>(json);
+			PluginLog.LogDebug($"[BMRPlan_IPCSubscriber] Deserialized {result?.Count} planned action(s).");
 			return result;
 		}
 		catch (Exception ex)
 		{
 			PluginLog.LogDebug($"[BMRPlan_IPCSubscriber] Failed to deserialize Plan.GetUpcomingActions result: {ex}");
-			return [];
+			return null;
 		}
 	}
 

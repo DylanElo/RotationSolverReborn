@@ -9,7 +9,9 @@ public sealed class Member
 {
     public ClassJobRef ClassJob = new();
     public byte Level = 100;
-    public static Member Of(Job job) => new() { ClassJob = new() { RowId = (uint)job } };
+    public uint EntityId;
+    private static uint _next;
+    public static Member Of(Job job, byte level = 100) => new() { ClassJob = new() { RowId = (uint)job }, Level = level, EntityId = ++_next };
 }
 public static class Svc { public static readonly List<Member> Party = []; }
 
@@ -58,6 +60,24 @@ public static class Scenarios
         Check(Rotation.Version == version + 1, "the change in the party is noticed");
         Check(Read([mch, ast], []) == "Divination", "duty support members are not in the party list but still count");
         Check(Read([], []) == "", "a lone Machinist expects no raid buff");
+
+        var sch = Member.Of(Job.SCH, 50);
+        var youngBrd = Member.Of(Job.BRD, 40);
+        Check(Read([sch, youngBrd], [sch, youngBrd]) == "", "buffs above the synced level are not expected");
+
+        Member[] Synced(byte level) => [Member.Of(Job.SCH, level), Member.Of(Job.BRD, level), Member.Of(Job.DNC, level), Member.Of(Job.NIN, level)];
+        Check(Read(Synced(50), []) == "Battle Voice,Mug / Dokumori", "level 50 party");
+        version = Rotation.Version;
+        Check(Read(Synced(70), []) == "Battle Voice,Chain Stratagem,Mug / Dokumori,Technical Finish", "level 70 party");
+        Check(Rotation.Version == version + 1, "a level change with the same jobs is noticed");
+
+        // The party list can still show a member's own level while their object is synced down.
+        var synced = Member.Of(Job.BRD, 70);
+        var listed = new Member { ClassJob = synced.ClassJob, Level = 100, EntityId = synced.EntityId };
+        Check(Read([synced], [listed]) == "Battle Voice", "the synced level of a visible member wins");
+        Check(Read([], [listed]) == "Battle Voice,Radiant Finale", "a member with no object falls back to the party list");
+
+        Check(Read([Member.Of(Job.BRD, 80), Member.Of(Job.BRD, 90)], []) == "Battle Voice,Radiant Finale", "two Bards list each buff once");
 
         Console.WriteLine($"{_count} assertions, {_failed} failed");
         return _failed == 0 ? 0 : 1;

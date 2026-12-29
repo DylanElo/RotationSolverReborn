@@ -17,7 +17,7 @@ internal static class MchSyncedCheck
 
 	private static readonly Dictionary<string, (string Status, bool Debuff)> Raid = new()
 	{
-		["RDM"] = ("Embolden", false), ["SMN"] = ("SearingLight", false), ["SCH"] = ("ChainStratagem", true), ["NIN"] = ("Dokumori", true),
+		["RDM"] = ("Embolden", false), ["SMN"] = ("SearingLight", false), ["AST"] = ("Divination", false), ["RPR"] = ("ArcaneCircle", false), ["SCH"] = ("ChainStratagem", true), ["NIN"] = ("Dokumori", true),
 	};
 
 	/// <summary>Buffs every two minutes: each job pressing at its own offset for 20 seconds.</summary>
@@ -30,6 +30,9 @@ internal static class MchSyncedCheck
 		return result;
 	}
 
+	private static Fight M1() => new("M1 opener as logged", 100, 60f, [(0f, 60f)], ["AST", "RPR", "RDM", "SCH"],
+		[("AST", "Divination", 5.5f, 25.5f), ("RPR", "ArcaneCircle", 5.8f, 25.8f), ("SCH", "ChainStratagem", 6.2f, 26.2f), ("RDM", "Embolden", 8.9f, 28.9f)], true);
+
 	private static Fight Alphascape(bool forecast) => new($"Alphascape V3.0 as logged, {(forecast ? "with" : "no")} timeline", 70, 381.7f,
 		[(0f, 127.9f), (138f, 180.8f), (230.7f, 381.7f)], ["RDM", "SCH", "SMN", "NIN"],
 		[("SMN", "SearingLight", 2.8f, 22.8f), ("NIN", "Dokumori", 3.6f, 24.7f), ("RDM", "Embolden", 9.1f, 25.9f), ("SCH", "ChainStratagem", 20.5f, 40.5f),
@@ -38,6 +41,7 @@ internal static class MchSyncedCheck
 
 	private static IEnumerable<Fight> Fights()
 	{
+		yield return M1();
 		yield return Alphascape(true);
 		yield return Alphascape(false);
 		string[] four = ["RDM", "SCH", "SMN", "NIN"];
@@ -50,6 +54,11 @@ internal static class MchSyncedCheck
 			("buffs 20s late", four, d => Cycle(four, d, n => 25f + 120f * n)),
 			("second burst 30s late", four, d => Cycle(four, d, n => 5f + 120f * n + (n > 0 ? 30f : 0f))),
 			("only the opener burst", four, d => Cycle(four, d, n => n == 0 ? 5f : 1e6f)),
+			("second burst on missing", four, d => Cycle(four, d, n => n == 1 ? 1e6f : 5f + 120f * n)),
+			("buffs 40s late", four, d => Cycle(four, d, n => 45f + 120f * n)),
+			("second burst 45s late", four, d => Cycle(four, d, n => 5f + 120f * n + (n > 0 ? 45f : 0f))),
+			("second burst 60s late", four, d => Cycle(four, d, n => 5f + 120f * n + (n > 0 ? 60f : 0f))),
+			("second burst 75s late", four, d => Cycle(four, d, n => 5f + 120f * n + (n > 0 ? 75f : 0f))),
 		};
 		var shapes = new (string Name, float Duration, List<(float, float)> Up)[]
 		{
@@ -88,10 +97,31 @@ internal static class MchSyncedCheck
 		// Buffs just went up with a tool 9s out: the Overheat is over before it is back, so Wildfire does not wait for it.
 		if (!LeadsHypercharge(["SMN"], [("SMN", "SearingLight", 0f, 20f)], heat: 50, free: true, drillIn: 9f))
 			failed.Add("tool window: Wildfire waited for a Drill the Overheat would not have delayed");
+		// The log's whole prefix, and only up to Full Metal Field, where the rotation picks the weaves itself.
+		foreach (var presses in new[] { 13, 10 })
+			if (!OpensWildfire(presses))
+				failed.Add($"M1 opener after {presses} logged presses: Wildfire lost");
 		foreach (var level in new[] { 70, 100 })
 			if (!GcdsAfterJump(level))
 				failed.Add($"L{level} downtime: no GCD when the boss came back from a jump taken right after a Hypercharge");
+		foreach (var level in new[] { 70, 100 })
+		{
+			if (FirstWildfireWithoutBuffs(level, "60") is not (>= 60f and < 75f))
+				failed.Add($"L{level} buffs never pressed: Wildfire did not go when the 60s wait ran out");
+			if (FirstWildfireWithoutBuffs(level, "0") is < 100f)
+				failed.Add($"L{level} buffs never pressed: with no limit Wildfire did not wait");
+		}
 		return failed;
+	}
+
+	/// <summary>Four raid-buff jobs in the party and none of them presses anything.</summary>
+	private static float FirstWildfireWithoutBuffs(int level, string limit)
+	{
+		var rotation = Prepare(new Fight("regression", level, 150f, [(0f, 150f)], ["RDM", "SCH", "SMN", "NIN"], [], true));
+		Set(rotation, "RaidBuffWaitLimit", limit);
+		Driver.Run(rotation, 0, false);
+		var wildfire = Game.Casts.FirstOrDefault(c => c.Action.StartsWith("Wildfire"));
+		return wildfire.Action == null ? float.MaxValue : wildfire.Time;
 	}
 
 	/// <summary>The boss leaves, unforecast, the moment a Hypercharge goes out, and is back 30s later.</summary>
@@ -138,11 +168,55 @@ internal static class MchSyncedCheck
 		return order == "WildfirePvE" && first.Time < 6f;
 	}
 
+	/// <summary>
+	/// M1 of 2026-12-30 as logged: the rotation is fed its own opener (Barrel Stabilizer left no weave before Full
+	/// Metal Field, then a Queen and a Double Check took the weaves after it) and takes over after the first
+	/// <paramref name="presses"/> actions.
+	/// </summary>
+	private static List<(float Time, string Action)> ReplayM1(int presses)
+	{
+		var rotation = Prepare(M1());
+		var script = new Queue<(float At, ActionID Id)>(
+		[
+			(0.87f, ChainSawPvE), (1.49f, ReassemblePvE), (3.37f, ExcavatorPvE), (4.04f, CheckmatePvE), (5.83f, AirAnchorPvE),
+			(6.99f, DoubleCheckPvE), (8.34f, DrillPvE), (8.92f, CheckmatePvE), (9.63f, BarrelStabilizerPvE), (10.84f, FullMetalFieldPvE),
+			(11.38f, AutomatonQueenPvE), (12.05f, DoubleCheckPvE), (13.30f, DrillPvE),
+		]);
+		while (script.Count > presses) script = new(script.SkipLast(1));
+		Driver.Run(rotation, 0, false, null, () =>
+		{
+			if (script.Count == 0) return false;
+			var gcd = rotation.NextGcd(); // the rotation keeps watching the fight while the log plays
+			var (at, id) = script.Peek();
+			var isGcd = Game.Job.Spec(id).IsGcd;
+			if (Game.Now < at - 0.1f || Game.Now < at && !isGcd || isGcd && Game.GcdRemain > 0f || Game.AnimationLock > 0f) return true;
+			var action = BaseAction.Create(id, (ref ActionSetting _) => { });
+			if (!action.CanUse(out var act, skipStatusProvideCheck: true, skipComboCheck: true, skipAoeCheck: true, usedUp: true, skipTTKCheck: true))
+				return Game.Now < at + 0.5f ? true : throw new InvalidOperationException($"the log's {id} could not be pressed at {Game.Now:F2}");
+			Game.Execute(act);
+			script.Dequeue();
+			return true;
+		});
+		return Game.Casts.Where(c => !c.Action.StartsWith("NOTE")).Select(c => (c.Time, c.Action.Split(' ')[0])).ToList();
+	}
+
+	/// <summary>Wildfire goes before Hypercharge, in the opener buffs, with six weaponskills under it.</summary>
+	private static bool OpensWildfire(int presses)
+	{
+		var casts = ReplayM1(presses);
+		var wildfire = casts.FirstOrDefault(c => c.Action == "WildfirePvE").Time;
+		var hypercharge = casts.FirstOrDefault(c => c.Action == "HyperchargePvE").Time;
+		var hits = casts.Count(c => c.Time > wildfire && c.Time <= wildfire + 10f
+			&& Enum.TryParse<ActionID>(c.Action, out var id) && new Machinist(0, 0).Spec(id).IsGcd);
+		return wildfire > 0f && wildfire < 15f && hypercharge > wildfire && hits >= 6;
+	}
+
 	public static void Run(string[] args)
 	{
+		if (args.Contains("--probe")) { ReplayM1(10); foreach (var (t, a, _, _) in Game.Casts) if (t < 32f) Console.WriteLine($"  {t,7:F2} {a}"); return; }
 		var failed = Regressions();
 		foreach (var f in failed) Console.WriteLine("FAIL " + f);
-		if (failed.Count == 0) Console.WriteLine("PASS Wildfire leads Hypercharge and GCDs resume after a jump");
+		if (failed.Count == 0) Console.WriteLine("PASS all Machinist regressions");
 		var trace = args.SkipWhile(a => a != "--trace").Skip(1).FirstOrDefault();
 		var flagged = 0;
 		var total = 0;
@@ -181,6 +255,7 @@ internal static class MchSyncedCheck
 		Set(rotation, "UseSecondBurstMedicine", "False");
 		Set(rotation, "UseThirdBurstMedicine", "False");
 		Set(rotation, "OpenerBurstMeds", "False");
+		if (Environment.GetEnvironmentVariable("LIMIT") is { } limit) Set(rotation, "RaidBuffWaitLimit", limit);
 		return rotation;
 	}
 
@@ -196,6 +271,7 @@ internal static class MchSyncedCheck
 		var previous = 0f;
 		Driver.Run(rotation, 0, false, () =>
 		{
+
 
 			var dt = Game.Now - previous;
 			previous = Game.Now;

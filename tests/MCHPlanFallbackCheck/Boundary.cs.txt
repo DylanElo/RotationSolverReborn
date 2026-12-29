@@ -2,7 +2,8 @@ record BMRPlannedAction(string TrackName, string ModuleType, float ActivationIn,
 static class BMRPlan_IPCSubscriber {
  public static int PlanVersion; public static bool IsEnabled=true;
  public static List<BMRPlannedAction> Entries=[];
- public static List<BMRPlannedAction> GetUpcomingPlannedActions(float horizon)=>Entries.Where(e=>e.ActivationIn<=horizon).ToList();
+ public static bool Fails;
+ public static List<BMRPlannedAction>? GetUpcomingPlannedActions(float horizon)=>Fails?null:Entries.Where(e=>e.ActivationIn<=horizon).ToList();
 }
 static class DataCenter { public static bool IsInFRU; }
 static class Svc {public static Logger Log=new(); public class Logger {public void Info(string s) {}}}
@@ -20,6 +21,7 @@ class MCH_SyncPlus {
  public bool TimelineEnabled=true,BMRActive,HasPartyBurstSources=true,AutomaticDungeon,TargetDying,TargetEndsBeforeWildfirePayload;
  public bool IsCurrentTargetBoss=true,WildfireTargetAllowed=true,_dungeonBossEncounter;
  public bool PaddingFatebreaker;
+ public bool IsDead;public float RaidBuffWaitLimit=60f;float _interruptionStartedAt=-1f;
  public bool WaitForPandoraBarrel,P2OpeningBuffTail; public bool FatebreakerPaddingWithin(float s)=>false; private protected virtual float? BarrelPreparationIn => null;
  public float BMRVulnerableIn=float.MaxValue,BMRVulnerableEndIn=float.MaxValue,BMRDowntimeEndIn=float.MaxValue,WildfireHeldFor;
  public float LookAheadSeconds=8,MaximumWildfireHoldSeconds=30;

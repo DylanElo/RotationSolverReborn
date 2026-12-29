@@ -83,6 +83,12 @@ public class MCH_SyncPlus : MCH_Reborn
 		Tooltip = "Choose whether Wildfire leads Full Metal Field or follows the Reborn default ordering.")]
 	private protected MCHSyncPlusWildfireWeave WildfireWeave { get; set; } = MCHSyncPlusWildfireWeave.EveryBurst;
 
+	[Range(0f, 120f, ConfigUnitType.Seconds, 5f)]
+	[RotationConfig(CombatType.PvE, Name = "Longest wait for raid buffs",
+		Section = "Burst", Order = 125,
+		Tooltip = "Once Wildfire has been ready this long with no raid buff on, it goes without one. 0 waits however long it takes. Does not change FRU or BossMod Reborn plan windows.")]
+	protected float RaidBuffWaitLimit { get; set; } = 60f;
+
 	[RotationConfig(CombatType.PvE, Name = "FRU: pad Fatebreaker",
 		Section = "Burst", Order = 130,
 		Tooltip = "FRU P1 must end on Fatebreaker's last cast (its enrage). Under 5% the rotation stops while the party would kill it 5s+ early, and always hits in the last 5s. The Queen and a running Wildfire still deal damage.")]
@@ -578,7 +584,7 @@ public class MCH_SyncPlus : MCH_Reborn
 			// mismatch is exactly what the live pull's "released because: waiting for the rest" line
 			// was: the Hold state present when the status finally appeared, not the Commit that
 			// actually fired it a frame or more earlier.
-			_decision = FinalKillDecision() ?? PlannedDecision() ?? MCHSyncPlusScheduler.Evaluate(new MCHSyncPlusSnapshot(
+			_decision = FinalKillDecision() ?? PlannedDecision() ?? LimitBuffWait(MCHSyncPlusScheduler.Evaluate(new MCHSyncPlusSnapshot(
 				IsBurst,
 				ReserveBurst,
 				// Trust party buffs with buff jobs present never takes the personal-burst Commit, even when no
@@ -604,7 +610,7 @@ public class MCH_SyncPlus : MCH_Reborn
 				// Top logs commit within ~1s of the buffs there.
 				OverlapWait,
 				LookAheadSeconds,
-				ObjectiveBanked));
+				ObjectiveBanked)));
 
 			if (_decision.Wildfire == MCHSyncPlusBurstGate.Commit && WildfirePvE.Cooldown.HasOneCharge)
 			{
@@ -640,6 +646,32 @@ public class MCH_SyncPlus : MCH_Reborn
 	#region Burst hooks
 	/// <summary>A burst decision from an authored plan; null leaves it to the scheduler. See MCH_Plan.</summary>
 	private protected virtual MCHSyncPlusDecision? PlannedDecision() => null;
+
+	// A target away this long is a phase change, and parties hold their buffs through one: the wait starts over.
+	private const float BuffWaitInterruptionSeconds = 3f;
+	private float _buffWaitStartedAt = -1f;
+
+	/// <summary>
+	/// Ends a wait for raid buffs that has outlasted <see cref="RaidBuffWaitLimit"/>. Only the scheduler's own decision
+	/// passes through here, so plan windows are untouched. FRU is left out: Wildfires it released without buffs are why
+	/// the scheduler has no hold ceiling of its own.
+	/// </summary>
+	private MCHSyncPlusDecision LimitBuffWait(MCHSyncPlusDecision decision)
+	{
+		var now = EncounterTime;
+		var interrupted = _interruptionStartedAt >= 0f && now - _interruptionStartedAt >= BuffWaitInterruptionSeconds;
+		if (!InCombat || IsDead || interrupted || !WildfirePvE.Cooldown.HasOneCharge
+			|| !MCHSyncPlusScheduler.IsBuffWait(decision.Reason))
+		{
+			_buffWaitStartedAt = -1f;
+			return decision;
+		}
+		if (_buffWaitStartedAt < 0f || now < _buffWaitStartedAt) _buffWaitStartedAt = now;
+		return MCHSyncPlusScheduler.ReleasesBuffWait(decision.Reason, now - _buffWaitStartedAt,
+				DataCenter.IsInFRU ? 0f : RaidBuffWaitLimit, DowntimeWithin(WildfirePayloadWindow))
+			? new(MCHSyncPlusBurstGate.Commit, MCHSyncPlusResourcePlan.Spend, "no raid buffs came; releasing")
+			: decision;
+	}
 
 	/// <summary>Last seconds of the fight's final kill (FinalKillIn): nothing carries past it, so nothing is banked.</summary>
 	internal const float FinalKillDumpWindow = 15f;
@@ -938,9 +970,11 @@ public class MCH_SyncPlus : MCH_Reborn
 	/// </summary>
 	private bool PendingWildfireAroundFullMetal
 		=> MCHSyncPlusPolicy.ShouldHoldHyperchargeForFullMetalWildfire(
-			HasFullMetalMachinist || IsLastGCD(false, FullMetalFieldPvE) || PendingPandoraFallbackWildfire,
+			HasFullMetalMachinist || IsLastGCD(false, FullMetalFieldPvE) || FullMetalGoneBeforeWildfire || PendingPandoraFallbackWildfire,
 			ShouldUseWildfire,
-			WildfirePvE.Cooldown.HasOneCharge && WildfirePvE.CanUse(out _, skipTTKCheck: true),
+			WildfirePvE.Cooldown.HasOneCharge && WildfirePvE.CanUse(out _, skipTTKCheck: true)
+				// With FMF spent the hold lasts until Wildfire goes, so a target it may not go on must not start it.
+				&& (!FullMetalGoneBeforeWildfire || WildfireResolvedTargetAllowed),
 			CanStartWildfirePayload);
 
 	// Keep the pre-Stun CT Barrel's next payload together when it fits inside the remaining P5 buffs.
@@ -958,7 +992,18 @@ public class MCH_SyncPlus : MCH_Reborn
 		&& BarrelStabilizerPvE.Cooldown.ElapsedAfter(5f);
 
 	protected override bool HoldQueenForWildfireWeave
-		=> HasFullMetalMachinist && !HasWildfire && Battery < 100 && PendingWildfireAroundFullMetal;
+		=> (HasFullMetalMachinist || FullMetalGoneBeforeWildfire) && !HasWildfire && Battery < 100 && PendingWildfireAroundFullMetal;
+
+	// Barrel Stabilizer's statuses arrive a moment after the press.
+	private const float BarrelStatusDelay = 2f;
+
+	// Full Metal Field is already spent and Wildfire is not out: there is nothing left to arrange it around, so it
+	// leads its Hypercharge as it does below level 100. (M1, 2026-12-30: a Queen and a Double Check took the weaves
+	// after Full Metal Field, and Hypercharge went before Wildfire.) FRU keeps its own handoffs.
+	private bool FullMetalGoneBeforeWildfire
+		=> !DataCenter.IsInFRU && FullMetalFieldPvE.EnoughLevel && !HasFullMetalMachinist && !HasWildfire && !IsOverheated
+			&& (IsLastGCD(false, FullMetalFieldPvE) || !(BarrelStabilizerPvE.Cooldown.IsCoolingDown
+				&& BarrelStabilizerPvE.Cooldown.RecastTimeRemain > BarrelStabilizerPvE.Cooldown.RecastTime - BarrelStatusDelay));
 
 	private bool CanStartWildfirePayload
 		=> HyperchargePvE.CanUse(out _, skipTTKCheck: true)
@@ -1346,10 +1391,10 @@ public class MCH_SyncPlus : MCH_Reborn
 			OnQueenDeployed(Battery);
 			return true;
 		}
-		// Below Full Metal Field, Wildfire leads its Hypercharge here, ahead of every Hypercharge path: a capped gauge
-		// used to take the first weave, and Wildfire cannot open while overheated.
+		// Below Full Metal Field, or once it is spent, Wildfire leads its Hypercharge here, ahead of every Hypercharge
+		// path: Hypercharge used to take the first weave, and Wildfire cannot open while overheated.
 		if (MCHSyncPlusPolicy.ShouldLeadHyperchargeWithWildfire(
-				FullMetalFieldPvE.EnoughLevel,
+				FullMetalFieldPvE.EnoughLevel && !FullMetalGoneBeforeWildfire,
 				ShouldUseWildfire,
 				HasWildfire,
 				IsOverheated,
@@ -2373,7 +2418,20 @@ internal static class MCHSyncPlusScheduler
 	internal const string NoBurstReason = "no burst confirmed; Wildfire and Barrel wait for raid buffs";
 	internal const string PhaseObjectiveReason = "phase objective secured; banking for the next phase";
 
+	internal const string LiveBuffWaitReason = "waiting for a live raid buff";
+	internal const string PredictedBuffReasonPrefix = "raid buffs predicted in ";
+
 	private static bool Known(float seconds) => seconds is > 0f and < float.MaxValue;
+
+	/// <summary>The scheduler holding Wildfire with no raid buff on.</summary>
+	internal static bool IsBuffWait(string reason)
+		=> reason is NoBurstReason or LiveBuffWaitReason
+			|| reason.StartsWith(PredictedBuffReasonPrefix, StringComparison.Ordinal);
+
+	/// <summary>A predicted buff is still worth the wait: the prediction runs out on its own.</summary>
+	internal static bool ReleasesBuffWait(string reason, float waited, float limit, bool downtimeSoon)
+		=> limit > 0f && waited >= limit && !downtimeSoon
+			&& reason is NoBurstReason or LiveBuffWaitReason;
 
 	internal static MCHSyncPlusDecision Evaluate(MCHSyncPlusSnapshot s)
 	{
@@ -2469,14 +2527,14 @@ internal static class MCHSyncPlusScheduler
 		// 4. Fallback prediction, used when the timeline cannot help.
 		if (s.RequireLiveParty && s.WildfireReadySoon)
 		{
-			return Hold("waiting for a live raid buff", MCHSyncPlusResourcePlan.Bank);
+			return Hold(LiveBuffWaitReason, MCHSyncPlusResourcePlan.Bank);
 		}
 		if (s.WildfireReadySoon && s.PredictedPartyBurstIn.HasValue)
 		{
 			var predicted = s.PredictedPartyBurstIn.Value;
 			if (predicted <= s.LookAhead && predicted >= -s.MaximumHold)
 			{
-				return Hold($"raid buffs predicted in {predicted:F1}s", MCHSyncPlusResourcePlan.Bank);
+				return Hold($"{PredictedBuffReasonPrefix}{predicted:F1}s", MCHSyncPlusResourcePlan.Bank);
 			}
 		}
 
@@ -2789,13 +2847,13 @@ internal static class MCHSyncPlusPolicy
 			&& !targetEndsBeforePayload && targetAllowed;
 
 	/// <summary>
-	/// Below Full Metal Field, Wildfire is pressed when its Hypercharge could start: Heat in hand and no tool
-	/// due inside the overheat. A ready Barrel goes first for its free Hypercharge.
+	/// With no Full Metal Field to come, Wildfire is pressed when its Hypercharge could start: Heat in hand and no
+	/// tool due inside the overheat. A ready Barrel goes first for its free Hypercharge.
 	/// </summary>
 	internal static bool ShouldLeadHyperchargeWithWildfire(
-		bool fullMetalLearned, bool commitWildfire, bool hasWildfire, bool overheated,
+		bool fullMetalToCome, bool commitWildfire, bool hasWildfire, bool overheated,
 		bool hasHeatForHypercharge, bool toolChargeSoon, bool barrelPending, bool downtimeSoon)
-		=> !fullMetalLearned && commitWildfire && !hasWildfire && !overheated
+		=> !fullMetalToCome && commitWildfire && !hasWildfire && !overheated
 			&& hasHeatForHypercharge && !toolChargeSoon && !barrelPending && !downtimeSoon;
 
 	internal const float DetonateWithin = 2f;

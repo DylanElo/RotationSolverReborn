@@ -109,7 +109,8 @@ fallback applies again; that is a wipe either way, so the replay stops at the ca
 dotnet run --project tests/FightSim -c Release -- --check-mch-synced [--trace "<fight name>"]
 ```
 
-Sets up the ways Wildfire was lost in an Alphascape V3.0 run at level 70 (2026-12-30), then plays `MCH_Plan` through 142
+Sets up the ways Wildfire was lost in an Alphascape V3.0 run at level 70 and an M1 opener at level 100 (both 2026-12-30;
+the M1 one replays the logged presses before the rotation takes over), then plays `MCH_Plan` through 143
 synthetic fights: levels 70/80/90/100, raid buffs on time, late, partial or absent, 60 to 390 seconds, with and without
 downtime. Fights under `!` are for reading, not failures; `Wildfire idle` includes waiting for buffs that never come.
 The level-synced action model is simplified (charges, upgrades and Barrel follow the level, potencies only roughly).

@@ -18,6 +18,9 @@ public sealed class MCH_Plan : MCH_SyncPlus
 	private const float PlanLookAhead = 150f;
 	private const float PollInterval = 1f;
 
+	/// <summary>How long the last read windows and the plan latch outlive a BossMod that stops answering.</summary>
+	private const float PlanFailureGrace = 5f;
+
 	/// <summary>Buffs that land after a potion window has passed still get its potion, for this long.</summary>
 	private const float LatePotionGrace = 30f;
 
@@ -25,6 +28,7 @@ public sealed class MCH_Plan : MCH_SyncPlus
 	private DateTime _potionWindowEnd = DateTime.MinValue;
 	private DateTime _windowEnd = DateTime.MinValue;
 	private DateTime _polledAt = DateTime.MinValue;
+	private DateTime _answeredAt = DateTime.MinValue;
 	private float _lastEncounterTime;
 	private int _planVersion;
 
@@ -52,7 +56,7 @@ public sealed class MCH_Plan : MCH_SyncPlus
 			if (!InCombat || encounterTime < _lastEncounterTime || !BMRPlan_IPCSubscriber.IsEnabled || planVersion != _planVersion)
 			{
 				_planVersion = planVersion;
-				_windowEnd = _potionWindowEnd = _polledAt = DateTime.MinValue;
+				_windowEnd = _potionWindowEnd = _polledAt = _answeredAt = DateTime.MinValue;
 				_windows = [];
 				_planSeen = false;
 			}
@@ -60,18 +64,26 @@ public sealed class MCH_Plan : MCH_SyncPlus
 			if (now - _polledAt >= TimeSpan.FromSeconds(PollInterval))
 			{
 				_polledAt = now;
-				_windows = [];
-				if (InCombat && BMRPlan_IPCSubscriber.IsEnabled)
+				var actions = InCombat && BMRPlan_IPCSubscriber.IsEnabled ? BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(PlanLookAhead) : null;
+				if (actions != null)
 				{
-					foreach (var a in BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(PlanLookAhead))
+					_answeredAt = now;
+					_windows = [];
+					foreach (var a in actions)
 					{
 						if (a.TrackName == "Burst" && a.ModuleType.EndsWith("ClassMCHUtility", StringComparison.Ordinal))
 							_windows.Add(a);
 					}
+					_planSeen |= _windows.Count > 0;
 				}
-				_planSeen = InCombat && (_planSeen || _windows.Count > 0);
+				else if (now - _answeredAt > TimeSpan.FromSeconds(PlanFailureGrace))
+				{
+					// No answer is not the same as a hidden window: play without a plan until BossMod answers again.
+					_windows = [];
+					_planSeen = false;
+				}
 			}
-			var age = (float)(now - _polledAt).TotalSeconds;
+			var age = (float)(now - _answeredAt).TotalSeconds;
 			List<MCHPlanWindow> windows = [];
 			foreach (var a in _windows)
 			{

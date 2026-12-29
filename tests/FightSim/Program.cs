@@ -345,7 +345,7 @@ static (double Total, Dictionary<string, double> ByAction, Func<float, float, do
 internal static class Driver
 {
 	// Steps the fight: the GCD when it is ready, otherwise a weave, the way CustomRotation.Invoke picks between them.
-	public static void Run(CustomRotation rotation, int seed, bool replayUtilities, Action? afterStep = null)
+	public static void Run(CustomRotation rotation, int seed, bool replayUtilities, Action? afterStep = null, Func<bool>? scripted = null)
 	{
 		const float dt = 0.02f;
 		var noGcd = BaseAction.Create(ActionID.None, (ref ActionSetting _) => { }); // CustomRotation passes AddlePvE when there is no GCD
@@ -372,6 +372,8 @@ internal static class Driver
 			Game.Step(Math.Min(dt, Game.Timeline.Duration - Game.Now));
 			afterStep?.Invoke();
 			if (!Game.InCombat || Game.Locked) { queued = null; continue; }
+			// A test replaying what a real pull did: it presses the actions itself and the rotation waits.
+			if (scripted?.Invoke() == true) { queued = null; continue; }
 			if (Game.AnimationLock > 0f) continue;
 			var gcd = rotation.NextGcd();
 			if (utility != null) utility.HasGcd = gcd != null;

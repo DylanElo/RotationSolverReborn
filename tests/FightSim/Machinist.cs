@@ -92,7 +92,7 @@ public sealed class Machinist : IJob
 	/// <summary>Charges the level-synced job holds; the table lists the level 100 counts.</summary>
 	private static int ChargesAt(ActionSpec s) => s.Id switch
 	{
-		DrillPvE or BioblasterPvE when Game.Level < 98 => 1,
+		DrillPvE or BioblasterPvE when Game.Level < 94 => 1, // Enhanced Multiweapon
 		ReassemblePvE when Game.Level < 84 => 1,
 		GaussRoundPvE or DoubleCheckPvE or RicochetPvE or CheckmatePvE when Game.Level < 74 => 2,
 		_ => s.MaxCharges,

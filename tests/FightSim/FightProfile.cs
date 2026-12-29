@@ -16,7 +16,7 @@ internal sealed record FightProfile(
 		new() { [0x459B] = 5f, [0x459F] = 5f, [0x45A7] = 5f, [0x45A9] = 5f, [0x45AB] = 5f, [0x45AF] = 5f }, CheckRange: false);
 
 	// Ids and hitboxes from BossMod's M11STheTyrant module; its states flag no downtime. Territory as RSR's IsInM11S.
-	public static readonly FightProfile M11S = new("M11S", "M11STheTyrant", 1327, TerritoryContentType.Raids,
+	public static readonly FightProfile M11S = new("M11S", "M11STheTyrant", 1325, TerritoryContentType.Raids,
 		[("P1", [0x4AEC])], new() { [0x4AEC] = 5f, [0x4AED] = 2.16f }, CheckRange: true);
 
 	// Stand-in boss for the synthetic fights of --check-mch-synced: any raid that is not FRU.
