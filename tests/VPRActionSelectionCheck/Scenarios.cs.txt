@@ -127,6 +127,18 @@
   s=IreWeave();s.ReawakenPvE.IsEnabled=false;a=s.GCD();Check("disabled Reawaken cannot reserve Fury weave slots for Ire",a?.ID==ActionID.UncoiledFuryPvE);
   s=IreWeave();s.Downtime=5;a=s.GCD();Check("imminent jump still dumps Fury instead of reserving unusable Ire",a?.ID==ActionID.UncoiledFuryPvE);target.Statuses.Clear();
   s=IreWeave();s.Buffs.RemoveAt(1);a=s.GCD();Check("committed raid burst preserves existing Fury allocation ahead of imminent Ire",a?.ID==ActionID.UncoiledFuryPvE);
+  Sync DueIre(float ireIn){var p=IreWeave();p.Buffs.RemoveAt(1);p.UncoiledFuryPvE.Cooldown.RecastTimeOneChargeRaw=3;p.HuntersCoilPvE.Cooldown.RecastTimeOneChargeRaw=2.5f;p.SerpentsIrePvE.Cooldown.RecastTimeRemainOneCharge=ireIn;return p;}
+  bool Flag(Sync p,string name)=>(bool)typeof(Sync).GetProperty(name,ordinaryFlags)!.GetValue(p)!;
+  s=DueIre(2);a=s.GCD();Check("Fury follow-ups never take the weaves an Ire due within one Fury needs, even in a committed burst",a?.ID!=ActionID.UncoiledFuryPvE);
+  s=DueIre(4);a=s.GCD();Check("Ire further off than one Fury leaves the Fury alone",a?.ID==ActionID.UncoiledFuryPvE);
+  s=DueIre(7);s.DreadActive=true;a=s.GCD();Check("pending Coils move ahead of Fury when Ire is close",a?.ID!=ActionID.UncoiledFuryPvE);
+  s=DueIre(7);Check("Vicewinder is not started when its Coils would run into Ire",Flag(s,"HoldViceForIre"));
+  s=DueIre(8);Check("Vicewinder is free when its Coils finish before Ire",!Flag(s,"HoldViceForIre"));
+  Sync AwayIre(float returnsIn){var p=LateIre();p.HasHostilesInRange=false;p.Downtime=100;p.BMRDowntimeEndIn=returnsIn;return p;}
+  s=AwayIre(20);Check("Ire is used while the boss is away if the free Reawaken survives",s.General(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
+  s=AwayIre(29);Check("Ire waits when the free Reawaken would expire before the boss returns",s.General(s.SteelFangsPvE)==null);
+  s=AwayIre(20);s.Downtime=10;Check("a future downtime is not mistaken for a running one",s.General(s.SteelFangsPvE)==null);
+  s=AwayIre(20);s.HasHostilesInRange=true;Check("Ire keeps its normal weave while the boss is in range",s.General(s.SteelFangsPvE)==null);
   Sync LateIre(){var p=Package();p.SerpentsIrePvE.Available=true;p.HasReadyToReawaken=false;p.RattlingCoilStacks=0;p.WeaponRemain=1.4f;p.SteelFangsPvE.Target.Target=target;target.TTK=6;target.BaseId=0x4C32;DataCenter.TerritoryID=1363;return p;}
   s=LateIre();Check("Ire saves an unusable phase token until the next target when return is unknown",s.Attack(s.SteelFangsPvE)?.ID!=ActionID.SerpentsIrePvE);
   s=LateIre();s.Downtime=6;s.BMRDowntimeEndIn=20;Check("known short return preserves a carryable Ire token",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);

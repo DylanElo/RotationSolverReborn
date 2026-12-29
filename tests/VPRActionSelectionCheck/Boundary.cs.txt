@@ -66,6 +66,7 @@ class Boundary {
  protected virtual bool AllowBurstMedicine=>true;
  public bool UseBurstMedicine(out IAction? a){PotionAttempts++;a=PotionAvailable?Potion:null;return a!=null;}
  protected virtual bool EmergencyAbility(IAction next,out IAction? a){a=null;return false;}
+ protected virtual bool GeneralAbility(IAction next,out IAction? a){a=null;return false;} public IAction? General(IAction next){GeneralAbility(next,out var a);return a;}
  public IAction? Weave(IAction next){EmergencyAbility(next,out var a);return a;} protected virtual bool AttackAbility(IAction next,out IAction? a){a=null;return false;} public IAction? Attack(IAction next){AttackAbility(next,out var a);return a;}
  public void StatusList(){}
  public bool DowntimeWithin(float t)=>Downtime<t;
