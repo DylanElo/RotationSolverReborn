@@ -652,6 +652,14 @@ public class MCH_SyncPlus : MCH_Reborn
 
 	private bool FinalKillWithin(float seconds) => FinalKillIn <= seconds;
 
+	/// <summary>
+	/// The final kill is inside its window and is the enemy the target-life guards are looking at, so they may be waived.
+	/// FinalKillIn follows the action target; with another enemy selected, its lifetime says nothing about that enemy.
+	/// </summary>
+	private bool FinalKillOnSchedulerTarget(float atLeast)
+		=> SchedulerTarget?.GameObjectId == HostileTarget?.GameObjectId
+			&& FinalKillIn >= atLeast && FinalKillIn <= FinalKillDumpWindow;
+
 	protected override bool FinalKillDumping => FinalKillIn is >= 3f and <= FinalKillDumpWindow;
 
 	/// <summary>Final kill: spend everything, raid buffs or not; Wildfire too while its payload still lands.</summary>
@@ -696,7 +704,7 @@ public class MCH_SyncPlus : MCH_Reborn
 				AutomaticDungeon,
 				_dungeonBossEncounter || IsCurrentTargetBoss,
 				// split-HP P4 bosses read 'dying' while the TTK extrapolation still says >10s (logs: a 0-damage Wildfire)
-				(TargetEndsBeforeWildfirePayload || TargetDying) && !(FinalKillIn >= FinalWildfireMinimum),
+				(TargetEndsBeforeWildfirePayload || TargetDying) && !FinalKillOnSchedulerTarget(FinalWildfireMinimum),
 				WildfireTargetAllowed);
 		}
 	}
@@ -764,7 +772,7 @@ public class MCH_SyncPlus : MCH_Reborn
 	protected override bool ShouldHoldBarrel => P2OpeningBuffTail || !PrepareBarrelBeforeRelativity && (TargetEndsBeforeWildfirePayload || TargetDying)
 		&& !HasLivingOtherHostile(SchedulerTarget?.GameObjectId)
 		// Final kill: Full Metal Field lands on the next GCD, at most one GCD away.
-		&& !(FinalKillIn >= GCDTime(1));
+		&& !FinalKillOnSchedulerTarget(GCDTime(1));
 
 	// Prepare the 30s tokens ahead of buffs; the payload still follows the live burst.
 	private protected virtual float? BarrelPreparationIn => SecondsUntilExpectedPartyBurst;
@@ -995,7 +1003,7 @@ public class MCH_SyncPlus : MCH_Reborn
 			// A capped gauge can still spend when a full Hypercharge has time to land.
 			ObjectiveCarries ? ObjectiveBanked && !(Heat == 100 && TargetTimeLeft > HyperchargePayloadWindow)
 				// Final kill: Heat left at death is wasted; two Blazing Shots still land in 3s.
-				: TargetDying && !(FinalKillIn >= 3f),
+				: TargetDying && !FinalKillOnSchedulerTarget(3f),
 			HasWildfire,
 			DowntimeWithin(GCDTime(3)),
 			Decision.Downtime == MCHSyncPlusDowntimeAction.HoldCeiling,
@@ -1033,9 +1041,9 @@ public class MCH_SyncPlus : MCH_Reborn
 	{
 		get
 		{
-			// Both target-side ids and the same SchedulerTarget as WildfireTargetEnding, so this
-			// reads the carrier the rotation actually aimed at.
-			var remain = SchedulerTarget?.StatusTime(true, StatusID.Wildfire, StatusID.Wildfire_1323) ?? 0f;
+			// Both target-side ids and the same carrier as WildfireTargetEnding, so switching
+			// targets mid-Wildfire keeps reading the timer.
+			var remain = WildfireCarrier?.StatusTime(true, StatusID.Wildfire, StatusID.Wildfire_1323) ?? 0f;
 			// A zero reading means the carrier or the status id was not found, not that Wildfire
 			// is about to expire. Treating that as "closing" would fail open and surrender the
 			// Full Metal Field protection on every pull the timer cannot be read on, so an
@@ -1480,21 +1488,25 @@ public class MCH_SyncPlus : MCH_Reborn
 		return base.AttackAbility(nextGCD, out act);
 	}
 
+	/// <summary>The enemy carrying our Wildfire, which is not the selected target after a switch.</summary>
+	private static IBattleChara? WildfireCarrier
+	{
+		get
+		{
+			foreach (var t in AllHostileTargets)
+			{
+				if (t.HasStatus(true, StatusID.Wildfire, StatusID.Wildfire_1323))
+					return t;
+			}
+			return SchedulerTarget;
+		}
+	}
+
 	private bool WildfireTargetEnding
 	{
 		get
 		{
-			// The enemy carrying our Wildfire, which is not the selected target after a switch.
-			IBattleChara? target = null;
-			foreach (var t in AllHostileTargets)
-			{
-				if (t.HasStatus(true, StatusID.Wildfire, StatusID.Wildfire_1323))
-				{
-					target = t;
-					break;
-				}
-			}
-			target ??= SchedulerTarget;
+			var target = WildfireCarrier;
 			// Both target-side ids, matching ObjectHelper's own MCH Wildfire targeting check. Only
 			// StatusID.Wildfire was tested here, so if a pull applies the Wildfire_1323 variant this
 			// reads false, WildfireTargetEnding never trips, and Detonator never fires on a dying
