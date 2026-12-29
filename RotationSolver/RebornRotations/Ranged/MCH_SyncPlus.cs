@@ -64,6 +64,9 @@ public class MCH_SyncPlus : MCH_Reborn
 	// In one log, Collider damage arrived about 17.5s after summon, after its cast.
 	private const float QueenExecutionWindow = 18f;
 
+	/// <summary>Below level 80: the Rook lasts 9s and its Overload needs a moment to land after that.</summary>
+	private const float RookExecutionWindow = 11f;
+
 	// Sync and Plan drink at the pull unless the player turns "Countdown potion" off; Reborn keeps it off.
 	public MCH_SyncPlus() => OpenerBurstMeds = true;
 
@@ -799,8 +802,10 @@ public class MCH_SyncPlus : MCH_Reborn
 		// Final kill: Barrel without waiting for a Wildfire commit, while Full Metal Field still lands.
 		|| IsBurst && FinalKillIn >= GCDTime(1) && FinalKillWithin(FinalKillDumpWindow);
 
-	private float RequiredQueenLifetime => Math.Max(QueenExecutionWindow, AutomatonQueenPvE.EnoughLevel
-		? AutomatonQueenPvE.Config.TimeToKill : RookAutoturretPvE.Config.TimeToKill);
+	// The Rook's own Time To Kill setting starts at a Queen-sized 16s and is saved for every user, so it is not a floor here.
+	private float RequiredQueenLifetime => AutomatonQueenPvE.EnoughLevel
+		? Math.Max(QueenExecutionWindow, AutomatonQueenPvE.Config.TimeToKill)
+		: RookExecutionWindow;
 
 	/// <summary>Final kill past the full-length window: a short Queen overdriven into her finishers beats unspent Battery.</summary>
 	private bool FinalShortQueen => FinalKillIn >= FinalQueenLifetime && FinalKillIn < RequiredQueenLifetime;
