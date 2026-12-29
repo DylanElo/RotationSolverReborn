@@ -607,6 +607,7 @@ namespace RotationSolver.Integrations.IPC
 		public static bool IsEnabled => Game.Timeline.PlanWindows.Count > 0;
 		public static int PlanVersion => 1;
 		public static List<BMRPlannedAction> GetUpcomingPlannedActions(float lookAhead) => Game.PlannedActions(lookAhead);
+		public static bool PlanNeedsSoon(uint actionId, float recast, bool singleCommandCounts) => false;
 	}
 }
 

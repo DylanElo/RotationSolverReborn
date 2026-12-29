@@ -314,7 +314,7 @@ public class MCH_Reborn : MachinistRotation
 		if (MCHMitigationPolicy.ShouldUseTactician(MitOverlap, dismantleActive)
 			&& (!MultiTact || NumberOfAllHostilesInMaxRange > 1))
 		{
-			if (TacticianPvE.CanUse(out act))
+			if (!HeldForPlan(TacticianPvE, singleToo: false) && TacticianPvE.CanUse(out act))
 			{
 				return true;
 			}
@@ -344,8 +344,16 @@ public class MCH_Reborn : MachinistRotation
 		act = null;
 		var rangedMitigationActive = StatusHelper.PlayerHasStatus(false, StatusHelper.RangePhysicalDefense);
 		return MCHMitigationPolicy.ShouldUseDismantle(MitOverlap, rangedMitigationActive)
+			&& !HeldForPlan(DismantlePvE, singleToo: true)
 			&& DismantlePvE.CanUse(out act);
 	}
+
+	/// <summary>
+	/// An automatic use waits when the BossMod plan needs the action again within its recast, so an unplanned cast
+	/// does not take the planned one.
+	/// </summary>
+	private static bool HeldForPlan(IBaseAction action, bool singleToo)
+		=> Integrations.IPC.BMRPlan_IPCSubscriber.PlanNeedsSoon(action.ID, action.Cooldown.RecastTimeOneChargeRaw, singleToo);
 
 	/// <summary>
 	/// Reserve one charge for the next Chain Saw cleave without delaying tools or capping Reassemble.

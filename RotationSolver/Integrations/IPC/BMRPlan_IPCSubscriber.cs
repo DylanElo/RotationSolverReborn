@@ -38,6 +38,33 @@ internal static class BMRPlan_IPCSubscriber
 		}
 	}
 
+	/// <summary>Longer than the longest mitigation recast this is asked about.</summary>
+	private const float CooldownLookAhead = 150f;
+	private static List<BMRPlannedAction> _cooldownPlan = [];
+	private static long _cooldownPlanAt = long.MinValue;
+
+	/// <summary>
+	/// True when the plan will use this action again before a use now would have recharged. Only a plan that something
+	/// will press counts: RSR with "Use BMR plan" on, or BossMod itself. A manual defence command is never held.
+	/// The plan is read at most once a second.
+	/// </summary>
+	internal static bool PlanNeedsSoon(uint actionId, float recast, bool singleCommandCounts)
+	{
+		var manual = singleCommandCounts ? AutoStatus.DefenseArea | AutoStatus.DefenseSingle : AutoStatus.DefenseArea;
+		if ((DataCenter.CommandStatus & manual) != 0
+			|| !IsEnabled || !DataCenter.InCombat || !(Service.Config.UseBmrPlan || HasNativeMchWeaveOwner))
+			return false;
+
+		var now = Environment.TickCount64;
+		if (_cooldownPlanAt == long.MinValue || now - _cooldownPlanAt >= 1000)
+		{
+			_cooldownPlanAt = now;
+			_cooldownPlan = GetUpcomingPlannedActions(CooldownLookAhead) ?? [];
+		}
+
+		return Updaters.PlannedMchUtilityWeave.IsNeededByPlan(_cooldownPlan, actionId, recast);
+	}
+
 	private static ICallGateSubscriber<object>? _actionsChangedSubscriber;
 	private static Action? _actionsChangedCallback;
 

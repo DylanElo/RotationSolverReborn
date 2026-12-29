@@ -144,6 +144,26 @@ if (!Calls(queue).Contains(holdAbility)) throw new Exception("Live BRD lookahead
 if (!Calls(endpoint).Contains(supported)) throw new Exception("Live IPC does not use tested job allowlist");
 if (endpoint.GetCustomAttributesData().All(a => a.AttributeType.Name != "EzIPCAttribute")) throw new Exception("Weave gate is not exposed over IPC");
 checks += 11;
+// Reactive mitigation waits for a planned use that a cast now would block.
+var needed = Method("RotationSolver.Updaters.PlannedMchUtilityWeave", "IsNeededByPlan");
+var plannedType = assembly.GetType("RotationSolver.Engine.Data.BMRPlannedAction", true)!;
+object Plan(uint action, float activationIn, uint actionType = 1)
+{
+	var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(plannedType))!;
+	list.Add(Activator.CreateInstance(plannedType, "module", "Tactician", "Use", actionType, action, activationIn, activationIn + 5f, 0, 0));
+	return list;
+}
+void Needed(string scenario, object plan, bool expected)
+{
+	if ((bool)needed.Invoke(null, [plan, 16889u, 90f])! != expected) throw new Exception($"{scenario}: expected {expected}");
+	checks++;
+}
+Needed("planned use inside the recast holds the reactive one", Plan(16889, 40), true);
+Needed("planned use after the recast does not", Plan(16889, 95), false);
+Needed("an open window is not held", Plan(16889, -1), false);
+Needed("another action's window does not hold it", Plan(2887, 40), false);
+Needed("a marker window is not an action", Plan(16889, 40, 0), false);
+
 Console.WriteLine($"PASS {checks} BRD/MCH native planner weave and integration checks against {path}");
 
 static List<MethodBase> Calls(MethodInfo method)
