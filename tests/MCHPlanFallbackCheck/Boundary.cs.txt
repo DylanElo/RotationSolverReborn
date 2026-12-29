@@ -13,7 +13,7 @@ class FakeAction {
  public bool EnoughLevel=true, Available=true; public FakeCooldown Cooldown=new(); public FakeTarget? Target=new();
  public bool CanUse(out object? act,bool skipTTKCheck=false){act=Available&&Cooldown.HasOneCharge&&Target!=null?this:null;return act!=null;}
 }
-class FakeTarget {public uint BaseId;}
+class FakeTarget {public uint BaseId;public ulong GameObjectId=1;}
 class MCH_SyncPlus {
  public bool InCombat=true,IsBurst=true,ReserveBurst,ObjectiveBanked,PartyBurstActive,FullPartyBurstActive;
  public int _activeAnchorJobs=2,_expectedAnchorJobs=2;
@@ -29,7 +29,8 @@ class MCH_SyncPlus {
  public List<int> Buffs=[1,2];
  public MCHSyncPlusPlan SyncPlusBurstPlan=MCHSyncPlusPlan.TrustParty;
  public FakeAction WildfirePvE=new(),FullMetalFieldPvE=new(),AutoCrossbowPvE=new(),SpreadShotPvE=new();
- public FakeTarget? SchedulerTarget=new();
+ public FakeTarget? SchedulerTarget=new(),OtherHostile;
+ public FakeTarget? HostileTarget=>OtherHostile??SchedulerTarget;
  public bool CanLateWeave=true,HasHeatForHypercharge=true,WildfireResolvedTargetAllowed=true,ShouldRecoverLostFullMetalBurst;
  public float WeaponRemain=0.5f;
  public float GCDTime(int n)=>2.5f*n;

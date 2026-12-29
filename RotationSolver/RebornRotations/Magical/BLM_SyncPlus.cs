@@ -94,6 +94,7 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 	private float _lastPartyBuffScanAt = -1f;
 	private bool _lastPartyBuffScanInCombat;
 	private int _lastPartyBuffScanVersion = -1;
+	private ulong _lastPartyBuffScanTarget;
 	private uint _dungeonTerritory;
 	private bool _dungeonWasInCombat;
 	private bool _dungeonBossEncounter;
@@ -123,7 +124,7 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 		&& _activePartyBuffs >= _expectedPartyBuffsCount;
 	private float SecondsInPartyBurst => _partyBurstStartedAt < 0f ? 0f : EncounterTime - _partyBurstStartedAt;
 	private float BurstHeldFor => _burstReadyAt < 0f ? 0f : EncounterTime - _burstReadyAt;
-	private static IBattleChara? SchedulerTarget => CurrentTarget ?? HostileTarget;
+	private static IBattleChara? SchedulerTarget => CurrentTarget?.IsEnemy() == true ? CurrentTarget : HostileTarget;
 	private bool IsCurrentTargetBoss => SchedulerTarget?.IsBossFromIcon() == true;
 	private bool TargetDying => SchedulerTarget?.IsDying() == true;
 
@@ -482,9 +483,11 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 		StatusList();
 		var encounterTime = EncounterTime;
 		var buffsVersion = PartyBuffsVersion;
+		var targetId = SchedulerTarget?.GameObjectId ?? 0;
 		if (encounterTime == _lastPartyBuffScanAt
 			&& InCombat == _lastPartyBuffScanInCombat
-			&& buffsVersion == _lastPartyBuffScanVersion)
+			&& buffsVersion == _lastPartyBuffScanVersion
+			&& targetId == _lastPartyBuffScanTarget)
 		{
 			return;
 		}
@@ -492,6 +495,7 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 		_lastPartyBuffScanAt = encounterTime;
 		_lastPartyBuffScanInCombat = InCombat;
 		_lastPartyBuffScanVersion = buffsVersion;
+		_lastPartyBuffScanTarget = targetId;
 		var anchorJob = AnchorJob == BLMSyncPlusAnchorJob.Automatic ? null : AnchorJob.ToString();
 		var anchorJobActive = false;
 		var active = 0;
@@ -506,18 +510,24 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 		for (var index = 0; index < Buffs.Count; index++)
 		{
 			var buff = Buffs[index];
-			var isActive = IsPartyBuffActive(buff);
-			if (InCombat && isActive) _ = _observedPartyBuffs.Add(buff);
+			var anchorActive = IsPartyBuffActive(buff);
+			// A raid debuff on another boss still marks the burst, but only one on our target raises our damage.
+			var isActive = buff.Type == StatusType.Buff ? anchorActive
+				: SchedulerTarget?.HasStatus(false, buff.Ids) == true;
+			if (InCombat && anchorActive) _ = _observedPartyBuffs.Add(buff);
 			var shouldExpect = BLMSyncPlusPolicy.ShouldExpectPartyBuff(
 				encounterTime, _observedPartyBuffs.Contains(buff));
 			if (shouldExpect) names.Add($"{buff.JobAbbr} {buff.Name}");
 
 			if (shouldExpect) expectedJobs.Add(buff.JobAbbr);
-			if (isActive)
+			if (anchorActive)
 			{
 				activeJobs.Add(buff.JobAbbr);
 				anchorJobActive |= anchorJob is not null
 					&& string.Equals(buff.JobAbbr, anchorJob, StringComparison.OrdinalIgnoreCase);
+			}
+			if (isActive)
+			{
 				shortestActiveRemaining = Math.Min(shortestActiveRemaining, PartyBuffRemaining(buff));
 			}
 
@@ -571,13 +581,13 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 			? Player != null && StatusHelper.PlayerHasStatus(false, buff.Ids)
 			: FindDebuffCarrier(buff) != null;
 
-	private static float PartyBuffRemaining(StatusInfo buff)
+	private float PartyBuffRemaining(StatusInfo buff)
 	{
 		if (buff.Type == StatusType.Buff)
 		{
 			return Player == null ? 0f : StatusHelper.PlayerStatusTime(false, buff.Ids);
 		}
-		return FindDebuffCarrier(buff)?.StatusTime(false, buff.Ids) ?? 0f;
+		return SchedulerTarget?.StatusTime(false, buff.Ids) ?? 0f;
 	}
 
 	private bool IsAnchorWorthy()

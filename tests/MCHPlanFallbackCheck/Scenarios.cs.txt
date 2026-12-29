@@ -60,6 +60,11 @@ static class Scenarios {
    Check($"FRU phase {id:X} independent Barrel remains allowed without live buffs",phase.BarrelAllowed());
    Check($"FRU phase {id:X} independent Barrel does not release Wildfire",!phase.SelectWildfire(out _));
   }
+  MCH_Plan Ending(float finalKillIn){var p=New();p.PartyBurstActive=p.FullPartyBurstActive=true;p.TargetDying=true;p.FinalKillIn=finalKillIn;return p;}
+  Check("final kill on the attacked enemy releases Wildfire on a dying target",Ending(8).SelectWildfire(out _));
+  var other=Ending(8);other.OtherHostile=new(){GameObjectId=2};
+  Check("another enemy's final kill does not waive the selected target's dying guard",!other.SelectWildfire(out _));
+  Check("a distant final kill does not waive the dying guard",!Ending(100).SelectWildfire(out _));
   var lost=New(false,Burst(60));
   Check("planned window is read",Poll(lost,0)!=null);
   BMRPlan_IPCSubscriber.Fails=true;
