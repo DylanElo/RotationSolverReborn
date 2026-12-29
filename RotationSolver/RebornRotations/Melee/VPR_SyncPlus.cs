@@ -1134,7 +1134,7 @@ internal static class VPRSyncPlusTiming
 	internal static bool IsFinalContext(uint territory, uint baseId) => (territory, baseId) is
 		(1232, 0x43AE) or // Wicked Thunder P2
 		(1263, 0x472E) or // Howling Blade P2
-		(1325, 0x4B02) or // Lindwurm P2
+		(1327, 0x4B02) or // Lindwurm P2
 		(1238, 0x45AF) or // Pandora
 		(1363, 0x4C37);   // Kefka P5
 
