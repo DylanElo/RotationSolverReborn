@@ -986,6 +986,9 @@ public class MCH_SyncPlus : MCH_Reborn
 			&& WildfirePvE.IsEnabled && WildfirePvE.EnoughLevel && !HasWildfire && !HasHypercharged
 			&& (Heat < 100 || (PartyBurstActive && WildfirePvE.Cooldown.HasOneCharge));
 
+	protected override float ToolRestSeconds
+		=> MCHSyncPlusPolicy.ToolRestSeconds(FullMetalFieldPvE.EnoughLevel, ShouldUseWildfire, HasWildfire, WildfirePvE.Cooldown.HasOneCharge);
+
 	protected override bool ShouldUseHypercharge
 		=> (HasWildfire || !FatebreakerPaddingWithin(HyperchargePayloadWindow)) && MCHSyncPlusPolicy.ShouldUseHypercharge(
 			// Keep the earlier phase-objective policy; P4 also reserves a paid payload for Pandora below.
@@ -1207,12 +1210,19 @@ public class MCH_SyncPlus : MCH_Reborn
 
 	/// <summary>Barrel's buffs with no burst able to claim them before they expire: the downtime Barrel.</summary>
 	// Early preparation belongs to the coming burst, even before all party buffs arrive.
-	// P3 retains its separate Heat cycle; P4 live buffs claim the prepared payload for the imminent Wildfire.
-	private bool PreparedBurstBarrelAwaitsWildfire => DataCenter.IsInFRU && SchedulerTarget is { BaseId: 0x459B or 0x459F or 0x45A3 or 0x45AF or 0x45A9 or 0x45AB }
-		&& IsBurst && PartyBurstActive && WildfirePvE.Config.IsEnabled && WildfireTargetAllowed
-		&& !TargetDying && !TargetEndsBeforeWildfirePayload
-		&& WildfirePvE.Cooldown.WillHaveOneCharge(8f)
-		&& TargetTimeLeft >= WildfirePayloadWindow + Math.Max(0f, WildfirePvE.Cooldown.RecastTimeRemain);
+	// A live burst claims the buffs for its Wildfire, also while the scheduler still waits for the rest of the party:
+	// the next-burst prediction points a full cycle ahead by then. (Alphascape V3.0, level 70: the free Hypercharge
+	// went 1.7s before Wildfire was committed, leaving no Heat for the opener Wildfire.)
+	// Outside FRU only while the scheduler banks for this burst, not while a plan saves Wildfire for a later window.
+	// FRU keeps its phase list: P3 retains its separate Heat cycle.
+	private bool PreparedBurstBarrelAwaitsWildfire
+		=> (DataCenter.IsInFRU
+				? SchedulerTarget is { BaseId: 0x459B or 0x459F or 0x45A3 or 0x45AF or 0x45A9 or 0x45AB }
+				: Decision.Resources == MCHSyncPlusResourcePlan.Bank && !DowntimeWithin(WildfirePayloadWindow))
+			&& IsBurst && PartyBurstActive && WildfirePvE.Config.IsEnabled && WildfirePvE.EnoughLevel && WildfireTargetAllowed
+			&& !TargetDying && !TargetEndsBeforeWildfirePayload
+			&& WildfirePvE.Cooldown.WillHaveOneCharge(8f)
+			&& TargetTimeLeft >= WildfirePayloadWindow + Math.Max(0f, WildfirePvE.Cooldown.RecastTimeRemain);
 
 	private bool UnclaimedBarrelBuffs
 		=> (HasFullMetalMachinist || HasHypercharged) && !HasWildfire && !PreparedBurstBarrelAwaitsWildfire
@@ -1326,6 +1336,23 @@ public class MCH_SyncPlus : MCH_Reborn
 			: RookAutoturretPvE.CanUse(out act, skipTTKCheck: true)))
 		{
 			OnQueenDeployed(Battery);
+			return true;
+		}
+		// Below Full Metal Field, Wildfire leads its Hypercharge here, ahead of every Hypercharge path: a capped gauge
+		// used to take the first weave, and Wildfire cannot open while overheated.
+		if (MCHSyncPlusPolicy.ShouldLeadHyperchargeWithWildfire(
+				FullMetalFieldPvE.EnoughLevel,
+				ShouldUseWildfire,
+				HasWildfire,
+				IsOverheated,
+				HasHeatForHypercharge,
+				ToolChargeWithinRestWindow,
+				BarrelHandoffPending,
+				DowntimeWithin(WildfirePayloadWindow))
+			&& HyperchargePvE.CanUse(out _, skipTTKCheck: true)
+			&& WildfirePvE.CanUse(out act, skipTTKCheck: true)
+			&& WildfireResolvedTargetAllowed)
+		{
 			return true;
 		}
 		// The downtime Barrel's free Hypercharge, after its Full Metal Field and around the tools (top logs: ~10s
@@ -2749,6 +2776,16 @@ internal static class MCHSyncPlusPolicy
 		=> commitBurst && (!automaticDungeon || bossEncounter)
 			&& !targetEndsBeforePayload && targetAllowed;
 
+	/// <summary>
+	/// Below Full Metal Field, Wildfire is pressed when its Hypercharge could start: Heat in hand and no tool
+	/// due inside the overheat. A ready Barrel goes first for its free Hypercharge.
+	/// </summary>
+	internal static bool ShouldLeadHyperchargeWithWildfire(
+		bool fullMetalLearned, bool commitWildfire, bool hasWildfire, bool overheated,
+		bool hasHeatForHypercharge, bool toolChargeSoon, bool barrelPending, bool downtimeSoon)
+		=> !fullMetalLearned && commitWildfire && !hasWildfire && !overheated
+			&& hasHeatForHypercharge && !toolChargeSoon && !barrelPending && !downtimeSoon;
+
 	internal const float DetonateWithin = 2f;
 	internal const float DetonateMargin = 0.5f;
 	internal const float QueenOverdriveLead = 3.5f; // Overdrive to Crowned Collider took 0.5-2.8s in logs
@@ -2767,6 +2804,13 @@ internal static class MCHSyncPlusPolicy
 		bool targetDying,
 		bool downtimeSoon)
 		=> hasWildfire && detonatorReady && (targetDying || downtimeSoon);
+
+	/// <summary>
+	/// Below Full Metal Field a Wildfire cannot go out without its Hypercharge, and with a tool back every 20s the usual 8s
+	/// protection left it waiting while the raid buffs ran. While one waits, only a tool due inside the Overheat itself holds it.
+	/// </summary>
+	internal static float ToolRestSeconds(bool fullMetalLearned, bool commitWildfire, bool hasWildfire, bool wildfireReady)
+		=> !fullMetalLearned && commitWildfire && !hasWildfire && wildfireReady ? 6f : 8f;
 
 	/// <summary>
 	/// Heat 100 releases a fresh Hypercharge even while Full Metal Machinist is held - EXCEPT while

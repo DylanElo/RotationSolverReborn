@@ -1077,6 +1077,24 @@ Check("Queen pre-summon needs 50 Battery", false, preQueen.Invoke(null, [4f, 40,
 var unclaimed = Method(policy, "BarrelBuffsUnclaimed");
 Check("Barrel buffs with the next burst 100s away are spent", true, unclaimed.Invoke(null, [20f, 100f]));
 Check("Barrel buffs a burst will claim are kept", false, unclaimed.Invoke(null, [20f, 5f]));
+// Alphascape V3.0 at level 70 (2026-12-30): args are Full Metal Field learned, Wildfire committed, Wildfire up,
+// overheated, Heat in hand, tool due, Barrel ready, downtime soon.
+var lead = Method(policy, "ShouldLeadHyperchargeWithWildfire");
+Check("Level 70: Wildfire goes before the Hypercharge", true, lead.Invoke(null, [false, true, false, false, true, false, false, false]));
+Check("Level 100 keeps its Full Metal Field weave", false, lead.Invoke(null, [true, true, false, false, true, false, false, false]));
+Check("Wildfire waits for the committed burst", false, lead.Invoke(null, [false, false, false, false, true, false, false, false]));
+Check("Wildfire waits for Heat", false, lead.Invoke(null, [false, true, false, false, false, false, false, false]));
+Check("Wildfire waits out a due tool", false, lead.Invoke(null, [false, true, false, false, true, true, false, false]));
+Check("A ready Barrel goes before Wildfire", false, lead.Invoke(null, [false, true, false, false, true, false, true, false]));
+Check("No Wildfire into downtime", false, lead.Invoke(null, [false, true, false, false, true, false, false, true]));
+Check("No second Wildfire", false, lead.Invoke(null, [false, true, true, false, true, false, false, false]));
+Check("No Wildfire mid-overheat", false, lead.Invoke(null, [false, true, false, true, true, false, false, false]));
+var rest = Method(policy, "ToolRestSeconds");
+Check("Level 70: a waiting Wildfire shortens the tool window", 6f, rest.Invoke(null, [false, true, false, true]));
+Check("Level 100 keeps the 8s tool window", 8f, rest.Invoke(null, [true, true, false, true]));
+Check("No Wildfire committed: 8s", 8f, rest.Invoke(null, [false, false, false, true]));
+Check("Wildfire already up: 8s", 8f, rest.Invoke(null, [false, true, true, true]));
+Check("Wildfire on cooldown: 8s", 8f, rest.Invoke(null, [false, true, false, false]));
 var syncGeneralAbility = rotationType.GetMethod("GeneralAbility", BindingFlags.Instance | BindingFlags.NonPublic)!;
 Check("Sync owns a GeneralAbility for boss-gone actions", rotationType, syncGeneralAbility.DeclaringType);
 

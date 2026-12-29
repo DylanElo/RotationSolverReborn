@@ -334,6 +334,13 @@ public partial class CustomRotation
 			}
 		}
 
+		// PartyMembers only holds members who can be targeted, so someone accepting a raise drops out
+		// for a moment. The party list still has them, and their raid buff is still coming.
+		foreach (var member in Svc.Party)
+		{
+			AddJobBuffs((Job)member.ClassJob.RowId, member.Level, ref hasRadiantFinale);
+		}
+
 		if (_buffJobs.Count == 0 && Player != null)
 		{
 			AddJobBuffs((Job)Player.ClassJob.RowId, Player.Level, ref hasRadiantFinale);

@@ -144,7 +144,14 @@ namespace RotationSolver.Engine.Actions
 
 	public interface IBaseTrait { bool EnoughLevel { get; } }
 
-	public sealed class BaseTrait : IBaseTrait { public bool EnoughLevel => true; }
+	public sealed class BaseTrait([System.Runtime.CompilerServices.CallerMemberName] string name = "") : IBaseTrait
+	{
+		// Only the traits that change what a level-synced Machinist can do; the rest count as learned.
+		public bool EnoughLevel => name switch
+		{
+			"HotShotMasteryTrait" => 76, "SpreadShotMasteryTrait" => 82, "EnhancedMultiweaponTrait" => 98, _ => 1,
+		} <= FightSim.Game.Level;
+	}
 
 	public class DotEffect
 	{

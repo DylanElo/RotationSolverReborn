@@ -86,11 +86,24 @@ public sealed class Machinist : IJob
 		new(FlamethrowerPvE, 7418, false, 70, 60, Shape: AoeShape.Self),
 	}.ToDictionary(s => s.Id);
 
-	public ActionSpec Spec(ActionID id) => Specs.TryGetValue(id, out var s) ? s : new ActionSpec(id, 0, false, Level: 999);
+	public ActionSpec Spec(ActionID id) => !Specs.TryGetValue(id, out var s) ? new ActionSpec(id, 0, false, Level: 999)
+		: s with { MaxCharges = ChargesAt(s) };
+
+	/// <summary>Charges the level-synced job holds; the table lists the level 100 counts.</summary>
+	private static int ChargesAt(ActionSpec s) => s.Id switch
+	{
+		DrillPvE or BioblasterPvE when Game.Level < 98 => 1,
+		ReassemblePvE when Game.Level < 84 => 1,
+		GaussRoundPvE or DoubleCheckPvE or RicochetPvE or CheckmatePvE when Game.Level < 74 => 2,
+		_ => s.MaxCharges,
+	};
 
 	public static uint GameId(ActionID id) => Specs.TryGetValue(id, out var s) ? s.GameId : 0;
 
-	public ActionID Adjusted(ActionID id) => id switch
+	/// <summary>The button's current action: an upgrade only once the synced level has it.</summary>
+	public ActionID Adjusted(ActionID id) => Upgraded(id) is var up && up != id && Specs.TryGetValue(up, out var s) && s.Level > Game.Level ? id : up;
+
+	private static ActionID Upgraded(ActionID id) => id switch
 	{
 		SplitShotPvE => HeatedSplitShotPvE,
 		SlugShotPvE => HeatedSlugShotPvE,
@@ -110,13 +123,13 @@ public sealed class Machinist : IJob
 	// What ActionManager.GetActionStatus refuses for resource or proc reasons.
 	public bool GameAllows(ActionID id) => id switch
 	{
-		BlazingShotPvE or AutoCrossbowPvE => Gauge.IsOverheated,
+		HeatBlastPvE or BlazingShotPvE or AutoCrossbowPvE => Gauge.IsOverheated,
 		HyperchargePvE => !Gauge.IsOverheated && (Gauge.Heat >= 50 || Game.Player.HasStatus(true, StatusID.Hypercharged)),
 		ExcavatorPvE => Game.Player.HasStatus(true, StatusID.ExcavatorReady),
 		FullMetalFieldPvE => Game.Player.HasStatus(true, StatusID.FullMetalMachinist),
 		DetonatorPvE => _wildfire != null,
-		AutomatonQueenPvE => Gauge.Battery >= 50 && !Gauge.IsRobotActive,
-		QueenOverdrivePvE => Gauge.IsRobotActive,
+		RookAutoturretPvE or AutomatonQueenPvE => Gauge.Battery >= 50 && !Gauge.IsRobotActive,
+		RookOverdrivePvE or QueenOverdrivePvE => Gauge.IsRobotActive,
 		None or TacticianPvE or DismantlePvE or FlamethrowerPvE => false, // mitigation comes from BossMod plans / not DPS
 		_ => true,
 	};
@@ -230,19 +243,20 @@ public sealed class Machinist : IJob
 				_comboEnd = 0f;
 				break;
 			case DrillPvE: HitAll(660); break;
+			case HotShotPvE: HitAll(240); AddBattery(20); break;
 			case AirAnchorPvE: HitAll(660); AddBattery(20); break;
-			case ChainSawPvE: HitAll(660, 0.25f); AddBattery(20); p.Statuses[StatusID.ExcavatorReady] = 30f; break;
+			case ChainSawPvE: HitAll(660, 0.25f); AddBattery(20); if (Game.Level >= 96) p.Statuses[StatusID.ExcavatorReady] = 30f; break;
 			case ExcavatorPvE: HitAll(660, 0.25f); AddBattery(20); p.Statuses.Remove(StatusID.ExcavatorReady); break;
 			case FullMetalFieldPvE: HitAll(980, 0.25f); p.Statuses.Remove(StatusID.FullMetalMachinist); break;
 			case BioblasterPvE: HitAll(50); break; // ponytail: its DoT is not modelled; FRU never has 3+ targets for it
 			case ScattergunPvE: HitAll(160); AddHeat(10); break;
-			case BlazingShotPvE or AutoCrossbowPvE:
-				HitAll(spec.Id == BlazingShotPvE ? 260 : 180);
+			case HeatBlastPvE or BlazingShotPvE or AutoCrossbowPvE:
+				HitAll(spec.Id == AutoCrossbowPvE ? 180 : 260);
 				Game.Cooldown(DoubleCheckPvE).Reduce(15f);
 				Game.Cooldown(CheckmatePvE).Reduce(15f);
 				if (--_overheatStacks == 0) Gauge.OverheatEnd = 0f;
 				break;
-			case DoubleCheckPvE or CheckmatePvE: HitAll(180, 0.30f); break;
+			case GaussRoundPvE or RicochetPvE or DoubleCheckPvE or CheckmatePvE: HitAll(180, 0.30f); break;
 			case ReassemblePvE: p.Statuses[StatusID.Reassembled] = 5f; break;
 			case HyperchargePvE:
 				if (!p.Statuses.Remove(StatusID.Hypercharged)) Gauge.Heat -= 50;
@@ -258,10 +272,10 @@ public sealed class Machinist : IJob
 			case DetonatorPvE: Detonate(); break;
 			case BarrelStabilizerPvE:
 				p.Statuses[StatusID.Hypercharged] = 30f;
-				p.Statuses[StatusID.FullMetalMachinist] = 30f;
+				if (Game.Level >= 100) p.Statuses[StatusID.FullMetalMachinist] = 30f;
 				break;
-			case AutomatonQueenPvE: Summon(); break;
-			case QueenOverdrivePvE: Overdrive(); break;
+			case RookAutoturretPvE or AutomatonQueenPvE: Summon(); break;
+			case RookOverdrivePvE or QueenOverdrivePvE: Overdrive(); break;
 		}
 
 		// Wildfire counts the weaponskills that land on its target.

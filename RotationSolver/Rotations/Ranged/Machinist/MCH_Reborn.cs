@@ -642,7 +642,10 @@ public class MCH_Reborn : MachinistRotation
 			return true;
 		}
 
-		if (IsLastAction(false, HyperchargePvE) && HeatBlastPvE.EnoughLevel)
+		// Only for the moment before Overheated shows. LastAction outlives a boss leaving, and the charge abilities wait on it
+		// too: with no time limit here, a Hypercharge just before a jump left nothing to press when the boss came back.
+		if (IsLastAction(false, HyperchargePvE) && HeatBlastPvE.EnoughLevel
+			&& HyperchargePvE.Cooldown.IsCoolingDown && !HyperchargePvE.Cooldown.ElapsedAfter(3f))
 		{
 			return base.GeneralGCD(out act);
 		}
@@ -758,6 +761,9 @@ public class MCH_Reborn : MachinistRotation
 	}
 	#endregion
 
+	/// <summary>A tool returning within this many seconds holds Hypercharge back.</summary>
+	protected virtual float ToolRestSeconds => 8f;
+
 	/// <summary>
 	/// True when a tool GCD comes back inside the eight seconds a Hypercharge dump occupies, which
 	/// is the window where starting one pushes that tool late.
@@ -774,7 +780,8 @@ public class MCH_Reborn : MachinistRotation
 		get
 		{
 			// A tool that only comes back after the final kill is nothing to protect.
-			var REST_TIME = FinalKillIn < 8f ? FinalKillIn : 8f;
+			var rest = ToolRestSeconds;
+			var REST_TIME = FinalKillIn < rest ? FinalKillIn : rest;
 			// Cannot AOE: on AoE targeting the single-target tools are not the priority this
 			// window protects, so nothing is worth delaying Hypercharge for.
 			if (SpreadShotPvE.CanUse(out _)) return false;

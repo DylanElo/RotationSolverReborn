@@ -19,7 +19,11 @@ internal sealed record FightProfile(
 	public static readonly FightProfile M11S = new("M11S", "M11STheTyrant", 1327, TerritoryContentType.Raids,
 		[("P1", [0x4AEC])], new() { [0x4AEC] = 5f, [0x4AED] = 2.16f }, CheckRange: true);
 
-	private static readonly FightProfile[] All = [Fru, M11S];
+	// Stand-in boss for the synthetic fights of --check-mch-synced: any raid that is not FRU.
+	public static readonly FightProfile Synthetic = new("Synthetic", "Synthetic", 1, TerritoryContentType.Raids,
+		[("P1", [1u])], new() { [1u] = 5f }, CheckRange: false);
+
+	private static readonly FightProfile[] All = [Fru, M11S, Synthetic];
 
 	/// <summary>The fight whose bosses the log contains, or null when there is no profile for it.</summary>
 	public static FightProfile? Find(Timeline timeline)
