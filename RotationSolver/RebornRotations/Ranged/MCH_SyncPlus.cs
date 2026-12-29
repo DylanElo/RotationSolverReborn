@@ -932,7 +932,9 @@ public class MCH_SyncPlus : MCH_Reborn
 		=> MCHSyncPlusPolicy.ShouldHoldHyperchargeForFullMetalWildfire(
 			HasFullMetalMachinist || IsLastGCD(false, FullMetalFieldPvE) || FullMetalGoneBeforeWildfire || PendingPandoraFallbackWildfire,
 			ShouldUseWildfire,
-			WildfirePvE.Cooldown.HasOneCharge && WildfirePvE.CanUse(out _, skipTTKCheck: true),
+			WildfirePvE.Cooldown.HasOneCharge && WildfirePvE.CanUse(out _, skipTTKCheck: true)
+				// With FMF spent the hold lasts until Wildfire goes, so a target it may not go on must not start it.
+				&& (!FullMetalGoneBeforeWildfire || WildfireResolvedTargetAllowed),
 			CanStartWildfirePayload);
 
 	// Keep the pre-Stun CT Barrel's next payload together when it fits inside the remaining P5 buffs.
