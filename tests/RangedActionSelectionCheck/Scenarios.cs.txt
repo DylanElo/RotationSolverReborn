@@ -128,7 +128,7 @@ public static class Scenarios {
  Check("BRD standalone CT Finale releases Encore before DoTs",()=>{var b=Bard();b.SoulVoice=0;b.ApexArrowPvE.Available=false;b.HasRadiantFinale=true;b.HasBattleVoice=false;b.RadiantEncorePvE.Available=true;b.StormbitePvE.Available=true;Eq(b.GCD(),ActionID.RadiantEncorePvE);});
  Check("BRD Barrage Refulgent precedes competing Apex and Resonant",()=>{var b=Bard();b.HasBarrage=true;b.RefulgentArrowPvE.Available=true;b.ResonantArrowPvE.Available=true;Eq(b.GCD(),ActionID.RefulgentArrowPvE);});
  Check("BRD Blast precedes competing Resonant and Apex",()=>{var b=Bard();b.BlastArrowPvE.Available=true;b.ResonantArrowPvE.Available=true;Eq(b.GCD(),ActionID.BlastArrowPvE);});
- Check("MCH cleave Air Anchor then Reassembled Chain Saw",()=>{var m=Machinist();Eq(m.GCD(),ActionID.AirAnchorPvE);Eq(m.OGCD(m.AirAnchorPvE),ActionID.None);m.AirAnchorPvE.Cooldown.CurrentCharges=0;m.AirAnchorPvE.Cooldown.RecastTimeRemain=40;Eq(m.GCD(),ActionID.ChainSawPvE);Eq(m.OGCD(m.ChainSawPvE),ActionID.ReassemblePvE);m.HasReassembled=true;Eq(m.GCD(),ActionID.ChainSawPvE);});
+ Check("MCH cleave Reassembled Chain Saw then Air Anchor",()=>{var m=Machinist();Eq(m.GCD(),ActionID.ChainSawPvE);Eq(m.OGCD(m.ChainSawPvE),ActionID.ReassemblePvE);m.HasReassembled=true;Eq(m.GCD(),ActionID.ChainSawPvE);m.ChainSawPvE.Cooldown.CurrentCharges=0;m.ChainSawPvE.Cooldown.RecastTimeRemain=60;m.HasReassembled=false;Eq(m.GCD(),ActionID.AirAnchorPvE);});
  Check("MCH single target keeps Air Anchor Reassemble",()=>{var m=Machinist();m.AllHostileTargets.RemoveAt(1);m.ChainSawPvE.Target.AffectedTargets=m.AllHostileTargets.ToArray();Eq(m.OGCD(m.GCD()!),ActionID.ReassemblePvE);});
  Check("MCH capped charges spend on Air Anchor",()=>{var m=Machinist();m.ReassemblePvE.Cooldown.CurrentCharges=2;Eq(m.OGCD(m.GCD()!),ActionID.ReassemblePvE);});
  Check("MCH explicit dump spends on Air Anchor",()=>{var m=Machinist();m.ShouldSpendRemainingReassemble=true;Eq(m.OGCD(m.GCD()!),ActionID.ReassemblePvE);});
@@ -136,8 +136,9 @@ public static class Scenarios {
  Check("MCH held Chain Saw cannot reserve Reassemble",()=>{var m=Machinist();m.Held.Add(ActionID.ChainSawPvE);Eq(m.OGCD(m.GCD()!),ActionID.ReassemblePvE);});
  Check("MCH distant cooldown cannot reserve Reassemble",()=>{var m=Machinist();m.ChainSawPvE.Cooldown.CurrentCharges=0;m.ChainSawPvE.Cooldown.RecastTimeRemain=10;Eq(m.OGCD(m.GCD()!),ActionID.ReassemblePvE);});
  Check("MCH future-only Chain Saw does not speculate Reassemble hold",()=>{var m=Machinist();m.ChainSawPvE.Cooldown.CurrentCharges=0;m.ChainSawPvE.Cooldown.RecastTimeRemain=2.5f;Eq(m.GCD(),ActionID.AirAnchorPvE);Eq(m.OGCD(m.AirAnchorPvE),ActionID.ReassemblePvE);});
- Check("MCH existing Reassemble retains established ready-tool order",()=>{var m=Machinist();m.HasReassembled=true;Eq(m.GCD(),ActionID.AirAnchorPvE);});
- Check("MCH existing Reassemble single target keeps Air Anchor",()=>{var m=Machinist();m.HasReassembled=true;m.ChainSawPvE.Target.AffectedTargets=[m.CurrentTarget!];Eq(m.GCD(),ActionID.AirAnchorPvE);});
+ Check("MCH existing Reassemble keeps the ready-tool order",()=>{var m=Machinist();m.HasReassembled=true;Eq(m.GCD(),ActionID.ChainSawPvE);});
+ Check("MCH existing Reassemble single target leads with Chain Saw",()=>{var m=Machinist();m.HasReassembled=true;m.ChainSawPvE.Target.AffectedTargets=[m.CurrentTarget!];Eq(m.GCD(),ActionID.ChainSawPvE);});
+ Check("MCH expiring Full Metal goes before a ready tool",()=>{var m=Machinist();m.HasFullMetalMachinist=true;m.FullMetalFieldPvE.Available=true;StatusHelper.Statuses[StatusID.FullMetalMachinist]=2;Eq(m.GCD(),ActionID.FullMetalFieldPvE);});
  Check("MCH Reassemble nearing charge cap cannot reserve",()=>{var m=Machinist();m.ReassemblePvE.Cooldown.RecastTimeRemain=2;Eq(m.OGCD(m.GCD()!),ActionID.ReassemblePvE);});
  Check("MCH Drill charge cap cannot reserve",()=>{var m=Machinist();m.DrillPvE.Cooldown.CurrentCharges=2;Eq(m.OGCD(m.GCD()!),ActionID.ReassemblePvE);});
  Check("MCH Drill next GCD cannot reserve",()=>{var m=Machinist();m.DrillPvE.Cooldown.RecastTimeRemain=2;Eq(m.OGCD(m.GCD()!),ActionID.ReassemblePvE);});

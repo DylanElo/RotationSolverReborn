@@ -147,9 +147,9 @@ CheckDecision("Imminent downtime dumps and withholds Manafont",
 	Snapshot(timelineActive: true, downtimeIn: 5f, payloadWindow: 12f),
 	hold, spend, "downtime too close for a full window; spending resources");
 
-CheckDecision("Downtime hold ceiling commits when ceiling reached",
+CheckDecision("Downtime remains a hard veto after alignment ceiling",
 	Snapshot(timelineActive: true, downtimeIn: 5f, payloadWindow: 12f, burstHeldFor: 35f, maximumHold: 30f),
-	commit, spend, "hold ceiling reached");
+	hold, spend, "downtime too close");
 
 CheckDecision("Predicted party burst holds and banks resources",
 	Snapshot(predictedPartyBurstIn: 5f, lookAhead: 8f),
@@ -253,8 +253,8 @@ Check("Territory changes use the Sync reset override", rotationType,
 
 // Restore the existing buff-driven opener without coupling it to second-potion settings.
 var openerMedicine = Method(policy, "ShouldUseOpenerMedicine");
-Check("Opener potion under buffs", true, openerMedicine.Invoke(null, [7f, true, false]));
-Check("No opener potion without buffs", false, openerMedicine.Invoke(null, [7f, false, false]));
+Check("Opener potion without waiting for raid buffs", true, openerMedicine.Invoke(null, [7f, true, false]));
+Check("No opener potion when turned off", false, openerMedicine.Invoke(null, [7f, false, false]));
 Check("Opener potion respects burst reservation", false, openerMedicine.Invoke(null, [7f, true, true]));
 Check("Opener branch does not become an uncontrolled later potion", false, openerMedicine.Invoke(null, [125f, true, false]));
 var secondMedicine = Method(policy, "ShouldUseSecondMedicine");

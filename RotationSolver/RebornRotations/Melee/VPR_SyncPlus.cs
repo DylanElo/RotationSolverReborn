@@ -28,6 +28,11 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		Tooltip = "Uses predicted downtime and vulnerability windows when the active BossMod module provides them. Falls back safely when timeline data is unavailable.")]
 	private bool UseEncounterTimeline { get; set; } = true;
 
+	[RotationConfig(CombatType.PvE, Name = "Use an opener potion",
+		Section = "Potions", Order = 200,
+		Tooltip = "Drinks in the first 30 seconds, after Serpent's Ire and before the first Reawaken.")]
+	private bool UseOpenerMedicine { get; set; } = true;
+
 	[RotationConfig(CombatType.PvE, Name = "Use a second potion",
 		Section = "Potions", Order = 210,
 		Tooltip = "Allows a later potion when Serpent's Ire burst is ready inside the configured timing window.")]
@@ -601,6 +606,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	protected override bool EmergencyAbility(IAction nextGCD, out IAction? act)
 	{
 		_ = Decision;
+		if (NoAbilityReady && ShouldUseOpenerBurstMedicine(nextGCD) && UseBurstMedicine(out act)) return true;
 		// Keep Legacy/Twinfang/Twinblood ahead of potion use.
 		// A selected Reawaken has passed CanUse, including its target and action checks.
 		if (NoAbilityReady && nextGCD.IsTheSameTo(false, ReawakenPvE)
@@ -608,6 +614,12 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			&& UseBurstMedicine(out act)) return true;
 		return base.EmergencyAbility(nextGCD, out act);
 	}
+
+	private bool ShouldUseOpenerBurstMedicine(IAction nextGCD)
+		=> IsBurst && !ReserveBurst && VPRSyncPlusPolicy.ShouldUseOpenerMedicine(
+			UseOpenerMedicine, InCombat, EncounterTime,
+			!SerpentsIrePvE.EnoughLevel || SerpentsIrePvE.Cooldown.IsCoolingDown,
+			nextGCD.IsTheSameTo(false, ReawakenPvE));
 
 	private bool ShouldUseSelectedBurstMedicine()
 		=> VPRSyncPlusPolicy.ShouldUseSecondMedicine(
@@ -1348,6 +1360,11 @@ internal static class VPRSyncPlusPolicy
 	internal static bool ShouldUseSecondMedicine(bool enabled, float now, float earliest,
 		bool medicineAllowed, bool reawakenAllowed, bool nextIsReawaken)
 		=> enabled && now >= earliest && medicineAllowed && reawakenAllowed && nextIsReawaken;
+
+	// Around the third GCD, or earlier if the first Reawaken comes first, so the 30s potion covers it.
+	internal static bool ShouldUseOpenerMedicine(bool enabled, bool inCombat, float now,
+		bool ireUsed, bool nextIsReawaken)
+		=> enabled && inCombat && now < 30f && ireUsed && (now >= 6f || nextIsReawaken);
 
 	internal static float UpdateHoldStartedAt(float startedAt, float now, bool ready, bool holding)
 		=> !ready ? -1f : startedAt >= 0f ? startedAt : holding ? now : -1f;

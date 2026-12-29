@@ -11,7 +11,7 @@ class IBattleChara {
 interface IBaseAction : IAction { FakeTarget Target {get;} }
 class FakeTarget { public IBattleChara? Target; public IBattleChara[] AffectedTargets=[]; }
 class FakeCooldown {
- public int CurrentCharges=1; public float RecastTimeRemainOneCharge=100,RecastTimeOneChargeRaw;
+ public int CurrentCharges=1; public float RecastTimeRemainOneCharge=100,RecastTimeOneChargeRaw; public bool IsCoolingDown=>CurrentCharges==0;
  public bool HasOneCharge=>CurrentCharges>0; public float Elapsed; public bool WillHaveOneCharge(float t)=>HasOneCharge||RecastTimeRemainOneCharge<=t; public bool ElapsedAfter(float t)=>Elapsed>=t; public bool JustUsedAfter(float t)=>Elapsed<t;
 }
 class FakeActionConfig { public float TimeToKill; }
@@ -70,7 +70,7 @@ class Boundary {
  public bool _lastPartyBuffScanInCombat,_anchorJobActive,InCombat=true;
  public string _expectedPartyBuffs=""; public List<StatusInfo> Buffs=new(); public HashSet<StatusInfo> _observedPartyBuffs=new();
  public VPRSyncPlusAnchorJob AnchorJob;
- public bool UseSecondBurstMedicine=true,PotionAvailable=true; public float SecondMedicineTime=360; public int PotionAttempts;
+ public bool UseSecondBurstMedicine=true,UseOpenerMedicine,PotionAvailable=true; public float SecondMedicineTime=360; public int PotionAttempts;
  public FakeAction Potion=new(ActionID.None);
  protected virtual bool AllowBurstMedicine=>true;
  public bool UseBurstMedicine(out IAction? a){PotionAttempts++;a=PotionAvailable?Potion:null;return a!=null;}

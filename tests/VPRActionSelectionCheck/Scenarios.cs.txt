@@ -71,6 +71,10 @@
   s=PotionReady();a=s.GCD();s.NoAbilityReady=false;medicine=a==null?null:s.Weave(a);Check("candidate-aware potion cannot overwrite mandatory followup",a?.ID==ActionID.ReawakenPvE&&medicine==null&&s.PotionAttempts==0);
   s=PotionReady();s.ReawakenPvE.Available=false;a=s.GCD();medicine=a==null?null:s.Weave(a);Check("unselected Reawaken cannot consume potion",a?.ID!=ActionID.ReawakenPvE&&medicine==null&&s.PotionAttempts==0);
   s=PotionReady();s.PotionAvailable=false;a=s.GCD();medicine=a==null?null:s.Weave(a);Check("candidate-aware potion retains native medicine availability",a?.ID==ActionID.ReawakenPvE&&medicine==null&&s.PotionAttempts==1);
+  Sync Opener(){var p=New();p.UseOpenerMedicine=true;p.EncounterTime=8;p.SerpentsIrePvE.Cooldown.IsCoolingDown=true;return p;}
+  s=Opener();medicine=s.Weave(new FakeAction(ActionID.SteelFangsPvE));Check("opener potion is weaved after Serpent's Ire",medicine==s.Potion);
+  s=Opener();s.SerpentsIrePvE.Cooldown.IsCoolingDown=false;medicine=s.Weave(new FakeAction(ActionID.SteelFangsPvE));Check("opener potion waits for Serpent's Ire to be used",medicine==null&&s.PotionAttempts==0);
+  s=Opener();s.NoAbilityReady=false;medicine=s.Weave(new FakeAction(ActionID.SteelFangsPvE));Check("opener potion cannot overwrite mandatory followup",medicine==null&&s.PotionAttempts==0);
   Boundary.CurrentTarget=target;Boundary.HostileTarget=target;target.Statuses.Clear();
   Sync Package(){var p=New();p.Downtime=1000;p.HasReadyToReawaken=false;p.ReawakenPvE.Available=true;p.ReawakenReady=true;p.RattlingCoilStacks=1;p.SerpentsIrePvE.Cooldown.Elapsed=83.5f;p.SerpentsIrePvE.Cooldown.RecastTimeRemainOneCharge=36.5f;p.SecondsUntilExpectedPartyBurst=44;return p;}
   s=Package();StatusHelper.Statuses[StatusID.Medicated]=16.75f;a=s.GCD();Check("Light 325.974 potion package releases paid 50 gauge",a?.ID==ActionID.ReawakenPvE);

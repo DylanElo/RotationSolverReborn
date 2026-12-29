@@ -23,4 +23,10 @@ Check("native Higanbana status/config protection retained",()=>{var r=Setup(enem
 Check("successful candidate context restored",()=>{var a=Enemy(31);var b=Enemy(32);var r=Setup(b,a);r.HiganbanaPvE.Target.Target=a;return r.Candidate(r.HiganbanaPvE,()=>r._burstCandidateTarget==a)&&r._burstCandidateTarget==null&&r._candidateDecision==null;});
 Check("self-centred action uses affected hostile",()=>{var a=Enemy(31);var b=Enemy(32);var r=Setup(b,a);r.HiganbanaPvE.Target.Target=Boundary.Player;r.HiganbanaPvE.Target.AffectedTargets=[a];return r.Candidate(r.HiganbanaPvE,()=>r._burstCandidateTarget==a);});
 Check("self-centred action without affected hostile rejected",()=>{var r=Setup(enemy,enemy);r.HiganbanaPvE.Target.Target=Boundary.Player;return !r.Candidate(r.HiganbanaPvE,()=>true);});
+Boundary.HostileTarget=Enemy(90);
+Combo Melee(){var c=new Combo();c.HakazePvE.Available=true;return c;}
+Check("three Sen in melee presses the combo starter instead of nothing",()=>Melee().Press()?.ID==ActionID.HakazePvE);
+Check("three Sen continues the combo with the shorter buff",()=>{var c=Melee();c.HakazePvE.Available=false;c.JinpuPvE.Available=true;c.ShifuPvE.Available=true;return c.Press()?.ID==ActionID.JinpuPvE;});
+Check("three Sen out of melee still uses Enpi",()=>{var c=Melee();c.EnpiPvE.Available=true;return c.Press()?.ID==ActionID.EnpiPvE;});
+Check("Meikyo stacks wait for a finisher at three Sen",()=>{var c=Melee();c.HasMeikyoShisui=true;return c.Press()==null;});
 Console.WriteLine($"SAM action selection: {count-failed}/{count} passed");return failed==0?0:1;}}
