@@ -2,7 +2,7 @@
 
 [Rotation("Reborn", CombatType.PvE, GameVersion = "7.58", RotationType = RotationType.Reborn)]
 [SourceCode(Path = "main/Rotations/Magical/BlackMage/BLM_Reborn.cs")]
-public sealed class BLM_Reborn : BlackMageRotation
+public class BLM_Reborn : BlackMageRotation
 {
 	public enum OpenerChoice : byte
 	{
@@ -81,6 +81,21 @@ public sealed class BLM_Reborn : BlackMageRotation
 
 	private long _noHostilesSinceMs;
 	private int _cachedAoeTargetCount;
+
+	#region Hooks for rotations that build on this one
+	/// <summary>Whether this rotation places Ley Lines itself.</summary>
+	protected virtual bool AllowAutomaticLeyLines => UseLeyLines;
+
+	/// <summary>Whether this rotation drinks Intelligence potions itself.</summary>
+	protected virtual bool AllowAutomaticPotion => UsePotion;
+
+	/// <summary>Whether a ready Manafont may be spent, and so counted on when planning the fire phase.</summary>
+	protected virtual bool AllowManafont => true;
+
+	/// <summary>Whether to spend Polyglot now, outside of overcap protection and forced spends.</summary>
+	protected virtual bool SpendPolyglotNow =>
+		!HasPendingFlareStar && (HasBuffs || (IsBurst && HasLeyLines)) && (!KeepOnePolyglotForMovement || PolyglotStacks > 1);
+	#endregion
 
 	protected override void UpdateInfo()
 	{
@@ -232,7 +247,7 @@ public sealed class BLM_Reborn : BlackMageRotation
 	private bool HasPendingFlareStar => CanUseFlareStar && AstralSoulStacks >= 6;
 
 	private bool ManafontReady =>
-		ManafontPvE.Info.EnoughLevelAndQuest() && !ManafontPvE.Cooldown.IsCoolingDown;
+		AllowManafont && ManafontPvE.Info.EnoughLevelAndQuest() && !ManafontPvE.Cooldown.IsCoolingDown;
 
 	private static int FireIvCost => UmbralHearts > 0 ? HeartFireIvCost : BaseFireIvCost;
 
@@ -440,7 +455,7 @@ public sealed class BLM_Reborn : BlackMageRotation
 	protected override IAction? CountDownAction(float remainTime)
 	{
 		var openerSpellCastTime = FireIiiPvE.EnoughLevel ? FireIiiPvE.Info.CastTime : FirePvE.Info.CastTime;
-		if (UsePotion
+		if (AllowAutomaticPotion
 			&& remainTime <= openerSpellCastTime + 1.5f + CountDownAhead
 			&& remainTime > openerSpellCastTime + CountDownAhead
 			&& UseBurstMedicine(out var potAct, false))
@@ -648,7 +663,7 @@ public sealed class BLM_Reborn : BlackMageRotation
 			return true;
 		}
 
-		if (UseLeyLines && InCombat && !HasLeyLines)
+		if (AllowAutomaticLeyLines && InCombat && !HasLeyLines)
 		{
 			var useCharge = UseBothLeyLinesCharges || HasBuffs || IsBurst || CombatElapsedLess(15);
 			if (LeyLinesPvE.CanUse(out act, usedUp: useCharge))
@@ -657,7 +672,7 @@ public sealed class BLM_Reborn : BlackMageRotation
 			}
 		}
 
-		if (UsePotion && InCombat && InAstralFire && (HasBuffs || HasLeyLines || CombatElapsedLess(10)))
+		if (AllowAutomaticPotion && InCombat && InAstralFire && (HasBuffs || HasLeyLines || CombatElapsedLess(10)))
 		{
 			if (UseBurstMedicine(out act))
 			{
@@ -1677,9 +1692,7 @@ public sealed class BLM_Reborn : BlackMageRotation
 		var overcapping = (IsPolyglotStacksMaxed && (EnochianEndAfterGCD(2) || (AmplifierPvE.EnoughLevel && AmplifierPvE.Cooldown.WillHaveOneChargeGCD(2))))
 			|| (AmplifierPvE.EnoughLevel && PolyglotStacks >= MaxPolyglotStacks - 1 && AmplifierPvE.Cooldown.WillHaveOneChargeGCD(1) && EnochianEndAfterGCD(3));
 
-		var burstDump = !HasPendingFlareStar && (HasBuffs || (IsBurst && HasLeyLines)) && (!KeepOnePolyglotForMovement || PolyglotStacks > 1);
-
-		if (!forceSpend && !overcapping && !burstDump)
+		if (!forceSpend && !overcapping && !SpendPolyglotNow)
 		{
 			return false;
 		}

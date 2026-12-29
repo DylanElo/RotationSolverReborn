@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ECommons.DalamudServices;
+using RotationSolver.Rotations.Magical.BlackMage;
 
 namespace RotationSolver.RebornRotations.Magical;
 
@@ -8,9 +9,9 @@ namespace RotationSolver.RebornRotations.Magical;
 /// Burst scheduling (Manafont, Ley Lines, Amplifier, and Xenoglossy/Foul) is isolated
 /// behind a pure snapshot/decision boundary, matching the MCH Sync+ architecture.
 /// </summary>
-[Rotation("BLM Sync", CombatType.PvE, GameVersion = "7.55",
+[Rotation("BLM Sync", CombatType.PvE, GameVersion = "7.58",
 	Description = "Encounter-aware Black Mage burst using BossMod timelines when available, with safe raid-buff synchronization, Manafont alignment, Ley Lines scheduling, and cast interruption protection.")]
-public sealed class BLM_SyncPlus : BLM_Default
+public sealed class BLM_SyncPlus : BLM_Reborn
 {
 	private const float DungeonBossCombatFallback = 90f;
 	private const float PartyBurstCycle = BLMSyncPlusPolicy.PartyBurstCycle;
@@ -245,10 +246,6 @@ public sealed class BLM_SyncPlus : BLM_Default
 		}
 	}
 
-	private bool ShouldUseManafont
-		=> BLMSyncPlusPolicy.ShouldUseManafont(Decision.Burst, InAstralFire, CurrentMp, ReserveBurst)
-		&& !TargetEndsBeforeBurstPayload;
-
 	private bool ShouldUseLeyLines
 		=> BLMSyncPlusPolicy.ShouldUseLeyLines(
 			Decision.Burst,
@@ -259,7 +256,7 @@ public sealed class BLM_SyncPlus : BLM_Default
 			ReserveBurst);
 
 	private bool ShouldUseSecondLeyLinesCharge
-		=> Decision.Burst == BLMSyncPlusBurstGate.Commit || Leyline2Madness;
+		=> Decision.Burst == BLMSyncPlusBurstGate.Commit || UseBothLeyLinesCharges;
 
 	private bool ShouldSpendPolyglotInBurst
 		=> BLMSyncPlusPolicy.ShouldSpendPolyglotInBurst(Decision.Burst, PolyglotStacks,
@@ -267,15 +264,6 @@ public sealed class BLM_SyncPlus : BLM_Default
 			PartyBurstActive || TargetEndsBeforeBurstPayload
 			|| (TimelineAvailable && VulnerableEndIn > 0f && VulnerableEndIn < float.MaxValue
 				&& (VulnerableIn <= 0f || VulnerableEndIn <= VulnerableIn)));
-
-	private bool ShouldBankPolyglotForBurst
-	{
-		get
-		{
-			var willOvercap = IsPolyglotStacksMaxed && (EnochianEndAfterGCD(3) || AmplifierPvE.Cooldown.WillHaveOneChargeGCD(3));
-			return BLMSyncPlusPolicy.ShouldBankPolyglot(Decision.Burst, Decision.Resources, PolyglotStacks, IsPolyglotStacksMaxed, willOvercap);
-		}
-	}
 
 	private bool ShouldDumpPolyglotBeforeDowntime
 		=> BLMSyncPlusPolicy.ShouldDumpPolyglotBeforeDowntime(Decision.Downtime, DowntimeIn, CastInterruptionWindow, PolyglotStacks);
@@ -285,13 +273,24 @@ public sealed class BLM_SyncPlus : BLM_Default
 		// Commit also means "no reason to wait", so the later pot needs live buffs or a ready Manafont.
 		|| (HasBuffs || BurstReady) && BLMSyncPlusPolicy.ShouldUseSecondMedicine(UseSecondBurstMedicine, SecondMedicineTime, EncounterTime, Decision.Burst);
 
-	// Sync owns Ley Lines scheduling; the parent must not retry a rejected cast.
+	#region Base rotation hooks
+	// Sync owns Ley Lines and potion scheduling; the base rotation must not add casts of its own.
 	protected override bool AllowAutomaticLeyLines => false;
+	protected override bool AllowAutomaticPotion => false;
+
+	// A held Manafont also stops the base rotation planning its fire phase around it.
+	protected override bool AllowManafont
+		=> BLMSyncPlusPolicy.ShouldAllowManafont(Decision.Burst, ReserveBurst) && !TargetEndsBeforeBurstPayload;
+
+	protected override bool SpendPolyglotNow
+		=> ShouldDumpPolyglotBeforeDowntime
+		|| (ShouldSpendPolyglotInBurst && !(FlareStarPvE.EnoughLevel && AstralSoulStacks >= 6));
+	#endregion
 
 	protected override IAction? CountDownAction(float remainTime)
 	{
 		var precastAt = FireIiiPvE.Info.CastTime + CountDownAhead;
-		if (UseOpenerMedicine && IsBurst && remainTime > precastAt && remainTime <= precastAt + 1.5f
+		if (UsePotion && UseOpenerMedicine && IsBurst && remainTime > precastAt && remainTime <= precastAt + 1.5f
 			&& UseBurstMedicine(out var potion, false))
 		{
 			return potion;
@@ -305,65 +304,25 @@ public sealed class BLM_SyncPlus : BLM_Default
 	{
 		_ = Decision;
 
-		if (UseRetrace && RetracePvE.CanUse(out act))
+		if (!base.EmergencyAbility(nextGCD, out act))
 		{
-			return true;
+			return false;
 		}
 
-		// To Fire
-		if (CurrentMp >= 7200 && UmbralIceStacks == 2 && ParadoxPvE.EnoughLevel)
+		if (act?.ID == ManafontPvE.ID)
 		{
-			if ((HasFire || HasSwift) && TransposePvE.CanUse(out act))
-			{
-				return true;
-			}
+			RecordBurstUse("Manafont burst commit");
 		}
-		if (nextGCD.IsTheSameTo(false, FireIiiPvE) && HasFire)
-		{
-			if (TransposePvE.CanUse(out act))
-			{
-				return true;
-			}
-		}
-
-		// Manafont commitment
-		if (InAstralFire)
-		{
-			if (ShouldUseManafont && CurrentMp == 0 && ManafontPvE.CanUse(out act))
-			{
-				RecordBurstUse("Manafont burst commit");
-				return true;
-			}
-
-			// No Transpose to ice here: Umbral Ice 1 hard-casts Blizzard III at full cast time (MaintainIce runs
-			// before the instants that justified it), while Blizzard III from Astral Fire III casts at half.
-		}
-
-		act = null;
-		return false;
+		return true;
 	}
 
-	[RotationDesc(ActionID.TransposePvE, ActionID.LeyLinesPvE, ActionID.RetracePvE)]
+	[RotationDesc(ActionID.LeyLinesPvE)]
 	protected override bool GeneralAbility(IAction nextGCD, out IAction? act)
 	{
 		_ = Decision;
 
-		// Movement: Swiftcast first. Its only other rule (Umbral Ice 2) never happens at level 100.
-		if (IsMoving && HasHostilesInRange && InCombat && !NextGCDisInstant)
-		{
-			if (SwiftcastPvE.CanUse(out act)) return true;
-			if (TriplecastPvE.CanUse(out act, usedUp: true)) return true;
-		}
-
-		if (InCombat && HasHostilesInRange && !IsMoving && LeyLinesPvE.EnoughLevel)
-		{
-			if (ShouldUseLeyLines && LeyLinesPvE.CanUse(out act, usedUp: ShouldUseSecondLeyLinesCharge))
-			{
-				return true;
-			}
-		}
-
-		if (!IsLastAbility(ActionID.LeyLinesPvE) && UseRetrace && InCombat && HasHostilesInRange && RetracePvE.CanUse(out act))
+		if (UseLeyLines && InCombat && HasHostilesInRange && !IsMoving && LeyLinesPvE.EnoughLevel
+			&& ShouldUseLeyLines && LeyLinesPvE.CanUse(out act, usedUp: ShouldUseSecondLeyLinesCharge))
 		{
 			return true;
 		}
@@ -371,54 +330,17 @@ public sealed class BLM_SyncPlus : BLM_Default
 		return base.GeneralAbility(nextGCD, out act);
 	}
 
-	[RotationDesc(ActionID.RetracePvE, ActionID.SwiftcastPvE, ActionID.TriplecastPvE, ActionID.AmplifierPvE)]
+	[RotationDesc(ActionID.AmplifierPvE, ActionID.RetracePvE)]
 	protected override bool AttackAbility(IAction nextGCD, out IAction? act)
 	{
 		_ = Decision;
 
-		if (InUmbralIce)
-		{
-			if (UmbralIceStacks == 2 && !HasFire && !IsLastGCD(ActionID.ParadoxPvE))
-			{
-				if (SwiftcastPvE.CanUse(out act)) return true;
-				if (TriplecastPvE.CanUse(out act, usedUp: true)) return true;
-			}
-
-			if (UmbralIceStacks < MaxSoulCount && LucidDreamingPvE.CanUse(out act))
-			{
-				return true;
-			}
-		}
-
-		if (InAstralFire)
-		{
-			if (TriplecastPvE.CanUse(out act, gcdCountForAbility: 5))
-			{
-				return true;
-			}
-		}
-
-		// Amplifier management: avoid overcapping Polyglot
-		if (!IsPolyglotStacksMaxed && AmplifierPvE.CanUse(out act))
+		if (UsePotion && ShouldUseBurstMedicine && UseBurstMedicine(out act))
 		{
 			return true;
 		}
 
-		if (TriplecastPvE.CanUse(out act))
-		{
-			if (nextGCD.Equals(ActionID.OccultCometPvE))
-			{
-				return true;
-			}
-		}
-
-		if (ShouldUseBurstMedicine && UseBurstMedicine(out act))
-		{
-			return true;
-		}
-
-		act = null;
-		return false;
+		return base.AttackAbility(nextGCD, out act);
 	}
 	#endregion
 
@@ -427,9 +349,7 @@ public sealed class BLM_SyncPlus : BLM_Default
 	{
 		_ = Decision;
 
-		// 1. Downtime Cast Protection:
-		// If BossMod reports downtime within 3.0s, hard-casting Fire IV (2.8s) or Despair (3.0s) will be interrupted!
-		// Suppress long hard-casts if !NextGCDisInstant, and instead prioritize instant casts (Xenoglossy, Paradox, High Thunder, Scathe).
+		// Downtime cast protection: a hard cast that BossMod says will be cut off loses the GCD, so only instants.
 		var suppressHardCast = BLMSyncPlusPolicy.ShouldSuppressHardCastForDowntime(DowntimeIn, CastInterruptionWindow, NextGCDisInstant);
 		if (TimelineAvailable && suppressHardCast)
 		{
@@ -447,87 +367,7 @@ public sealed class BLM_SyncPlus : BLM_Default
 			return false;
 		}
 
-		// 2. High-priority Flare Star if ready (Astral Soul == 6)
-		if (FlareStarPvE.CanUse(out act))
-		{
-			return true;
-		}
-
 		return base.GeneralGCD(out act);
-	}
-
-	protected override bool UsePolyglot(out IAction? act, uint gcdCount = 3)
-	{
-		act = null;
-
-		// 1. Imminent downtime dump: spend all available polyglot before boss leaves
-		if (ShouldDumpPolyglotBeforeDowntime && PolyglotStacks > 0)
-		{
-			if (FoulPvE.CanUse(out act, skipAoeCheck: !XenoglossyPvE.EnoughLevel)) return true;
-			if (XenoglossyPvE.CanUse(out act)) return true;
-		}
-
-		// 2. Burst commit: spend Xenoglossy in party raid buffs / vulnerability window
-		if (ShouldSpendPolyglotInBurst && PolyglotStacks > 0)
-		{
-			if (FoulPvE.CanUse(out act, skipAoeCheck: !XenoglossyPvE.EnoughLevel)) return true;
-			if (XenoglossyPvE.CanUse(out act)) return true;
-		}
-
-		// 3. Overcap protection: if max stacks and Enochian tick or Amplifier is imminent
-		if (IsPolyglotStacksMaxed && (EnochianEndAfterGCD(gcdCount) || AmplifierPvE.Cooldown.WillHaveOneChargeGCD(gcdCount)))
-		{
-			if (FoulPvE.CanUse(out act, skipAoeCheck: !XenoglossyPvE.EnoughLevel)) return true;
-			if (XenoglossyPvE.CanUse(out act)) return true;
-		}
-
-		// 4. Movement / weave fallback if requested (gcdCount == 0) and not strictly holding for burst
-		if (gcdCount == 0 && (!ShouldBankPolyglotForBurst || PolyglotStacks > 1))
-		{
-			if (FoulPvE.CanUse(out act, skipAoeCheck: !XenoglossyPvE.EnoughLevel)) return true;
-			if (XenoglossyPvE.CanUse(out act)) return true;
-		}
-
-		return false;
-	}
-
-	protected override bool DoFire(out IAction? act)
-	{
-		// Spend a held Paradox (cast through FirePvE) on the last F4's MP: base DoFire prefers F4 until only
-		// Despair fits, and leaving Astral Fire III with the marker held makes a new one that overwrites it.
-		var paradoxAndDespair = FirePvE.Info.MPNeed + DespairPvE.Info.MPNeed;
-		if (IsParadoxActive && CurrentMp >= paradoxAndDespair && CurrentMp < paradoxAndDespair + FireIvPvE.Info.MPNeed
-			&& FirePvE.CanUse(out act))
-		{
-			return true;
-		}
-
-		return base.DoFire(out act);
-	}
-
-	protected override bool GoIce(out IAction? act)
-	{
-		act = null;
-
-		if (!NeedToGoIce)
-		{
-			return false;
-		}
-
-		// An instant here only opens the Manafont weave. BLM Default also spends one to set up a Transpose,
-		// but Sync leaves through Blizzard III, so that just drained banked Polyglot.
-		if (ShouldUseManafont && !ManafontPvE.Cooldown.IsCoolingDown && UseInstanceSpell(out act))
-		{
-			return true;
-		}
-
-		// Go to Ice directly
-		if (BlizzardIiPvE.CanUse(out act)) return true;
-		if (BlizzardIiiPvE.CanUse(out act)) return true;
-		if (TransposePvE.CanUse(out act)) return true;
-		if (BlizzardPvE.CanUse(out act)) return true;
-
-		return false;
 	}
 	#endregion
 
@@ -1068,16 +908,8 @@ internal static class BLMSyncPlusPolicy
 		bool bossEncounter)
 		=> !autoBurst || ((bankDungeonBurst || protectNextBossBurst) && !bossEncounter);
 
-	internal static bool ShouldUseManafont(
-		BLMSyncPlusBurstGate burstGate,
-		bool inAstralFire,
-		uint currentMp,
-		bool isReserved)
-	{
-		if (isReserved || !inAstralFire) return false;
-		if (burstGate == BLMSyncPlusBurstGate.Hold) return false;
-		return currentMp == 0;
-	}
+	internal static bool ShouldAllowManafont(BLMSyncPlusBurstGate burstGate, bool isReserved)
+		=> !isReserved && burstGate != BLMSyncPlusBurstGate.Hold;
 
 	internal static bool ShouldUseLeyLines(
 		BLMSyncPlusBurstGate burstGate,
@@ -1102,17 +934,6 @@ internal static class BLMSyncPlusPolicy
 		byte polyglotStacks,
 		bool spendWindow)
 		=> burstGate == BLMSyncPlusBurstGate.Commit && spendWindow && polyglotStacks > 0;
-
-	internal static bool ShouldBankPolyglot(
-		BLMSyncPlusBurstGate burstGate,
-		BLMSyncPlusResourcePlan resourcePlan,
-		byte polyglotStacks,
-		bool isMaxStacks,
-		bool willOvercapSoon)
-	{
-		if (willOvercapSoon) return false;
-		return burstGate == BLMSyncPlusBurstGate.Hold || resourcePlan == BLMSyncPlusResourcePlan.Bank;
-	}
 
 	internal static bool ShouldDumpPolyglotBeforeDowntime(
 		BLMSyncPlusDowntimeAction downtimeAction,
