@@ -54,6 +54,11 @@ internal static class MchSyncedCheck
 			("buffs 20s late", four, d => Cycle(four, d, n => 25f + 120f * n)),
 			("second burst 30s late", four, d => Cycle(four, d, n => 5f + 120f * n + (n > 0 ? 30f : 0f))),
 			("only the opener burst", four, d => Cycle(four, d, n => n == 0 ? 5f : 1e6f)),
+			("second burst on missing", four, d => Cycle(four, d, n => n == 1 ? 1e6f : 5f + 120f * n)),
+			("buffs 40s late", four, d => Cycle(four, d, n => 45f + 120f * n)),
+			("second burst 45s late", four, d => Cycle(four, d, n => 5f + 120f * n + (n > 0 ? 45f : 0f))),
+			("second burst 60s late", four, d => Cycle(four, d, n => 5f + 120f * n + (n > 0 ? 60f : 0f))),
+			("second burst 75s late", four, d => Cycle(four, d, n => 5f + 120f * n + (n > 0 ? 75f : 0f))),
 		};
 		var shapes = new (string Name, float Duration, List<(float, float)> Up)[]
 		{
@@ -99,7 +104,24 @@ internal static class MchSyncedCheck
 		foreach (var level in new[] { 70, 100 })
 			if (!GcdsAfterJump(level))
 				failed.Add($"L{level} downtime: no GCD when the boss came back from a jump taken right after a Hypercharge");
+		foreach (var level in new[] { 70, 100 })
+		{
+			if (FirstWildfireWithoutBuffs(level, "60") is not (>= 60f and < 75f))
+				failed.Add($"L{level} buffs never pressed: Wildfire did not go when the 60s wait ran out");
+			if (FirstWildfireWithoutBuffs(level, "0") is < 100f)
+				failed.Add($"L{level} buffs never pressed: with no limit Wildfire did not wait");
+		}
 		return failed;
+	}
+
+	/// <summary>Four raid-buff jobs in the party and none of them presses anything.</summary>
+	private static float FirstWildfireWithoutBuffs(int level, string limit)
+	{
+		var rotation = Prepare(new Fight("regression", level, 150f, [(0f, 150f)], ["RDM", "SCH", "SMN", "NIN"], [], true));
+		Set(rotation, "RaidBuffWaitLimit", limit);
+		Driver.Run(rotation, 0, false);
+		var wildfire = Game.Casts.FirstOrDefault(c => c.Action.StartsWith("Wildfire"));
+		return wildfire.Action == null ? float.MaxValue : wildfire.Time;
 	}
 
 	/// <summary>The boss leaves, unforecast, the moment a Hypercharge goes out, and is back 30s later.</summary>
@@ -194,7 +216,7 @@ internal static class MchSyncedCheck
 		if (args.Contains("--probe")) { ReplayM1(10); foreach (var (t, a, _, _) in Game.Casts) if (t < 32f) Console.WriteLine($"  {t,7:F2} {a}"); return; }
 		var failed = Regressions();
 		foreach (var f in failed) Console.WriteLine("FAIL " + f);
-		if (failed.Count == 0) Console.WriteLine("PASS Wildfire leads Hypercharge, the M1 opener keeps it, and GCDs resume after a jump");
+		if (failed.Count == 0) Console.WriteLine("PASS all Machinist regressions");
 		var trace = args.SkipWhile(a => a != "--trace").Skip(1).FirstOrDefault();
 		var flagged = 0;
 		var total = 0;
@@ -233,6 +255,7 @@ internal static class MchSyncedCheck
 		Set(rotation, "UseSecondBurstMedicine", "False");
 		Set(rotation, "UseThirdBurstMedicine", "False");
 		Set(rotation, "OpenerBurstMeds", "False");
+		if (Environment.GetEnvironmentVariable("LIMIT") is { } limit) Set(rotation, "RaidBuffWaitLimit", limit);
 		return rotation;
 	}
 
@@ -248,6 +271,7 @@ internal static class MchSyncedCheck
 		var previous = 0f;
 		Driver.Run(rotation, 0, false, () =>
 		{
+
 
 			var dt = Game.Now - previous;
 			previous = Game.Now;

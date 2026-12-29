@@ -1095,6 +1095,15 @@ Check("Level 100 keeps the 8s tool window", 8f, rest.Invoke(null, [true, true, f
 Check("No Wildfire committed: 8s", 8f, rest.Invoke(null, [false, false, false, true]));
 Check("Wildfire already up: 8s", 8f, rest.Invoke(null, [false, true, true, true]));
 Check("Wildfire on cooldown: 8s", 8f, rest.Invoke(null, [false, true, false, false]));
+const string noBurst = "no burst confirmed; Wildfire and Barrel wait for raid buffs";
+var releases = Method(scheduler, "ReleasesBuffWait");
+Check("A wait at the limit ends", true, releases.Invoke(null, [noBurst, 60f, 60f, false]));
+Check("A live-buff wait at the limit ends", true, releases.Invoke(null, ["waiting for a live raid buff", 61f, 60f, false]));
+Check("Under the limit keeps waiting", false, releases.Invoke(null, [noBurst, 59f, 60f, false]));
+Check("A limit of 0 never ends the wait", false, releases.Invoke(null, [noBurst, 600f, 0f, false]));
+Check("No release into downtime", false, releases.Invoke(null, [noBurst, 90f, 60f, true]));
+Check("A predicted buff is still waited for", false, releases.Invoke(null, ["raid buffs predicted in 4.0s", 90f, 60f, false]));
+Check("The rest of the buffs are not a buff-less wait", false, releases.Invoke(null, ["waiting for the rest of the raid buffs", 90f, 60f, false]));
 var syncGeneralAbility = rotationType.GetMethod("GeneralAbility", BindingFlags.Instance | BindingFlags.NonPublic)!;
 Check("Sync owns a GeneralAbility for boss-gone actions", rotationType, syncGeneralAbility.DeclaringType);
 

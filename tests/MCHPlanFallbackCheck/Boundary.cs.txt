@@ -21,6 +21,7 @@ class MCH_SyncPlus {
  public bool TimelineEnabled=true,BMRActive,HasPartyBurstSources=true,AutomaticDungeon,TargetDying,TargetEndsBeforeWildfirePayload;
  public bool IsCurrentTargetBoss=true,WildfireTargetAllowed=true,_dungeonBossEncounter;
  public bool PaddingFatebreaker;
+ public bool IsDead;public float RaidBuffWaitLimit=60f;float _interruptionStartedAt=-1f;
  public bool WaitForPandoraBarrel,P2OpeningBuffTail; public bool FatebreakerPaddingWithin(float s)=>false; private protected virtual float? BarrelPreparationIn => null;
  public float BMRVulnerableIn=float.MaxValue,BMRVulnerableEndIn=float.MaxValue,BMRDowntimeEndIn=float.MaxValue,WildfireHeldFor;
  public float LookAheadSeconds=8,MaximumWildfireHoldSeconds=30;
