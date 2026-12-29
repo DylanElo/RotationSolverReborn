@@ -10,7 +10,7 @@ class IBattleChara {
 interface IBaseAction : IAction { FakeTarget Target {get;} }
 class FakeTarget { public IBattleChara? Target; public IBattleChara[] AffectedTargets=[]; }
 class FakeCooldown {
- public int CurrentCharges=1; public float RecastTimeRemainOneCharge=100;
+ public int CurrentCharges=1; public float RecastTimeRemainOneCharge=100; public bool IsCoolingDown;
  public float RecastTimeOneChargeRaw=0; public float Elapsed; public bool HasOneCharge=>CurrentCharges>0; public bool WillHaveOneCharge(float t)=>RecastTimeRemainOneCharge<=t; public bool ElapsedAfter(float t)=>Elapsed>=t; public bool JustUsedAfter(float t)=>true;
 }
 class FakeConfig {public float TimeToKill;}
@@ -61,11 +61,12 @@ class Boundary {
  public bool _lastPartyBuffScanInCombat,_anchorJobActive,InCombat=true;
  public string _expectedPartyBuffs=""; public List<StatusInfo> Buffs=new(); public HashSet<StatusInfo> _observedPartyBuffs=new();
  public VPRSyncPlusAnchorJob AnchorJob;
- public bool UseSecondBurstMedicine=true,PotionAvailable=true; public float SecondMedicineTime=360; public int PotionAttempts;
+ public bool UseSecondBurstMedicine=true,UseOpenerMedicine,PotionAvailable=true; public float SecondMedicineTime=360; public int PotionAttempts;
  public FakeAction Potion=new(ActionID.None);
  protected virtual bool AllowBurstMedicine=>true;
  public bool UseBurstMedicine(out IAction? a){PotionAttempts++;a=PotionAvailable?Potion:null;return a!=null;}
  protected virtual bool EmergencyAbility(IAction next,out IAction? a){a=null;return false;}
+ protected virtual bool GeneralAbility(IAction next,out IAction? a){a=null;return false;} public IAction? General(IAction next){GeneralAbility(next,out var a);return a;}
  public IAction? Weave(IAction next){EmergencyAbility(next,out var a);return a;} protected virtual bool AttackAbility(IAction next,out IAction? a){a=null;return false;} public IAction? Attack(IAction next){AttackAbility(next,out var a);return a;}
  public void StatusList(){}
  public bool DowntimeWithin(float t)=>Downtime<t;

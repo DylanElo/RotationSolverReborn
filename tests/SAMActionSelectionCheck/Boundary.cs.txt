@@ -26,3 +26,9 @@ public bool Candidate(IBaseAction action,Func<bool> allowed)=>(bool)GetType().Ge
 public void Scan()=>GetType().GetMethod("UpdateExpectedPartyBuffs",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(this,null);
 public SAMSyncPlusDecision GetDecision()=>(SAMSyncPlusDecision)GetType().GetProperty("Decision",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(this)!;
 }
+class ComboBoundary{
+// COMBOACTIONS
+public bool HasMeikyoShisui,HasFugetsu=true,HasFuka=true,WillFugetsuEnd,WillFukaEnd,HasGetsu=true,HasKa=true,HasSetsu=true;public float FugetsuTime=30,FukaTime=40;
+public bool HasFugetsuAndFuka=>HasFugetsu&&HasFuka;public int SenCount=>(HasGetsu?1:0)+(HasKa?1:0)+(HasSetsu?1:0);
+public IAction? Press(){var args=new object?[]{null};GetType().GetMethod("CycleCombo",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(this,args);return (IAction?)args[0];}
+}

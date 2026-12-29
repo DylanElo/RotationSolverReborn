@@ -236,6 +236,14 @@ Check("Fury spends inside live buffs", true, fury.Invoke(null, [true, true, 2, 3
 var burstWindow = Method(policy, "PlannedBurstWindow");
 Check("third affordable sequence does not force the full pool into the current combo window", 21.5f,
     burstWindow.Invoke(null, [true, 100, 9.5f, 2.5f]));
+var openerMedicine = Method(policy, "ShouldUseOpenerMedicine");
+Check("opener potion around the third GCD", true, openerMedicine.Invoke(null, [true, true, 7f, true, false]));
+Check("opener potion waits for the third GCD", false, openerMedicine.Invoke(null, [true, true, 3f, true, false]));
+Check("opener potion goes early before the first Reawaken", true, openerMedicine.Invoke(null, [true, true, 3f, true, true]));
+Check("opener potion waits for Serpent's Ire", false, openerMedicine.Invoke(null, [true, true, 7f, false, false]));
+Check("opener potion does not fire later in the fight", false, openerMedicine.Invoke(null, [true, true, 125f, true, false]));
+Check("opener potion can be turned off", false, openerMedicine.Invoke(null, [false, true, 7f, true, false]));
+
 var releasePotion = Method(policy, "ShouldReleasePotion");
 Check("Light paid burst fits nonoverlapping potion window", true,
     releasePotion.Invoke(null, [false,50,44f,16.75f,1000f,1000f,9.5f]));

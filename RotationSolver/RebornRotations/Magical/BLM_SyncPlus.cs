@@ -29,6 +29,11 @@ public sealed class BLM_SyncPlus : BLM_Default
 		Tooltip = "Uses predicted downtime and vulnerability windows when the active BossMod module provides them. Falls back safely when timeline data is unavailable.")]
 	private bool UseEncounterTimeline { get; set; } = true;
 
+	[RotationConfig(CombatType.PvE, Name = "Use an opener potion",
+		Section = "Potions", Order = 200,
+		Tooltip = "Drinks just before the pre-pull Fire III, or in the first 30 seconds if there was no countdown.")]
+	private bool UseOpenerMedicine { get; set; } = true;
+
 	[RotationConfig(CombatType.PvE, Name = "Use a second potion",
 		Section = "Potions", Order = 210,
 		Tooltip = "Allows a later potion when Manafont burst is ready inside the configured timing window.")]
@@ -258,7 +263,8 @@ public sealed class BLM_SyncPlus : BLM_Default
 
 	private bool ShouldSpendPolyglotInBurst
 		=> BLMSyncPlusPolicy.ShouldSpendPolyglotInBurst(Decision.Burst, PolyglotStacks,
-			!SynchronizePartyBurst || PartyBurstActive
+			// Without raid buffs to aim for, stacks stay banked for movement until they would overcap.
+			PartyBurstActive || TargetEndsBeforeBurstPayload
 			|| (TimelineAvailable && VulnerableEndIn > 0f && VulnerableEndIn < float.MaxValue
 				&& (VulnerableIn <= 0f || VulnerableEndIn <= VulnerableIn)));
 
@@ -275,12 +281,23 @@ public sealed class BLM_SyncPlus : BLM_Default
 		=> BLMSyncPlusPolicy.ShouldDumpPolyglotBeforeDowntime(Decision.Downtime, DowntimeIn, CastInterruptionWindow, PolyglotStacks);
 
 	private bool ShouldUseBurstMedicine
-		=> BLMSyncPlusPolicy.ShouldUseOpenerMedicine(EncounterTime, HasBuffs, ReserveBurst)
+		=> BLMSyncPlusPolicy.ShouldUseOpenerMedicine(EncounterTime, UseOpenerMedicine, ReserveBurst)
 		// Commit also means "no reason to wait", so the later pot needs live buffs or a ready Manafont.
 		|| (HasBuffs || BurstReady) && BLMSyncPlusPolicy.ShouldUseSecondMedicine(UseSecondBurstMedicine, SecondMedicineTime, EncounterTime, Decision.Burst);
 
 	// Sync owns Ley Lines scheduling; the parent must not retry a rejected cast.
 	protected override bool AllowAutomaticLeyLines => false;
+
+	protected override IAction? CountDownAction(float remainTime)
+	{
+		var precastAt = FireIiiPvE.Info.CastTime + CountDownAhead;
+		if (UseOpenerMedicine && IsBurst && remainTime > precastAt && remainTime <= precastAt + 1.5f
+			&& UseBurstMedicine(out var potion, false))
+		{
+			return potion;
+		}
+		return base.CountDownAction(remainTime);
+	}
 
 	#region Additional oGCD Logic
 	[RotationDesc]
@@ -497,9 +514,9 @@ public sealed class BLM_SyncPlus : BLM_Default
 			return false;
 		}
 
-		// Use Manafont or transpose if burst is ready/allowed
-		if (ShouldUseManafont && (!ManafontPvE.Cooldown.IsCoolingDown || NeedToTransposeGoIce(false))
-			&& UseInstanceSpell(out act))
+		// An instant here only opens the Manafont weave. BLM Default also spends one to set up a Transpose,
+		// but Sync leaves through Blizzard III, so that just drained banked Polyglot.
+		if (ShouldUseManafont && !ManafontPvE.Cooldown.IsCoolingDown && UseInstanceSpell(out act))
 		{
 			return true;
 		}
@@ -943,11 +960,9 @@ internal static class BLMSyncPlusScheduler
 		{
 			if (s.DowntimeIn < s.PayloadWindow)
 			{
-				return canHold
-					? new(BLMSyncPlusBurstGate.Hold, BLMSyncPlusResourcePlan.Spend, DowntimeDumpReason,
-						BLMSyncPlusDowntimeAction.Dump)
-					: new(BLMSyncPlusBurstGate.Commit, BLMSyncPlusResourcePlan.Spend,
-						DowntimeHoldCeilingReason, BLMSyncPlusDowntimeAction.HoldCeiling);
+				// The alignment ceiling cannot make an infeasible payload fit before downtime.
+				return new(BLMSyncPlusBurstGate.Hold, BLMSyncPlusResourcePlan.Spend, DowntimeDumpReason,
+					BLMSyncPlusDowntimeAction.Dump);
 			}
 			if (s.BurstReady && s.DowntimeIn <= s.PayloadWindow + s.LookAhead)
 			{
@@ -1129,6 +1144,7 @@ internal static class BLMSyncPlusPolicy
 		BLMSyncPlusBurstGate burstGate)
 		=> enabled && burstGate == BLMSyncPlusBurstGate.Commit && encounterTime >= configuredTime;
 
-	internal static bool ShouldUseOpenerMedicine(float encounterTime, bool hasBuffs, bool reserved)
-		=> encounterTime >= 0f && encounterTime < 30f && hasBuffs && !reserved;
+	// Not gated on raid buffs: needing every one of them up usually meant no opener potion at all.
+	internal static bool ShouldUseOpenerMedicine(float encounterTime, bool enabled, bool reserved)
+		=> encounterTime >= 0f && encounterTime < 30f && enabled && !reserved;
 }

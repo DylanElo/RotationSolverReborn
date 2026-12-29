@@ -501,7 +501,15 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 			if (!HasGetsu && JinpuPvE.CanUse(out act, skipStatusProvideCheck: true)) return true;
 			if ((SenCount < 3 || !HasFugetsuAndFuka || WillFugetsuEnd || WillFukaEnd) && HakazePvE.CanUse(out act)) return true;
 		}
-		return EnpiPvE.CanUse(out act);
+		if (EnpiPvE.CanUse(out act)) return true;
+
+		// Three Sen while moving: Iaijutsu can't be cast and Enpi needs range. A combo step that grants
+		// no Sen beats an empty GCD. Meikyo stacks are left for when a finisher can use them.
+		if (HasMeikyoShisui || SenCount < 3) return false;
+		if (FugetsuTime <= FukaTime && JinpuPvE.CanUse(out act, skipStatusProvideCheck: true)) return true;
+		if (ShifuPvE.CanUse(out act, skipStatusProvideCheck: true)) return true;
+		if (JinpuPvE.CanUse(out act, skipStatusProvideCheck: true)) return true;
+		return HakazePvE.CanUse(out act);
 	}
 
 	private static bool IsTrackedBurstAction(ActionID id) => id is ActionID.IkishotenPvE

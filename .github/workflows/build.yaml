@@ -38,11 +38,14 @@ jobs:
           dotnet build --no-restore -c Release RotationSolver/RotationSolver.csproj
           dotnet build --no-restore -c Release RotationSolver.GameData/RotationSolver.GameData.csproj
 
-      - name: Validate MCH Core Policy
-        run: dotnet run --project tests/MCHSyncPolicyCheck/MCHSyncPolicyCheck.csproj -c Release -- .\bin\Release\RotationSolver.dll
-
-      - name: Validate MCH Sync Policy
-        run: dotnet run --project tests/MCHSyncPlusPolicyCheck/MCHSyncPlusPolicyCheck.csproj -c Release -- .\bin\Release\RotationSolver.dll
-
-      - name: Validate Rotation Configuration Lifecycle
-        run: dotnet run --project tests/RotationConfigLifecycleCheck/RotationConfigLifecycleCheck.csproj -c Release
+      - name: Run Rotation Checks
+        run: |
+          # FightSim and VPRLogReplay need fight data that is not in the repository.
+          $checks = Get-ChildItem tests -Directory | Where-Object { $_.Name -notin 'FightSim', 'VPRLogReplay' }
+          $failed = @()
+          foreach ($check in $checks) {
+            Write-Host "== $($check.Name)"
+            dotnet run --project $check.FullName -c Release -- .\bin\Release\RotationSolver.dll
+            if ($LASTEXITCODE -ne 0) { $failed += $check.Name }
+          }
+          if ($failed) { throw "Failed checks: $($failed -join ', ')" }

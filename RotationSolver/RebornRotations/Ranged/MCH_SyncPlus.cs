@@ -64,6 +64,9 @@ public class MCH_SyncPlus : MCH_Reborn
 	// In one log, Collider damage arrived about 17.5s after summon, after its cast.
 	private const float QueenExecutionWindow = 18f;
 
+	// Sync and Plan drink at the pull unless the player turns "Countdown potion" off; Reborn keeps it off.
+	public MCH_SyncPlus() => OpenerBurstMeds = true;
+
 	#region Config
 	[RotationConfig(CombatType.PvE, Name = "Burst strategy",
 		Section = "Burst", Order = 100,
@@ -1101,6 +1104,14 @@ public class MCH_SyncPlus : MCH_Reborn
 		{
 			act = null;
 			return false;
+		}
+
+		// The tools below lead the base rotation, so its expiry rule has to run first or one of them
+		// takes an expiring Full Metal Field's last slot.
+		if (StatusHelper.PlayerWillStatusEnd(3, true, StatusID.FullMetalMachinist)
+			&& FullMetalFieldPvE.CanUse(out act, skipTTKCheck: true))
+		{
+			return true;
 		}
 
 		if (FinalPandoraFieldBeforeOverheatEnds && FullMetalFieldPvE.CanUse(out act, skipTTKCheck: true))

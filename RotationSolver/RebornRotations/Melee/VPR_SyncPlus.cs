@@ -28,6 +28,11 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		Tooltip = "Uses predicted downtime and vulnerability windows when the active BossMod module provides them. Falls back safely when timeline data is unavailable.")]
 	private bool UseEncounterTimeline { get; set; } = true;
 
+	[RotationConfig(CombatType.PvE, Name = "Use an opener potion",
+		Section = "Potions", Order = 200,
+		Tooltip = "Drinks in the first 30 seconds, after Serpent's Ire and before the first Reawaken.")]
+	private bool UseOpenerMedicine { get; set; } = true;
+
 	[RotationConfig(CombatType.PvE, Name = "Use a second potion",
 		Section = "Potions", Order = 210,
 		Tooltip = "Allows a later potion when Serpent's Ire burst is ready inside the configured timing window.")]
@@ -479,7 +484,22 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			HasReadyToReawaken, SerpentOffering,
 			SerpentsIrePvE.EnoughLevel && SerpentsIrePvE.IsEnabled && SerpentsIrePvE.Cooldown.ElapsedAfter(ReawakenDelayTimer), SecondsUntilExpectedPartyBurst,
 			Decision.ForceRelease);
-	protected override bool AllowViceCombo => !ViceReserveForIre && (RattlingCoilStacks < MaxRattling || EarnedViceCoilLoss)
+
+	// Coil and Uncoiled Fury follow-ups fill both weave slots, so hold new ones back when Serpent's Ire is about to come up.
+	private bool IreDueWithin(float window) => IsBurst && !ReserveBurst && !HasReadyToReawaken && !ShouldDelayIreToken
+		&& HasHostilesInRange && RattlingCoilStacks < MaxRattling
+		&& SerpentsLineageTrait.EnoughLevel && SerpentsIrePvE.EnoughLevel && SerpentsIrePvE.IsEnabled
+		&& ReawakenPvE.EnoughLevel && ReawakenPvE.IsEnabled
+		&& SerpentsIrePvE.Cooldown.RecastTimeRemainOneCharge is >= 0f and var ireIn && ireIn <= window
+		&& (!SerpentsIrePvE.Cooldown.HasOneCharge || SerpentsIrePvE.CanUse(out _));
+
+	// A pending Coil pair cannot be put off, so Fury waits until both it and Ire are out.
+	private bool HoldFuryForIre => IreDueWithin(UncoiledFuryPvE.Cooldown.RecastTimeOneChargeRaw
+		+ (DreadActive ? 2f * HuntersCoilPvE.Cooldown.RecastTimeOneChargeRaw : 0f));
+	// Vicewinder commits to two Coils, so it has to be done well before Ire.
+	private bool HoldViceForIre => IreDueWithin(GCDTime(1) + 2f * HuntersCoilPvE.Cooldown.RecastTimeOneChargeRaw);
+
+	protected override bool AllowViceCombo => !HoldViceForIre && !ViceReserveForIre && (RattlingCoilStacks < MaxRattling || EarnedViceCoilLoss)
 		&& !FinishNormalCombo && (TimingChoice.ViceBefore || !VPRSyncPlusPolicy.ShouldDelayViceCombo(
 		SynchronizePartyBurst, ReawakenReady, PartyBurstActive, SecondsUntilExpectedPartyBurst,
 		GCDTime(3) + 1f,
@@ -500,7 +520,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		&& (!TimelineAvailable || DowntimeIn > GCDTime(1) + ReawakenAdmission)
 		&& Decision.Downtime == VPRSyncPlusDowntimeAction.None && !TimingChoice.FuryBefore;
 
-	protected override bool AllowUncoiledFury => !ReserveWeaveForIre && !PrioritizeEarnedGenerator && (!FinishNormalCombo || !HasHostilesInRange)
+	protected override bool AllowUncoiledFury => !HoldFuryForIre && !ReserveWeaveForIre && !PrioritizeEarnedGenerator && (!FinishNormalCombo || !HasHostilesInRange)
 		&& VPRSyncPlusPolicy.ShouldSpendUncoiledFury(
 		ShouldHoldFlexibleResources, PartyBurstActive, RattlingCoilStacks, MaxRattling,
 		HasHostilesInRange, TimingChoice.FuryBefore || TargetDying || (MedicineUncoiledFury && StatusHelper.PlayerHasStatus(true, StatusID.Medicated)));
@@ -601,6 +621,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	protected override bool EmergencyAbility(IAction nextGCD, out IAction? act)
 	{
 		_ = Decision;
+		if (NoAbilityReady && ShouldUseOpenerBurstMedicine(nextGCD) && UseBurstMedicine(out act)) return true;
 		// Keep Legacy/Twinfang/Twinblood ahead of potion use.
 		// A selected Reawaken has passed CanUse, including its target and action checks.
 		if (NoAbilityReady && nextGCD.IsTheSameTo(false, ReawakenPvE)
@@ -608,6 +629,26 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			&& UseBurstMedicine(out act)) return true;
 		return base.EmergencyAbility(nextGCD, out act);
 	}
+
+	// Attack abilities only run with a hostile in range. Serpent's Ire needs none, so take it while the boss is
+	// away if the free Reawaken will still be there on the return.
+	protected override bool GeneralAbility(IAction nextGCD, out IAction? act)
+	{
+		if (ShouldUseIreWhileAway && SerpentsIrePvE.CanUse(out act)) return true;
+		return base.GeneralAbility(nextGCD, out act);
+	}
+
+	private bool ShouldUseIreWhileAway => IsBurst && !ReserveBurst && InCombat && !HasHostilesInRange && !HasReadyToReawaken
+		&& TimelineAvailable && RattlingCoilStacks < MaxRattling
+		&& SerpentsLineageTrait.EnoughLevel && ReawakenPvE.EnoughLevel && ReawakenPvE.IsEnabled
+		// An end that comes before the next start means the downtime is running now.
+		&& BMRDowntimeEndIn < DowntimeIn && BMRDowntimeEndIn + GCDTime(1) < 30f;
+
+	private bool ShouldUseOpenerBurstMedicine(IAction nextGCD)
+		=> IsBurst && !ReserveBurst && VPRSyncPlusPolicy.ShouldUseOpenerMedicine(
+			UseOpenerMedicine, InCombat, EncounterTime,
+			!SerpentsIrePvE.EnoughLevel || SerpentsIrePvE.Cooldown.IsCoolingDown,
+			nextGCD.IsTheSameTo(false, ReawakenPvE));
 
 	private bool ShouldUseSelectedBurstMedicine()
 		=> VPRSyncPlusPolicy.ShouldUseSecondMedicine(
@@ -1348,6 +1389,11 @@ internal static class VPRSyncPlusPolicy
 	internal static bool ShouldUseSecondMedicine(bool enabled, float now, float earliest,
 		bool medicineAllowed, bool reawakenAllowed, bool nextIsReawaken)
 		=> enabled && now >= earliest && medicineAllowed && reawakenAllowed && nextIsReawaken;
+
+	// Around the third GCD, or earlier if the first Reawaken comes first, so the 30s potion covers it.
+	internal static bool ShouldUseOpenerMedicine(bool enabled, bool inCombat, float now,
+		bool ireUsed, bool nextIsReawaken)
+		=> enabled && inCombat && now < 30f && ireUsed && (now >= 6f || nextIsReawaken);
 
 	internal static float UpdateHoldStartedAt(float startedAt, float now, bool ready, bool holding)
 		=> !ready ? -1f : startedAt >= 0f ? startedAt : holding ? now : -1f;
