@@ -88,7 +88,33 @@ internal static class MchSyncedCheck
 		// Buffs just went up with a tool 9s out: the Overheat is over before it is back, so Wildfire does not wait for it.
 		if (!LeadsHypercharge(["SMN"], [("SMN", "SearingLight", 0f, 20f)], heat: 50, free: true, drillIn: 9f))
 			failed.Add("tool window: Wildfire waited for a Drill the Overheat would not have delayed");
+		foreach (var level in new[] { 70, 100 })
+			if (!GcdsAfterJump(level))
+				failed.Add($"L{level} downtime: no GCD when the boss came back from a jump taken right after a Hypercharge");
 		return failed;
+	}
+
+	/// <summary>The boss leaves, unforecast, the moment a Hypercharge goes out, and is back 30s later.</summary>
+	private static bool GcdsAfterJump(int level)
+	{
+		List<(float Time, string Action)> Casts(List<(float, float)> up)
+		{
+			var rotation = Prepare(new Fight("regression", level, 60f, up, [], [], false));
+			var ready = false;
+			Driver.Run(rotation, 0, false, () =>
+			{
+				if (ready || !Game.InCombat) return;
+				ready = true;
+				Machinist.Gauge.Heat = 100;
+				foreach (var id in new[] { BarrelStabilizerPvE, WildfirePvE }) Game.Cooldown(id).FullAt = Game.Now + 90f;
+			});
+			return Game.Casts.Where(c => !c.Action.StartsWith("NOTE")).Select(c => (c.Time, c.Action.Split(' ')[0])).ToList();
+		}
+
+		var jump = Casts([(0f, 60f)]).First(c => c.Action == "HyperchargePvE").Time + 0.1f;
+		var after = Casts([(0f, jump), (jump + 30f, 60f)]);
+		return after.Any(c => c.Time > jump + 30f && c.Time < jump + 34f
+			&& Enum.TryParse<RotationSolver.Engine.Data.ActionID>(c.Action, out var id) && new Machinist(0, 0).Spec(id).IsGcd);
 	}
 
 	private static bool LeadsHypercharge(string[] jobs, List<(string, string, float, float)> buffs, byte heat, bool free, float drillIn = -1f, int level = 70)
@@ -116,7 +142,7 @@ internal static class MchSyncedCheck
 	{
 		var failed = Regressions();
 		foreach (var f in failed) Console.WriteLine("FAIL " + f);
-		if (failed.Count == 0) Console.WriteLine("PASS Wildfire leads Hypercharge in all three cases");
+		if (failed.Count == 0) Console.WriteLine("PASS Wildfire leads Hypercharge and GCDs resume after a jump");
 		var trace = args.SkipWhile(a => a != "--trace").Skip(1).FirstOrDefault();
 		var flagged = 0;
 		var total = 0;
@@ -129,7 +155,7 @@ internal static class MchSyncedCheck
 			Console.WriteLine(line);
 		}
 		Console.WriteLine($"{total} fights, {flagged} flagged");
-		if (failed.Count > 0) throw new InvalidOperationException("Wildfire lost: " + string.Join("; ", failed));
+		if (failed.Count > 0) throw new InvalidOperationException("Machinist regressions: " + string.Join("; ", failed));
 	}
 
 	private static MCH_Plan Prepare(Fight fight)

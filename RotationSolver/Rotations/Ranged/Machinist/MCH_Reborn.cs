@@ -642,7 +642,10 @@ public class MCH_Reborn : MachinistRotation
 			return true;
 		}
 
-		if (IsLastAction(false, HyperchargePvE) && HeatBlastPvE.EnoughLevel)
+		// Only for the moment before Overheated shows. LastAction outlives a boss leaving, and the charge abilities wait on it
+		// too: with no time limit here, a Hypercharge just before a jump left nothing to press when the boss came back.
+		if (IsLastAction(false, HyperchargePvE) && HeatBlastPvE.EnoughLevel
+			&& HyperchargePvE.Cooldown.IsCoolingDown && !HyperchargePvE.Cooldown.ElapsedAfter(3f))
 		{
 			return base.GeneralGCD(out act);
 		}
