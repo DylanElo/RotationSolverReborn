@@ -1,3 +1,4 @@
+using ECommons.DalamudServices;
 using Lumina.Excel.Sheets;
 
 namespace RotationSolver.Rotations;
@@ -85,9 +86,30 @@ public partial class CustomRotation
 	/// Seconds until the targeted boss dies when nothing follows it, so nothing is worth keeping: FRU's Pandora, or
 	/// elsewhere a boss whose death BossMod puts no downtime in front of. NaN otherwise.
 	/// </summary>
-	// ponytail: outside FRU any boss death counts as final unless BossMod knows a downtime first; a multi-phase fight
-	// without a BossMod module would need its own phase table like FRU's.
-	public static float FinalKillIn => FinalKill(HostileTarget, DataCenter.IsInFRU, BMRDowntimeIn);
+	// ponytail: outside FRU any boss death counts as final unless a bigger boss is alive or BossMod knows a downtime
+	// first; a multi-phase fight with neither would need its own phase table like FRU's.
+	public static float FinalKillIn
+	{
+		get
+		{
+			var target = HostileTarget;
+			var ttk = FinalKill(target, DataCenter.IsInFRU, BMRDowntimeIn);
+			return ttk >= 0f && !DataCenter.IsInFRU && BiggerBossAlive(target!) ? float.NaN : ttk;
+		}
+	}
+
+	// A bigger boss that is only away is still to be fought, so an add dying ends nothing. (M1, 2026-12-30: Vamp Fatale
+	// untargetable at 75% while Coffinmaker, which also carries the boss icon, was taken for the final kill.)
+	private static bool BiggerBossAlive(IBattleChara target)
+	{
+		foreach (var obj in Svc.Objects)
+		{
+			if (obj is IBattleChara other && other.CurrentHp > 0 && other.MaxHp > target.MaxHp && other.IsBossFromIcon())
+				return true;
+		}
+
+		return false;
+	}
 
 	internal static float FinalKill(IBattleChara? target, bool inFru, float downtimeIn)
 	{
