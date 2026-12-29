@@ -268,8 +268,12 @@ public sealed class Machinist : IJob
 			case ScattergunPvE: HitAll(160); AddHeat(10); break;
 			case HeatBlastPvE or BlazingShotPvE or AutoCrossbowPvE:
 				HitAll(spec.Id == AutoCrossbowPvE ? 180 : 260);
-				Game.Cooldown(DoubleCheckPvE).Reduce(15f);
-				Game.Cooldown(CheckmatePvE).Reduce(15f);
+				// Only Heat Blast and Blazing Shot shorten these; Auto Crossbow's tooltip does not.
+				if (spec.Id != AutoCrossbowPvE)
+				{
+					Game.Cooldown(DoubleCheckPvE).Reduce(15f);
+					Game.Cooldown(CheckmatePvE).Reduce(15f);
+				}
 				if (--_overheatStacks == 0) Gauge.OverheatEnd = 0f;
 				break;
 			case GaussRoundPvE or RicochetPvE or DoubleCheckPvE or CheckmatePvE: HitAll(180, 0.30f); break;
