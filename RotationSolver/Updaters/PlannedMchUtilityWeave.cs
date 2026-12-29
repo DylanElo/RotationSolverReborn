@@ -44,6 +44,19 @@ internal static class PlannedMchUtilityWeave
 			&& windowEndIn <= Math.Max(0, gcdRemain) + .7f
 			&& gcdRemain <= Math.Max(0, activationIn);
 
+	// A use now would still be recharging when the plan's next one is due.
+	internal static bool IsNeededByPlan(IReadOnlyList<Engine.Data.BMRPlannedAction> plan, uint actionId, float recast)
+	{
+		for (var i = 0; i < plan.Count; i++)
+		{
+			var planned = plan[i];
+			if (planned.ActionType == 1 && planned.ActionId == actionId
+				&& planned.ActivationIn > 0 && planned.ActivationIn < recast)
+				return true;
+		}
+		return false;
+	}
+
 	internal static bool ShouldHoldAbilityForUtility(float windowEndIn)
 		=> float.IsFinite(windowEndIn) && windowEndIn > 0 && windowEndIn <= .7f;
 
