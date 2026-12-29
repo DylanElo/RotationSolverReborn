@@ -7,6 +7,15 @@ static class Scenarios {
   return new(){SyncPlusBurstPlan=personal?MCHSyncPlusPlan.Personal:MCHSyncPlusPlan.TrustParty};
  }
  static BMRPlannedAction Burst(float start=0)=>new("Burst","BossMod.Autorotation.ClassMCHUtility",start,start+20,"WindowWithPotion");
+ static readonly System.Reflection.BindingFlags Private=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+ static object Field(MCH_Plan p,string name)=>typeof(MCH_Plan).GetField(name,Private)!.GetValue(p)!;
+ // Reads the plan again as the next one-second poll would, with the last answer this many seconds old.
+ static object? Poll(MCH_Plan p,double answerAge){
+  typeof(MCH_Plan).GetField("_polledAt",Private)!.SetValue(p,DateTime.MinValue);
+  var answered=typeof(MCH_Plan).GetField("_answeredAt",Private)!;
+  if((DateTime)answered.GetValue(p)!!=DateTime.MinValue)answered.SetValue(p,DateTime.Now.AddSeconds(-answerAge));
+  return typeof(MCH_Plan).GetProperty("CurrentWindow",Private)!.GetValue(p);
+ }
  public static int Run(bool beforeFix){
   // This reproduces the saved setting mismatch; --before-config-fix deliberately fails the intended contract.
   var configured=New(personal:beforeFix);
@@ -51,6 +60,15 @@ static class Scenarios {
    Check($"FRU phase {id:X} independent Barrel remains allowed without live buffs",phase.BarrelAllowed());
    Check($"FRU phase {id:X} independent Barrel does not release Wildfire",!phase.SelectWildfire(out _));
   }
+  var lost=New(false,Burst(60));
+  Check("planned window is read",Poll(lost,0)!=null);
+  BMRPlan_IPCSubscriber.Fails=true;
+  Check("one failed read keeps the window already read",Poll(lost,1)!=null&&(bool)Field(lost,"_planSeen"));
+  Check("a plan that stops answering is dropped, not treated as hidden",Poll(lost,6)==null&&!(bool)Field(lost,"_planSeen"));
+  BMRPlan_IPCSubscriber.Fails=false;
+  Check("the plan returns once BossMod answers again",Poll(lost,7)!=null&&(bool)Field(lost,"_planSeen"));
+  BMRPlan_IPCSubscriber.Entries=[];
+  Check("an empty answer after a seen plan is still a hidden window",Poll(lost,30)!=null&&(bool)Field(lost,"_planSeen"));
   Check("FRU CT downtime Barrel preserved at 15s return /112s next burst",MCHSyncPlusPolicy.ShouldUseDowntimeBarrel(15,112));
   Check("FRU CT downtime Barrel retains near-next-burst guard",!MCHSyncPlusPolicy.ShouldUseDowntimeBarrel(15,60));
   Console.WriteLine($"RESULT {passed} passed, {failed} failed; real Plan, decision dispatcher, Wildfire gate and selection branch; external IPC/action boundary simulated");

@@ -17,6 +17,9 @@ public sealed class BRD_Plan : BRD_Reborn
 	private const float PlanLookAhead = 150f;
 	private const float PollInterval = 1f;
 
+	/// <summary>How long the last read windows and the plan latch outlive a BossMod that stops answering.</summary>
+	private const float PlanFailureGrace = 5f;
+
 	/// <summary>The party's burst (two other jobs' buffs, see PartyBurstStarted) this close to a planned start pulls the window in to it.</summary>
 	internal const float WindowSlide = 8f;
 
@@ -31,6 +34,7 @@ public sealed class BRD_Plan : BRD_Reborn
 
 	private List<BMRPlannedAction> _windows = [];
 	private DateTime _polledAt = DateTime.MinValue;
+	private DateTime _answeredAt = DateTime.MinValue;
 	private float _lastCombatTime;
 	private int _planVersion;
 	private DateTime _windowEnd = DateTime.MinValue;
@@ -56,7 +60,7 @@ public sealed class BRD_Plan : BRD_Reborn
 			if (!InCombat || combatTime < _lastCombatTime || !BMRPlan_IPCSubscriber.IsEnabled || planVersion != _planVersion)
 			{
 				_planVersion = planVersion;
-				_polledAt = DateTime.MinValue;
+				_polledAt = _answeredAt = DateTime.MinValue;
 				_windows = [];
 				_planSeen = false;
 				_windowEnd = DateTime.MinValue;
@@ -65,18 +69,26 @@ public sealed class BRD_Plan : BRD_Reborn
 			if (now - _polledAt >= TimeSpan.FromSeconds(PollInterval))
 			{
 				_polledAt = now;
-				_windows = [];
-				if (InCombat && BMRPlan_IPCSubscriber.IsEnabled)
+				var actions = InCombat && BMRPlan_IPCSubscriber.IsEnabled ? BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(PlanLookAhead) : null;
+				if (actions != null)
 				{
-					foreach (var a in BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(PlanLookAhead))
+					_answeredAt = now;
+					_windows = [];
+					foreach (var a in actions)
 					{
 						if (a.TrackName == "Burst" && a.ModuleType.EndsWith("ClassBRDUtility", StringComparison.Ordinal))
 							_windows.Add(a);
 					}
+					_planSeen |= _windows.Count > 0;
 				}
-				_planSeen = InCombat && (_planSeen || _windows.Count > 0);
+				else if (now - _answeredAt > TimeSpan.FromSeconds(PlanFailureGrace))
+				{
+					// No answer is not the same as a hidden window: play without a plan until BossMod answers again.
+					_windows = [];
+					_planSeen = false;
+				}
 			}
-			var age = (float)(now - _polledAt).TotalSeconds;
+			var age = (float)(now - _answeredAt).TotalSeconds;
 			BRDPlanWindow? window = null;
 			foreach (var a in _windows)
 			{
