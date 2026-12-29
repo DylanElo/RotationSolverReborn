@@ -6,7 +6,7 @@ using System.Runtime.Loader;
 // Compiles the production raid buff list against a faked party. Only external state is faked.
 var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
 var file = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "RotationSolver/Rotations/Core/CustomRotation_OtherInfo.cs"))).GetCompilationUnitRoot();
-string[] wanted = ["Buffs", "_buffs", "_partyBuffJobMask", "PartyBuffsVersion", "StatusList", "_buffsTick", "_buffJobs", "RadiantFinaleInfo", "JobBuffs", "AddJobBuffs", "StatusType", "StatusInfo"];
+string[] wanted = ["Buffs", "_buffs", "_lastBuffs", "PartyBuffsVersion", "StatusList", "_buffsTick", "_jobLevels", "_seenMembers", "JobBuffs", "NoteJobLevel", "StatusType", "StatusInfo"];
 var members = wanted.Select(name => file.DescendantNodes().OfType<MemberDeclarationSyntax>().Single(m => m switch
 {
     PropertyDeclarationSyntax p => p.Identifier.Text == name,

@@ -302,16 +302,16 @@ public partial class CustomRotation
 	}
 
 	private static readonly List<StatusInfo> _buffs = [];
-	private static ulong _partyBuffJobMask = ulong.MaxValue;
+	private static readonly HashSet<StatusInfo> _lastBuffs = [];
 
 	/// <summary>
-	/// Increments whenever the party jobs used to build <see cref="Buffs"/> change.
+	/// Increments whenever the raid buffs listed in <see cref="Buffs"/> change.
 	/// </summary>
 	protected static int PartyBuffsVersion { get; private set; }
 
 	/// <summary>
-	/// Populates the <see cref="Buffs"/> list with the raid buffs and debuffs of every job in the party, or of the player's job when solo.
-	/// The list is rebuilt at most once per frame.
+	/// Populates the <see cref="Buffs"/> list with the raid buffs and debuffs the party has learned at its current level,
+	/// or the player's own when solo. The list is rebuilt at most once per frame.
 	/// </summary>
 	public static void StatusList()
 	{
@@ -323,14 +323,14 @@ public partial class CustomRotation
 		}
 
 		_buffsTick = now;
-		_buffs.Clear();
-		_buffJobs.Clear();
-		var hasRadiantFinale = false;
+		_jobLevels.Clear();
+		_seenMembers.Clear();
 		foreach (var member in PartyMembers)
 		{
 			if (member != null)
 			{
-				AddJobBuffs((Job)member.ClassJob.RowId, member.Level, ref hasRadiantFinale);
+				_ = _seenMembers.Add(member.EntityId);
+				NoteJobLevel((Job)member.ClassJob.RowId, member.Level);
 			}
 		}
 
@@ -338,57 +338,70 @@ public partial class CustomRotation
 		// for a moment. The party list still has them, and their raid buff is still coming.
 		foreach (var member in Svc.Party)
 		{
-			AddJobBuffs((Job)member.ClassJob.RowId, member.Level, ref hasRadiantFinale);
+			// A member seen above already gave their level from the game object, which follows level sync.
+			if (!_seenMembers.Contains(member.EntityId))
+			{
+				NoteJobLevel((Job)member.ClassJob.RowId, member.Level);
+			}
 		}
 
-		if (_buffJobs.Count == 0 && Player != null)
+		if (_jobLevels.Count == 0 && Player != null)
 		{
-			AddJobBuffs((Job)Player.ClassJob.RowId, Player.Level, ref hasRadiantFinale);
+			NoteJobLevel((Job)Player.ClassJob.RowId, Player.Level);
 		}
 
-		ulong jobMask = 0;
-		foreach (var job in _buffJobs)
+		_buffs.Clear();
+		foreach (var (job, level) in _jobLevels)
 		{
-			jobMask |= 1UL << (int)job;
+			if (!JobBuffs.TryGetValue(job, out var buffs))
+			{
+				continue;
+			}
+
+			foreach (var (unlock, buff) in buffs)
+			{
+				if (level >= unlock)
+				{
+					_buffs.Add(buff);
+				}
+			}
 		}
 
-		if (jobMask != _partyBuffJobMask)
+		if (!_lastBuffs.SetEquals(_buffs))
 		{
-			_partyBuffJobMask = jobMask;
+			_lastBuffs.Clear();
+			_lastBuffs.UnionWith(_buffs);
 			PartyBuffsVersion++;
 		}
 	}
 
 	private static long _buffsTick = long.MinValue;
-	private static readonly HashSet<Job> _buffJobs = [];
-	private static readonly StatusInfo RadiantFinaleInfo = new("Radiant Finale", "BRD", StatusType.Buff, StatusID.RadiantFinale_2964, StatusID.RadiantFinale);
+	private static readonly Dictionary<Job, byte> _jobLevels = [];
+	private static readonly HashSet<uint> _seenMembers = [];
 
-	private static readonly Dictionary<Job, List<StatusInfo>> JobBuffs = new()
+	// The level is where the job learns the action that applies the buff.
+	private static readonly Dictionary<Job, (byte Unlock, StatusInfo Buff)[]> JobBuffs = new()
 	{
-		{ Job.AST, [new StatusInfo("Divination", "AST", StatusType.Buff, StatusID.Divination)] },
-		{ Job.BRD, [new StatusInfo("Battle Voice", "BRD", StatusType.Buff, StatusID.BattleVoice)] },
-		{ Job.DNC, [new StatusInfo("Technical Finish", "DNC", StatusType.Buff, StatusID.TechnicalFinish)] },
-		{ Job.DRG, [new StatusInfo("Battle Litany", "DRG", StatusType.Buff, StatusID.BattleLitany)] },
-		{ Job.MNK, [new StatusInfo("Brotherhood", "MNK", StatusType.Buff, StatusID.Brotherhood)] },
-		{ Job.NIN, [new StatusInfo("Mug / Dokumori", "NIN", StatusType.Debuff, StatusID.Mug, StatusID.Dokumori, StatusID.Dokumori_4303)] },
-		{ Job.PCT, [new StatusInfo("Starry Muse", "PCT", StatusType.Buff, StatusID.StarryMuse)] },
-		{ Job.RPR, [new StatusInfo("Arcane Circle", "RPR", StatusType.Buff, StatusID.ArcaneCircle)] },
-		{ Job.RDM, [new StatusInfo("Embolden", "RDM", StatusType.Buff, StatusID.Embolden, StatusID.Embolden_1297)] },
-		{ Job.SCH, [new StatusInfo("Chain Stratagem", "SCH", StatusType.Debuff, StatusID.ChainStratagem, StatusID.ChainStratagem_1406)] },
-		{ Job.SMN, [new StatusInfo("Searing Light", "SMN", StatusType.Buff, StatusID.SearingLight)] }
+		{ Job.AST, [(50, new StatusInfo("Divination", "AST", StatusType.Buff, StatusID.Divination))] },
+		{ Job.BRD, [(50, new StatusInfo("Battle Voice", "BRD", StatusType.Buff, StatusID.BattleVoice)),
+			(90, new StatusInfo("Radiant Finale", "BRD", StatusType.Buff, StatusID.RadiantFinale_2964, StatusID.RadiantFinale))] },
+		{ Job.DNC, [(70, new StatusInfo("Technical Finish", "DNC", StatusType.Buff, StatusID.TechnicalFinish))] },
+		{ Job.DRG, [(52, new StatusInfo("Battle Litany", "DRG", StatusType.Buff, StatusID.BattleLitany))] },
+		{ Job.MNK, [(70, new StatusInfo("Brotherhood", "MNK", StatusType.Buff, StatusID.Brotherhood))] },
+		{ Job.NIN, [(15, new StatusInfo("Mug / Dokumori", "NIN", StatusType.Debuff, StatusID.Mug, StatusID.Dokumori, StatusID.Dokumori_4303))] },
+		{ Job.PCT, [(70, new StatusInfo("Starry Muse", "PCT", StatusType.Buff, StatusID.StarryMuse))] },
+		{ Job.RPR, [(72, new StatusInfo("Arcane Circle", "RPR", StatusType.Buff, StatusID.ArcaneCircle))] },
+		{ Job.RDM, [(58, new StatusInfo("Embolden", "RDM", StatusType.Buff, StatusID.Embolden, StatusID.Embolden_1297))] },
+		{ Job.SCH, [(66, new StatusInfo("Chain Stratagem", "SCH", StatusType.Debuff, StatusID.ChainStratagem, StatusID.ChainStratagem_1406))] },
+		{ Job.SMN, [(66, new StatusInfo("Searing Light", "SMN", StatusType.Buff, StatusID.SearingLight))] }
 	};
 
-	private static void AddJobBuffs(Job job, byte level, ref bool hasRadiantFinale)
+	private static void NoteJobLevel(Job job, byte level)
 	{
-		if (_buffJobs.Add(job) && JobBuffs.TryGetValue(job, out var buffs))
+		// Two of the same job list their buffs once, at the higher level.
+		if (!_jobLevels.TryGetValue(job, out var known) || level > known)
 		{
-			_buffs.AddRange(buffs);
-		}
-
-		if (job == Job.BRD && level >= 90 && !hasRadiantFinale)
-		{
-			hasRadiantFinale = true;
-			_buffs.Add(RadiantFinaleInfo);
+			_jobLevels[job] = level;
 		}
 	}
 
