@@ -534,6 +534,10 @@ namespace RotationSolver.Engine.State
 
 	internal static class DataCenter
 	{
+		/// <summary>The driver's weave budget. A check without a driver sets WeaveSlotsSpent instead.</summary>
+		public static RotationSolver.Engine.Helpers.WeaveBudget? Weaves;
+		public static bool WeaveSlotsSpent;
+		public static bool IsBlockedByWeaveLimit(IAction action) => WeaveSlotsSpent || Weaves?.Exhausted == true;
 		public static bool IsInFRU => Game.IsInFRU;
 		public static float CombatTimeRaw => Game.Now;
 		public static float DefaultGCDTotal => Game.GcdTotal;

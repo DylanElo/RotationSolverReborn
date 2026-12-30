@@ -35,6 +35,12 @@ if (args.Contains("--check-mch-pandora-buff-queen"))
 	return 0;
 }
 
+if (args.Contains("--check-mch-wildfire-handoff"))
+{
+	MchWildfireHandoffCheck.Run();
+	return 0;
+}
+
 if (args.Contains("--check-mch-pandora-final-field"))
 {
 	MchPandoraFinalFieldCheck.Run();
@@ -349,7 +355,7 @@ internal static class Driver
 	{
 		const float dt = 0.02f;
 		var noGcd = BaseAction.Create(ActionID.None, (ref ActionSetting _) => { }); // CustomRotation passes AddlePvE when there is no GCD
-		var weaves = new RotationSolver.Engine.Helpers.WeaveBudget();
+		var weaves = RotationSolver.Engine.State.DataCenter.Weaves = new();
 		var utility = replayUtilities ? new UtilityWeaveReplay(Game.Timeline) : null;
 		ushort sourceSequence = 0;
 		uint effectSequence = 0;

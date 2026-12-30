@@ -44,7 +44,7 @@ class FakeAction : IBaseAction {
  }
 }
 static class Actions { public static bool IsTheSameTo(this IAction a,bool upgraded,params IAction[] b)=>b.Any(x=>x.ID==a.ID); }
-static class DataCenter { public static bool IsInFRU; public static float DefaultGCDRemain=0,CalculatedActionAhead=.5f,AverageTTK=1000; public static float GCDTime(uint n=0,float o=0)=>n*2.5f+o; }
+static class DataCenter { public static bool IsInFRU; public static float DefaultGCDRemain=0,CalculatedActionAhead=.5f,AverageTTK=1000; public static float GCDTime(uint n=0,float o=0)=>n*2.5f+o; public static bool IsBlockedByWeaveLimit(object action)=>false; }
 enum Song {None,WanderersMinuet,MagesBallad,ArmysPaeon}
 enum StatusType {Buff,Debuff}
 class StatusInfo {public string Name="",JobAbbr="";public StatusType Type;public StatusID[] Ids=[];}
