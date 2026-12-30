@@ -22,6 +22,12 @@ static class Scenarios {
   Check("selected MCH Plan no authored plan withholds Wildfire without raid buffs",!configured.SelectWildfire(out _));
   if(beforeFix){Console.WriteLine($"RESULT {passed} passed, {failed} failed; original saved Personal mode reproduced");return failed==0?0:1;}
   var solo=New(true);Check("explicit Personal remains available to other rotations/users",solo.SelectWildfire(out var selected)&&selected==solo.WildfirePvE);
+  bool PullPot(params BMRPlannedAction[] entries)=>(bool)typeof(MCH_Plan).GetMethod("OpenerPotionFits",Private)!.Invoke(New(false,entries),[1f])!;
+  BMRPlannedAction At(float fight,string option="WindowWithPotion")=>new("Burst","BossMod.Autorotation.ClassMCHUtility",fight+1,fight+21,option);
+  Check("DMU: a planned 2:07 potion keeps the pull potion back",!PullPot(At(0,"Window"),At(127)));
+  Check("FRU: a first planned potion at 6:18 keeps the pull potion",PullPot(At(0,"Window"),At(125,"Window"),At(378)));
+  Check("a plan that pots the opener keeps it",PullPot(At(0),At(127)));
+  Check("no plan keeps the pull potion",PullPot());
   var absent=New();Check("no plan selects no Wildfire",!absent.SelectWildfire(out _));Check("no plan has no committed Barrel",!absent.CommitAllowed());
   var mitigation=New(false,new BMRPlannedAction("Tactician","BossMod.Autorotation.ClassMCHUtility",0,20,"Use"));
   Check("mitigation-only plan does not fabricate a burst window",!mitigation.SelectWildfire(out _));

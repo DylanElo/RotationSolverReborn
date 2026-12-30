@@ -1,5 +1,20 @@
 # MCH changelog (this fork)
 
+## 2026-12-30 — Wildfire joins a fresh Hypercharge; a late-running downtime no longer reads as none
+
+- When the burst gate accepts just after a Hypercharge started, Wildfire is weaved into it (no shot spent, or one with
+  Full Metal Field to come) instead of waiting for the next one. An FRU pull landed it 12s late for this.
+  FightSim, 9 FRU pulls with party buffs on time and 3/6/9s late: no change on time; late, one pull gains 0.5% and one
+  loses 0.1%.
+- BossMod reports a negative downtime timer while its expected state length has run out and the boss has not left yet.
+  It was read as "no downtime", and a 50-Battery Queen was summoned as the boss vanished. For 3s it now reads as
+  about to start. The simulator cannot show this; it is covered by a unit test.
+- At a phase change BossMod moves on while the boss is still vanishing, and the next downtime reads unknown again.
+  It now stays "due" for up to 3s. DMU pull 21 summoned an 80-Battery Queen as Kefka left P2 for 176k; a pull that
+  held it dealt 350k with a 100-Battery Queen after the return.
+- MCH Plan no longer drinks the countdown potion when the plan's next potion window is sooner than the 270s recast.
+  In DMU that pot cost the planned one at about 2:07. FRU (first planned potion about 6:18) keeps the pull potion.
+
 ## 2026-12-28 — MCH Sync / Plan: Excavator and Chain Saw before Air Anchor and Drill
 
 - Outside Overheat, on a single target, a ready Excavator or Chain Saw now goes before Air Anchor and Drill.

@@ -17,6 +17,7 @@ namespace RotationSolver.Commands
 		internal static uint _lastActionID;
 		internal static bool _lastActionIsBaseAction;
 		private static float _lastCountdownTime = 0;
+		private static long _lastCountdownTick;
 		private static Job _previousJob = Job.ADV;
 		private static readonly Random random = Random.Shared;
 		private static readonly List<MiscUpdater.ActionBarSlotRef> _pulseSlots = [];
@@ -497,6 +498,7 @@ namespace RotationSolver.Commands
 					if (Service.CountDownTime > 0)
 					{
 						_lastCountdownTime = Service.CountDownTime;
+						_lastCountdownTick = Environment.TickCount64;
 						if (!DataCenter.State)
 						{
 							DoStateCommandType(Service.Config.CountdownStartsManualMode
@@ -505,11 +507,16 @@ namespace RotationSolver.Commands
 						}
 						return;
 					}
-					else if (Service.CountDownTime == 0 && _lastCountdownTime > 0.2f)
+					else if (Service.CountDownTime == 0 && _lastCountdownTime > 0f)
 					{
+						var cancelled = CountdownEnd.WasCancelled(_lastCountdownTime,
+							(Environment.TickCount64 - _lastCountdownTick) / 1000f, DataCenter.InCombat);
 						_lastCountdownTime = 0;
-						CancelState();
-						return;
+						if (cancelled)
+						{
+							CancelState();
+							return;
+						}
 					}
 				}
 			}

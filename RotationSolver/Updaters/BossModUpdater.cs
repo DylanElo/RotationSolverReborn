@@ -100,6 +100,30 @@ internal static class BossModUpdater
 		return float.IsFinite(value) && value > 0f ? value : float.MaxValue;
 	}
 
+	// BossMod's expected state length can run out a moment before the boss actually leaves, and the timer then
+	// reads negative. That is a downtime about to start, not an unknown one.
+	private const float OverdueDowntimeGrace = 3f;
+
+	private static float NormalizeDowntimeStart(float value)
+	{
+		return value <= 0f && value > -OverdueDowntimeGrace ? 0.01f : NormalizeTimer(value);
+	}
+
+	private static long _downtimeDueAt = long.MinValue / 2;
+
+	// At a phase change BossMod moves on while the client is still removing the boss, and the start reads unknown
+	// again with that downtime's end ahead. A Queen held for the downtime went out in that instant (DMU P2).
+	private static float HoldDueDowntime(float startIn, float endIn, long now, ref long dueAt)
+	{
+		if (startIn <= OverdueDowntimeGrace)
+		{
+			dueAt = now;
+			return startIn;
+		}
+
+		return endIn < float.MaxValue && startIn > endIn && now - dueAt <= OverdueDowntimeGrace * 1000f ? 0.01f : startIn;
+	}
+
 	public static void Update()
 	{
 		if (!BMRTimeline_IPCSubscriber.IsEnabled)
@@ -130,8 +154,10 @@ internal static class BossModUpdater
 			var timelineRaidwide = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextRaidwideIn, float.MaxValue, "Timeline.NextRaidwideIn"));
 			var timelineTankbuster = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextTankbusterIn, float.MaxValue, "Timeline.NextTankbusterIn"));
 			DataCenter.BMRNextKnockbackIn = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextKnockbackIn, float.MaxValue, "Timeline.NextKnockbackIn"));
-			DataCenter.BMRNextDowntimeIn = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextDowntimeIn, float.MaxValue, "Timeline.NextDowntimeIn"));
+			DataCenter.BMRNextDowntimeIn = NormalizeDowntimeStart(SafeCall(BMRTimeline_IPCSubscriber.NextDowntimeIn, float.MaxValue, "Timeline.NextDowntimeIn"));
 			DataCenter.BMRNextDowntimeEndIn = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextDowntimeEndIn, float.MaxValue, "Timeline.NextDowntimeEndIn"));
+			DataCenter.BMRNextDowntimeIn = HoldDueDowntime(DataCenter.BMRNextDowntimeIn, DataCenter.BMRNextDowntimeEndIn,
+				Environment.TickCount64, ref _downtimeDueAt);
 			DataCenter.BMRNextVulnerableIn = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextVulnerableIn, float.MaxValue, "Timeline.NextVulnerableIn"));
 			DataCenter.BMRNextVulnerableEndIn = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextVulnerableEndIn, float.MaxValue, "Timeline.NextVulnerableEndIn"));
 			DataCenter.BMRDebugTimelineRaidwide = timelineRaidwide;

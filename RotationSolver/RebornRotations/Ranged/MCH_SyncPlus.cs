@@ -1489,6 +1489,7 @@ public class MCH_SyncPlus : MCH_Reborn
 			CombatTime,
 			WildfirePvE.Cooldown.HasOneCharge,
 			ShouldUseWildfire)
+			&& OpenerPotionFits(0f)
 			&& UseBurstMedicine(out act))
 		{
 			return true;
@@ -1522,6 +1523,19 @@ public class MCH_SyncPlus : MCH_Reborn
 		// Final kill: no Full Metal Field to wait for. Wildfire with the Heat for its Hypercharge; Detonator handles the death.
 		if (FinalKillIn is >= FinalWildfireMinimum and <= FinalKillDumpWindow && ShouldUseWildfire && (HasHeatForHypercharge || IsOverheated)
 			&& WildfirePvE.CanUse(out act, skipTTKCheck: true) && WildfireResolvedTargetAllowed)
+		{
+			return true;
+		}
+
+		// Buffs accepted just after a Hypercharge began: Wildfire joins it instead of waiting for the next one.
+		if (MCHSyncPlusPolicy.ShouldJoinRunningHypercharge(
+				WildfireWeave == MCHSyncPlusWildfireWeave.EveryBurst,
+				ShouldUseWildfire,
+				OverheatedStacks,
+				HasFullMetalMachinist,
+				DowntimeWithin(WildfirePayloadWindow))
+			&& WildfirePvE.CanUse(out act, skipTTKCheck: true)
+			&& WildfireResolvedTargetAllowed)
 		{
 			return true;
 		}
@@ -2857,6 +2871,13 @@ internal static class MCHSyncPlusPolicy
 		bool targetAllowed)
 		=> commitBurst && (!automaticDungeon || bossEncounter)
 			&& !targetEndsBeforePayload && targetAllowed;
+
+	/// <summary>
+	/// A running Hypercharge still fills Wildfire when none of its shots is spent, or only one with Full Metal Field to come.
+	/// </summary>
+	internal static bool ShouldJoinRunningHypercharge(
+		bool weaveEnabled, bool commitWildfire, byte overheatedStacks, bool fullMetalToCome, bool downtimeSoon)
+		=> weaveEnabled && commitWildfire && (overheatedStacks >= 5 || overheatedStacks == 4 && fullMetalToCome) && !downtimeSoon;
 
 	/// <summary>
 	/// With no Full Metal Field to come, Wildfire is pressed when its Hypercharge could start: Heat in hand and no
