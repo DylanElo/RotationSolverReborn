@@ -764,6 +764,20 @@ Check("a long-overdue downtime is unknown", float.MaxValue, Downtime(-3f));
 Check("an upcoming downtime is unchanged", 12.5f, Downtime(12.5f));
 Check("no downtime stays unknown", float.MaxValue, Downtime(float.MaxValue));
 
+var heldStart = Method(assembly.GetType("RotationSolver.Updaters.BossModUpdater", true)!, "HoldDueDowntime");
+object[] held = [2f, float.MaxValue, 10_000L, long.MinValue / 2];
+float Held(float start, float end, long now)
+{
+	(held[0], held[1], held[2]) = (start, end, now);
+	return (float)heldStart.Invoke(null, held)!;
+}
+Check("a downtime end ahead means nothing before a start was due", float.MaxValue, Held(float.MaxValue, 10f, 10_000));
+Check("a due downtime is passed through", 2f, Held(2f, float.MaxValue, 20_000));
+Check("a due downtime holds across the phase change", true, Held(float.MaxValue, 10f, 21_000) is > 0f and < 0.1f);
+Check("a start beyond the downtime's end also means we are inside it", true, Held(172f, 9f, 22_000) is > 0f and < 0.1f);
+Check("with no downtime end ahead an unknown start stays unknown", float.MaxValue, Held(float.MaxValue, float.MaxValue, 22_000));
+Check("the hold ends after the grace time", float.MaxValue, Held(float.MaxValue, 5f, 23_100));
+
 var shouldUseHypercharge = Method(policy, "ShouldUseHypercharge");
 Check("Full Metal hold blocks Hypercharge below cap", false, shouldUseHypercharge.Invoke(null, [false, false, false, false, true, false, false, false])!);
 Check("Heat 100 breaks the Full Metal hold", true, shouldUseHypercharge.Invoke(null, [false, false, false, false, true, true, false, false])!);
