@@ -1169,7 +1169,11 @@ public class MCH_SyncPlus : MCH_Reborn
 
 		// The tools below lead the base rotation, so its expiry rule has to run first or one of them
 		// takes an expiring Full Metal Field's last slot.
-		if (StatusHelper.PlayerWillStatusEnd(3, true, StatusID.FullMetalMachinist)
+		// Also ahead of a downtime that Wildfire cannot fit before and the buff will not outlast: holding it for Wildfire
+		// loses it (DMU end of P2). BossMod gives no end for a downtime that closes a phase; that reads as too long.
+		if ((StatusHelper.PlayerWillStatusEnd(3, true, StatusID.FullMetalMachinist)
+				|| HasFullMetalMachinist && !HasWildfire && DowntimeWithin(WildfirePayloadWindow)
+					&& StatusHelper.PlayerWillStatusEnd(BMRDowntimeEndIn, true, StatusID.FullMetalMachinist))
 			&& FullMetalFieldPvE.CanUse(out act, skipTTKCheck: true))
 		{
 			return true;
@@ -1422,8 +1426,11 @@ public class MCH_SyncPlus : MCH_Reborn
 			return true;
 		}
 		// A prepared Barrel whose burst never came: its Full Metal Field goes in its last 3s (base GeneralGCD), the free Hypercharge here.
+		// Also ahead of a downtime it will not outlast, unless a tool is due (same unknown-end rule as Full Metal Field).
 		if (HasHostilesInRange && HasHypercharged && !HasWildfire && !HasFullMetalMachinist && !IsOverheated
-			&& Decision.Wildfire != MCHSyncPlusBurstGate.Commit && StatusHelper.PlayerStatusTime(true, StatusID.Hypercharged) < 3f
+			&& Decision.Wildfire != MCHSyncPlusBurstGate.Commit && (StatusHelper.PlayerStatusTime(true, StatusID.Hypercharged) < 3f
+				|| !ToolChargeWithinRestWindow && DowntimeWithin(GCDTime(3))
+					&& StatusHelper.PlayerWillStatusEnd(BMRDowntimeEndIn, true, StatusID.Hypercharged))
 			&& HyperchargePvE.CanUse(out act, skipTTKCheck: true))
 		{
 			return true;
