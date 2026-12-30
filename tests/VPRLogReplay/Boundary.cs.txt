@@ -41,7 +41,7 @@ class Boundary {
  public bool NODREAD=>!HasReawakenedActive&&!ReplayDreadPending;
  public bool ReplayDreadPending;
  public float WeaponRemain; public bool ReplayIsInFru; public float ReplayBmrDowntime=float.MaxValue; public float BMRDowntimeEndIn=float.MaxValue;
- public float FinalKillIn=>ReplayFinalKill(HostileTarget,ReplayIsInFru,ReplayBmrDowntime);
+ public float FinalKillIn=>ReplayFinalKill(HostileTarget,ReplayIsInFru,DataCenter.TerritoryID==1363,ReplayBmrDowntime);
  public Dictionary<StatusInfo,VPRSyncPlusObservedWindow> _learnedBuffWindows=new();
  public float _timingComputedAt=float.MinValue; public ulong _timingComputedTarget; public int _timingComputedResources; public VPRSyncPlusTimingChoice _timingChoice;
  // ACTIONS

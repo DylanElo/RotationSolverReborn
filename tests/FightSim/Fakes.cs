@@ -739,7 +739,7 @@ namespace RotationSolver.Rotations
 		public static float BMRDowntimeIn => DataCenter.BMRNextDowntimeIn;
 		public static float BMRDowntimeEndIn => DataCenter.BMRNextDowntimeEndIn;
 		// CustomRotation_OtherInfo.FinalKillIn
-		public static float FinalKillIn => HostileTarget is { } t && t.IsBossFromIcon() && (!DataCenter.IsInFRU || t.BaseId == 0x45AF)
+		public static float FinalKillIn => HostileTarget is { } t && t.IsBossFromIcon() && (!DataCenter.IsInFRU || t.BaseId == 0x45AF) && (DataCenter.TerritoryID != 1363 || t.BaseId == 0x4C37)
 			&& t.GetTTK() is var ttk && ttk >= 0f
 			&& (DataCenter.IsInFRU || !(BMRDowntimeIn is > 0f and < float.MaxValue && BMRDowntimeIn <= ttk + 5f)) ? ttk : float.NaN;
 		protected static IEnumerable<IBattleChara> AllTargets => DataCenter.AllTargets;

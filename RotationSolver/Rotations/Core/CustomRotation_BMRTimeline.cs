@@ -83,17 +83,18 @@ public partial class CustomRotation
 		=> BMRActive && BMRDowntimeIn is > 0f and < float.MaxValue && BMRDowntimeIn <= seconds;
 
 	/// <summary>
-	/// Seconds until the targeted boss dies when nothing follows it, so nothing is worth keeping: FRU's Pandora, or
-	/// elsewhere a boss whose death BossMod puts no downtime in front of. NaN otherwise.
+	/// Seconds until the targeted boss dies when nothing follows it, so nothing is worth keeping: FRU's Pandora, DMU's
+	/// last Kefka, or elsewhere a boss whose death BossMod puts no downtime in front of. NaN otherwise.
 	/// </summary>
 	// ponytail: outside FRU any boss death counts as final unless a bigger boss is alive or BossMod knows a downtime
-	// first; a multi-phase fight with neither would need its own phase table like FRU's.
+	// first; a multi-phase fight with neither needs naming here like FRU and DMU (BossMod marks no downtime at the end of
+	// DMU's P3 or P4).
 	public static float FinalKillIn
 	{
 		get
 		{
 			var target = HostileTarget;
-			var ttk = FinalKill(target, DataCenter.IsInFRU, BMRDowntimeIn);
+			var ttk = FinalKill(target, DataCenter.IsInFRU, DataCenter.IsInDMU, BMRDowntimeIn);
 			return ttk >= 0f && !DataCenter.IsInFRU && BiggerBossAlive(target!) ? float.NaN : ttk;
 		}
 	}
@@ -111,9 +112,10 @@ public partial class CustomRotation
 		return false;
 	}
 
-	internal static float FinalKill(IBattleChara? target, bool inFru, float downtimeIn)
+	internal static float FinalKill(IBattleChara? target, bool inFru, bool inDmu, float downtimeIn)
 	{
-		if (target == null || !target.IsBossFromIcon() || (inFru && target.BaseId != 0x45AF)) return float.NaN;
+		if (target == null || !target.IsBossFromIcon() || (inFru && target.BaseId != 0x45AF) || (inDmu && target.BaseId != 0x4C37))
+			return float.NaN;
 		var ttk = target.GetTTK();
 		if (!(ttk >= 0f)) return float.NaN;
 		return !inFru && downtimeIn is > 0f and < float.MaxValue && downtimeIn <= ttk + 5f ? float.NaN : ttk;
