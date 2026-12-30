@@ -1489,6 +1489,7 @@ public class MCH_SyncPlus : MCH_Reborn
 			CombatTime,
 			WildfirePvE.Cooldown.HasOneCharge,
 			ShouldUseWildfire)
+			&& OpenerPotionFits(0f)
 			&& UseBurstMedicine(out act))
 		{
 			return true;

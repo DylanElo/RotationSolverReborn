@@ -44,6 +44,7 @@ class MCH_SyncPlus {
  void UpdateBurstTracker(){} void UpdateDungeonTracker(){} void LogRotationState(){}
  private protected virtual MCHSyncPlusDecision? PlannedDecision()=>null;
  private protected virtual bool? PlannedPotionNow=>null;
+ protected virtual bool OpenerPotionFits(float secondsToPull)=>true;
  private protected virtual float? SecondsUntilExpectedPartyBurst=>null;
  public MCHSyncPlusDecision Probe()=>Decision;
  public bool BarrelAllowed()=>ShouldUseBarrelOnCooldown;

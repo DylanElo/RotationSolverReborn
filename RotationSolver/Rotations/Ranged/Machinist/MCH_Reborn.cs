@@ -64,6 +64,9 @@ public class MCH_Reborn : MachinistRotation
 	#endregion
 
 	#region Countdown logic
+	/// <summary>Whether a potion at the pull is worth it: false when a later planned one would still be waiting on it.</summary>
+	protected virtual bool OpenerPotionFits(float secondsToPull) => true;
+
 	protected override IAction? CountDownAction(float remainTime)
 	{
 		if (AirAnchorCountdown && remainTime < 1f && AirAnchorPvE.EnoughLevel && AirAnchorPvE.CanUse(out var act))
@@ -81,12 +84,12 @@ public class MCH_Reborn : MachinistRotation
 			return act;
 		}
 
-		if (AirAnchorCountdown && IsBurst && OpenerBurstMeds && remainTime <= 1.5f && UseBurstMedicine(out act))
+		if (AirAnchorCountdown && IsBurst && OpenerBurstMeds && remainTime <= 1.5f && OpenerPotionFits(remainTime) && UseBurstMedicine(out act))
 		{
 			return act;
 		}
 
-		if (!AirAnchorCountdown && IsBurst && OpenerBurstMeds && remainTime <= 1f && UseBurstMedicine(out act))
+		if (!AirAnchorCountdown && IsBurst && OpenerBurstMeds && remainTime <= 1f && OpenerPotionFits(remainTime) && UseBurstMedicine(out act))
 		{
 			return act;
 		}

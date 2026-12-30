@@ -135,6 +135,22 @@ public sealed class MCH_Plan : MCH_SyncPlus
 			!waitsForParty || SignificantPartyBurstActive));
 	}
 
+	// BossMod already answers during the countdown, with times counted from now.
+	protected override bool OpenerPotionFits(float secondsToPull)
+	{
+		var actions = BMRPlan_IPCSubscriber.IsEnabled
+			? BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(secondsToPull + MCHPlanScheduler.PotionRecast)
+			: null;
+		if (actions == null) return true;
+		List<MCHPlanWindow> windows = [];
+		foreach (var a in actions)
+		{
+			if (a.TrackName == "Burst" && a.ModuleType.EndsWith("ClassMCHUtility", StringComparison.Ordinal))
+				windows.Add(new(a.ActivationIn, a.WindowEndIn, a.OptionName == "WindowWithPotion"));
+		}
+		return MCHPlanScheduler.OpenerPotionFits(windows, secondsToPull);
+	}
+
 	/// <summary>
 	/// Potion only in a planned potion window, right as Wildfire is about to go. BossMod drops a window once it ends,
 	/// so its potion is remembered for a grace period: late buffs that fire Wildfire still get the potion.
@@ -203,6 +219,28 @@ internal static class MCHPlanScheduler
 	/// </summary>
 	internal static bool BurstLive(bool waitsForPartyBuffs, bool liveRaidBuffs, float windowStartIn, bool justAfterWindow)
 		=> waitsForPartyBuffs ? liveRaidBuffs : windowStartIn <= 0f || justAfterWindow;
+
+	internal const float PotionRecast = 270f;
+
+	/// <summary>A window starting this close to the pull is the opener's own.</summary>
+	private const float OpenerSpan = 30f;
+
+	/// <summary>
+	/// A potion at the pull is back after its recast. With the plan's next one sooner than that (DMU 2:07) the pull goes
+	/// without, unless the plan pots the opener too. A later one (FRU 6:18) leaves the pull potion alone.
+	/// </summary>
+	internal static bool OpenerPotionFits(IReadOnlyList<MCHPlanWindow> windows, float secondsToPull)
+	{
+		var earlyNext = false;
+		foreach (var w in windows)
+		{
+			if (!w.Potion) continue;
+			var fromPull = w.StartIn - secondsToPull;
+			if (fromPull <= OpenerSpan) return true;
+			earlyNext |= fromPull < PotionRecast;
+		}
+		return !earlyNext;
+	}
 
 	internal static bool PotsAhead(bool potion, float startIn, bool wildfireBackInTime)
 		=> potion && startIn > 0f && startIn <= PotionLead && wildfireBackInTime;
