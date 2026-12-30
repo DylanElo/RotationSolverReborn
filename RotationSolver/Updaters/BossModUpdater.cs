@@ -100,6 +100,15 @@ internal static class BossModUpdater
 		return float.IsFinite(value) && value > 0f ? value : float.MaxValue;
 	}
 
+	// BossMod's expected state length can run out a moment before the boss actually leaves, and the timer then
+	// reads negative. That is a downtime about to start, not an unknown one.
+	private const float OverdueDowntimeGrace = 3f;
+
+	private static float NormalizeDowntimeStart(float value)
+	{
+		return value <= 0f && value > -OverdueDowntimeGrace ? 0.01f : NormalizeTimer(value);
+	}
+
 	public static void Update()
 	{
 		if (!BMRTimeline_IPCSubscriber.IsEnabled)
@@ -130,7 +139,7 @@ internal static class BossModUpdater
 			var timelineRaidwide = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextRaidwideIn, float.MaxValue, "Timeline.NextRaidwideIn"));
 			var timelineTankbuster = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextTankbusterIn, float.MaxValue, "Timeline.NextTankbusterIn"));
 			DataCenter.BMRNextKnockbackIn = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextKnockbackIn, float.MaxValue, "Timeline.NextKnockbackIn"));
-			DataCenter.BMRNextDowntimeIn = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextDowntimeIn, float.MaxValue, "Timeline.NextDowntimeIn"));
+			DataCenter.BMRNextDowntimeIn = NormalizeDowntimeStart(SafeCall(BMRTimeline_IPCSubscriber.NextDowntimeIn, float.MaxValue, "Timeline.NextDowntimeIn"));
 			DataCenter.BMRNextDowntimeEndIn = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextDowntimeEndIn, float.MaxValue, "Timeline.NextDowntimeEndIn"));
 			DataCenter.BMRNextVulnerableIn = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextVulnerableIn, float.MaxValue, "Timeline.NextVulnerableIn"));
 			DataCenter.BMRNextVulnerableEndIn = NormalizeTimer(SafeCall(BMRTimeline_IPCSubscriber.NextVulnerableEndIn, float.MaxValue, "Timeline.NextVulnerableEndIn"));

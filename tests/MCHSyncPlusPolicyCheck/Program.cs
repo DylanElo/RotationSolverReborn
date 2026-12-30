@@ -746,6 +746,24 @@ Check("dungeon trash reserves Wildfire", false,
 Check("dungeon boss permits Wildfire", true,
 	shouldUseWildfire.Invoke(null, [true, true, true, false, true])!);
 
+var shouldJoin = Method(policy, "ShouldJoinRunningHypercharge");
+bool Join(bool enabled, bool commit, byte stacks, bool fullMetal, bool downtime)
+	=> (bool)shouldJoin.Invoke(null, [enabled, commit, stacks, fullMetal, downtime])!;
+Check("Wildfire joins a Hypercharge with no shot spent", true, Join(true, true, 5, false, false));
+Check("Wildfire joins after one shot when Full Metal Field is to come", true, Join(true, true, 4, true, false));
+Check("Wildfire does not join after one shot without Full Metal Field", false, Join(true, true, 4, false, false));
+Check("Wildfire does not join a half-spent Hypercharge", false, Join(true, true, 3, true, false));
+Check("Wildfire waits for the gate to commit", false, Join(true, false, 5, true, false));
+Check("Wildfire does not join ahead of downtime", false, Join(true, true, 5, true, true));
+Check("the after-Full-Metal setting is left alone", false, Join(false, true, 5, true, false));
+
+var downtimeStart = Method(assembly.GetType("RotationSolver.Updaters.BossModUpdater", true)!, "NormalizeDowntimeStart");
+float Downtime(float value) => (float)downtimeStart.Invoke(null, [value])!;
+Check("an overdue downtime reads as about to start", true, Downtime(-0.4f) is > 0f and < 0.1f && Downtime(0f) is > 0f and < 0.1f);
+Check("a long-overdue downtime is unknown", float.MaxValue, Downtime(-3f));
+Check("an upcoming downtime is unchanged", 12.5f, Downtime(12.5f));
+Check("no downtime stays unknown", float.MaxValue, Downtime(float.MaxValue));
+
 var shouldUseHypercharge = Method(policy, "ShouldUseHypercharge");
 Check("Full Metal hold blocks Hypercharge below cap", false, shouldUseHypercharge.Invoke(null, [false, false, false, false, true, false, false, false])!);
 Check("Heat 100 breaks the Full Metal hold", true, shouldUseHypercharge.Invoke(null, [false, false, false, false, true, true, false, false])!);
