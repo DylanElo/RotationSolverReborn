@@ -20,7 +20,7 @@ void Check(uint id, float remaining, bool expected)
 	if (actual != expected) throw new Exception($"Status {id}, {remaining}s: expected {expected}, got {actual}");
 	checks++;
 }
-foreach (uint id in new uint[] { 4747, 4748, 4759, 4760, 4751, 4976 })
+foreach (uint id in new uint[] { 4747, 4748, 4759, 4760, 4751, 4976, 5546 })
 {
 	Check(id, 32f, false);
 	Check(id, 7f, false);
