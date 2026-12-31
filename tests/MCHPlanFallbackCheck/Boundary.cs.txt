@@ -19,7 +19,8 @@ class MCH_SyncPlus {
  public int _activeAnchorJobs=2,_expectedAnchorJobs=2;
  public float FinalKillIn=float.NaN,EncounterTime=60,DowntimeIn=float.MaxValue,SecondsInPartyBurst,OverlapWait=6;
  public bool TimelineEnabled=true,BMRActive,HasPartyBurstSources=true,AutomaticDungeon,TargetDying,TargetEndsBeforeWildfirePayload;
- public bool IsCurrentTargetBoss=true,WildfireTargetAllowed=true,_dungeonBossEncounter;
+ public bool IsCurrentTargetBoss=true,WildfireTargetAllowed=true;
+ public DungeonState _dungeon=new(); public class DungeonState {public bool BossEncounter;}
  public bool PaddingFatebreaker;
  public bool IsDead;public float RaidBuffWaitLimit=60f;float _interruptionStartedAt=-1f;
  public bool WaitForPandoraBarrel,P2OpeningBuffTail; public bool FatebreakerPaddingWithin(float s)=>false; private protected virtual float? BarrelPreparationIn => null;

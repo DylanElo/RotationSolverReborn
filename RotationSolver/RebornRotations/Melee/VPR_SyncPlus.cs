@@ -13,7 +13,6 @@ namespace RotationSolver.RebornRotations.Melee;
 	Description = "Encounter-aware Viper burst using BossMod timelines when available, with safe raid-buff synchronization and Reawaken/Serpent Offering pooling.")]
 public sealed class VPR_SyncPlus : VPR_Reborn
 {
-	private const float DungeonBossCombatFallback = 90f;
 	private const float PartyBurstCycle = 120f;
 	private const float ReawakenExecutionWindow = VPRSyncPlusPolicy.MinimumReawakenWindow;
 
@@ -95,12 +94,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	private bool _lastPartyBuffScanInCombat;
 	private int _lastPartyBuffScanVersion = -1;
 	private ulong _lastPartyBuffScanTarget;
-	private uint _dungeonTerritory;
-	private bool _dungeonWasInCombat;
-	private bool _dungeonBossEncounter;
-	private bool _dungeonBossCompleted;
-	private bool _bankDungeonBurst;
-	private string _lastDungeonLogState = string.Empty;
+	private readonly SyncDungeonTracker _dungeon = new("[VPR Sync] Dungeon state: ", "Reawaken");
 	private int _activePartyBuffs;
 	private int _expectedPartyBuffsCount;
 	private bool _anchorJobActive;
@@ -166,8 +160,8 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	private bool DowntimeWithin(float seconds) => TimelineEnabled && BMRDowntimeWithin(seconds);
 
 	private bool ProtectNextDungeonBossBurst => AutomaticDungeon
-		&& _dungeonBossCompleted
-		&& !_dungeonBossEncounter
+		&& _dungeon.BossCompleted
+		&& !_dungeon.BossEncounter
 		&& !IsCurrentTargetBoss
 		&& SerpentsIrePvE.EnoughLevel
 		&& SerpentsIrePvE.Cooldown.WillHaveOneCharge(30f);
@@ -179,9 +173,9 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			UpdateDungeonTracker();
 			return VPRSyncPlusPolicy.ShouldReserve(
 				IsBurst,
-				AutomaticDungeon && _bankDungeonBurst,
+				AutomaticDungeon && _dungeon.BankBurst,
 				ProtectNextDungeonBossBurst,
-				_dungeonBossEncounter || IsCurrentTargetBoss);
+				_dungeon.BossEncounter || IsCurrentTargetBoss);
 		}
 	}
 
@@ -291,7 +285,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			if (!VPRSyncPlusPolicy.ShouldExpectPartyBuff(EncounterTime, _observedPartyBuffs.Contains(buff))) continue;
 			if (!_learnedBuffWindows.TryGetValue(buff, out var observed)) return [];
 			if (buff.Type == StatusType.Debuff && observed.Target != (SchedulerTarget?.GameObjectId ?? 0)) return [];
-			if (PartyBuffRemaining(buff) is > 0f and float remaining)
+			if (SyncPartyBuffs.Remaining(buff, SchedulerTarget, Player != null) is > 0f and float remaining)
 				result.Add(new(0f, remaining));
 			else
 			{
@@ -807,168 +801,49 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		_lastPartyBuffScanInCombat = InCombat;
 		_lastPartyBuffScanVersion = buffsVersion;
 		_lastPartyBuffScanTarget = targetId;
-		var anchorJob = AnchorJob == VPRSyncPlusAnchorJob.Automatic ? null : AnchorJob.ToString();
-		var anchorJobActive = false;
-		var active = 0;
-		var expected = 0;
-		var ninjaActive = false;
-		var ninjaExpected = false;
-		var shortestActiveRemaining = float.MaxValue;
-		var names = new List<string>(Buffs.Count);
-		var activeJobs = new HashSet<string>();
-		var expectedJobs = new HashSet<string>();
-
-		for (var index = 0; index < Buffs.Count; index++)
-		{
-			var buff = Buffs[index];
-			var anchorActive = IsPartyBuffActive(buff);
-			var isActive = buff.Type == StatusType.Buff ? anchorActive
-				: SchedulerTarget?.HasStatus(false, buff.Ids) == true;
-			if (InCombat && anchorActive) _ = _observedPartyBuffs.Add(buff);
-			var shouldExpect = VPRSyncPlusPolicy.ShouldExpectPartyBuff(
-				encounterTime, _observedPartyBuffs.Contains(buff));
-			if (shouldExpect) names.Add($"{buff.JobAbbr} {buff.Name}");
-
-			if (shouldExpect) expectedJobs.Add(buff.JobAbbr);
-			if (anchorActive)
+		var scan = SyncPartyBuffs.Scan(Buffs, SchedulerTarget, CurrentTarget, HostileTarget, Player != null, InCombat,
+			AnchorJob == VPRSyncPlusAnchorJob.Automatic ? null : AnchorJob.ToString(), _observedPartyBuffs,
+			observed => VPRSyncPlusPolicy.ShouldExpectPartyBuff(encounterTime, observed),
+			(buff, remaining) =>
 			{
-				activeJobs.Add(buff.JobAbbr);
-				anchorJobActive |= anchorJob is not null
-					&& string.Equals(buff.JobAbbr, anchorJob, StringComparison.OrdinalIgnoreCase);
-			}
-			if (isActive)
+			if (InCombat && remaining > 0f)
 			{
-				var remaining = PartyBuffRemaining(buff);
-				if (InCombat && remaining > 0f)
-				{
-					if (!_learnedBuffWindows.TryGetValue(buff, out var learned)
-						|| encounterTime > learned.Start + learned.Duration + 1f
-						|| (buff.Type == StatusType.Debuff && learned.Target != targetId))
-						_learnedBuffWindows[buff] = new(encounterTime, remaining, buff.Type == StatusType.Buff ? 0 : targetId);
-					else
-						_learnedBuffWindows[buff] = learned with { Duration = Math.Max(learned.Duration, encounterTime - learned.Start + remaining) };
-				}
-				shortestActiveRemaining = Math.Min(shortestActiveRemaining, PartyBuffRemaining(buff));
+				if (!_learnedBuffWindows.TryGetValue(buff, out var learned)
+					|| encounterTime > learned.Start + learned.Duration + 1f
+					|| (buff.Type == StatusType.Debuff && learned.Target != targetId))
+					_learnedBuffWindows[buff] = new(encounterTime, remaining, buff.Type == StatusType.Buff ? 0 : targetId);
+				else
+					_learnedBuffWindows[buff] = learned with { Duration = Math.Max(learned.Duration, encounterTime - learned.Start + remaining) };
 			}
+			});
 
-			if (buff.JobAbbr == "NIN")
-			{
-				ninjaActive |= isActive;
-				ninjaExpected |= shouldExpect;
-				continue;
-			}
+		_activePartyBuffs = scan.Active;
+		_expectedPartyBuffsCount = scan.Expected;
+		_anchorJobActive = scan.AnchorJobActive;
+		_activeAnchorJobs = scan.ActiveAnchorJobs;
+		_expectedAnchorJobs = scan.ExpectedAnchorJobs;
+		_shortestActivePartyBuffRemaining = scan.ShortestActiveRemaining;
 
-			if (!shouldExpect) continue;
-			expected++;
-			if (isActive) active++;
-		}
-		if (ninjaExpected)
-		{
-			expected++;
-			if (ninjaActive) active++;
-		}
-
-		_activePartyBuffs = active;
-		_expectedPartyBuffsCount = expected;
-		_anchorJobActive = anchorJobActive;
-		_activeAnchorJobs = activeJobs.Count;
-		_expectedAnchorJobs = expectedJobs.Count;
-		_shortestActivePartyBuffRemaining = shortestActiveRemaining;
-
-		var expectedNames = string.Join(", ", names);
+		// The scan-cache guard above only skips redundant work; whether to log is decided here,
+		// by comparing the actual result, not a proxy for it.
+		var expectedNames = scan.ExpectedNames;
 		if (expectedNames == _expectedPartyBuffs) return;
 
 		_expectedPartyBuffs = expectedNames;
 		Svc.Log.Info($"[VPR Sync] Watching party buffs: {(expectedNames.Length == 0 ? "none; personal burst" : expectedNames)}");
 	}
 
-	private static IBattleChara? FindDebuffCarrier(StatusInfo buff)
-	{
-		if (CurrentTarget?.HasStatus(false, buff.Ids) == true) return CurrentTarget;
-		if (HostileTarget?.HasStatus(false, buff.Ids) == true) return HostileTarget;
-
-		var hostiles = DataCenter.AllHostileTargets;
-		for (var index = 0; index < hostiles.Count; index++)
-		{
-			var hostile = hostiles[index];
-			if (hostile.IsBossFromIcon() && hostile.HasStatus(false, buff.Ids)) return hostile;
-		}
-		return null;
-	}
-
-	private static bool IsPartyBuffActive(StatusInfo buff)
-		=> buff.Type == StatusType.Buff
-			? Player != null && StatusHelper.PlayerHasStatus(false, buff.Ids)
-			: FindDebuffCarrier(buff) != null;
-
-	private float PartyBuffRemaining(StatusInfo buff)
-	{
-		if (buff.Type == StatusType.Buff)
-		{
-			return Player == null ? 0f : StatusHelper.PlayerStatusTime(false, buff.Ids);
-		}
-		return SchedulerTarget?.StatusTime(false, buff.Ids) ?? 0f;
-	}
-
+	/// <summary>
+	/// True when the live buffs look like a raid burst rather than one job using a cooldown off cycle; only such a
+	/// window may move the anchor. Reads what <see cref="UpdateExpectedPartyBuffs"/> last found.
+	/// </summary>
 	private bool IsAnchorWorthy()
 		=> AnchorJob != VPRSyncPlusAnchorJob.Automatic
 			? _anchorJobActive
 			: VPRSyncPlusPolicy.IsSignificantPartyBurst(_activeAnchorJobs, _expectedAnchorJobs);
 
 	private void UpdateDungeonTracker()
-	{
-		if (!AutomaticDungeon)
-		{
-			_dungeonTerritory = 0;
-			_dungeonWasInCombat = InCombat;
-			_dungeonBossEncounter = false;
-			_dungeonBossCompleted = false;
-			_bankDungeonBurst = false;
-			_lastDungeonLogState = string.Empty;
-			return;
-		}
-
-		if (_dungeonTerritory != DataCenter.TerritoryID)
-		{
-			_dungeonTerritory = DataCenter.TerritoryID;
-			_dungeonWasInCombat = InCombat;
-			_dungeonBossEncounter = IsCurrentTargetBoss;
-			_dungeonBossCompleted = false;
-			_bankDungeonBurst = false;
-			LogDungeonState(_dungeonBossEncounter
-				? "boss detected; full burst allowed"
-				: "first trash burst allowed; Reawaken reserved for boss");
-		}
-
-		if (InCombat && IsCurrentTargetBoss)
-		{
-			_dungeonBossEncounter = true;
-			LogDungeonState("boss detected; full burst allowed");
-		}
-		else if (InCombat && EncounterTime >= DungeonBossCombatFallback)
-		{
-			_dungeonBossEncounter = true;
-			LogDungeonState("long combat; treating as a boss despite no boss icon");
-		}
-		else if (!InCombat && _dungeonWasInCombat)
-		{
-			_dungeonBossCompleted |= _dungeonBossEncounter;
-			_bankDungeonBurst = !_dungeonBossEncounter;
-			LogDungeonState(_bankDungeonBurst
-				? "trash combat ended; banking until boss"
-				: "boss combat ended; next trash burst allowed");
-			_dungeonBossEncounter = false;
-		}
-
-		_dungeonWasInCombat = InCombat;
-	}
-
-	private void LogDungeonState(string state)
-	{
-		if (_lastDungeonLogState == state) return;
-		_lastDungeonLogState = state;
-		Svc.Log.Info($"[VPR Sync] Dungeon state: {state}");
-	}
+		=> _dungeon.Update(AutomaticDungeon, DataCenter.TerritoryID, InCombat, IsCurrentTargetBoss, EncounterTime);
 
 	private string _lastRotationState = string.Empty;
 	private void LogRotationState()

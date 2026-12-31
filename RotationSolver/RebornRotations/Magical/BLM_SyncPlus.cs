@@ -13,7 +13,6 @@ namespace RotationSolver.RebornRotations.Magical;
 	Description = "Encounter-aware Black Mage burst using BossMod timelines when available, with safe raid-buff synchronization, Manafont alignment, Ley Lines scheduling, and cast interruption protection.")]
 public sealed class BLM_SyncPlus : BLM_Reborn
 {
-	private const float DungeonBossCombatFallback = 90f;
 	private const float PartyBurstCycle = BLMSyncPlusPolicy.PartyBurstCycle;
 	private const float BurstPayloadWindow = 12f;
 	private const float CastInterruptionWindow = 3.0f;
@@ -95,12 +94,7 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 	private bool _lastPartyBuffScanInCombat;
 	private int _lastPartyBuffScanVersion = -1;
 	private ulong _lastPartyBuffScanTarget;
-	private uint _dungeonTerritory;
-	private bool _dungeonWasInCombat;
-	private bool _dungeonBossEncounter;
-	private bool _dungeonBossCompleted;
-	private bool _bankDungeonBurst;
-	private string _lastDungeonLogState = string.Empty;
+	private readonly SyncDungeonTracker _dungeon = new("[BLM Sync] Dungeon: ", "Manafont");
 	private int _activePartyBuffs;
 	private int _expectedPartyBuffsCount;
 	private bool _anchorJobActive;
@@ -166,8 +160,8 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 	private float VulnerableEndIn => TimelineEnabled ? BMRVulnerableEndIn : float.MaxValue;
 
 	private bool ProtectNextDungeonBossBurst => AutomaticDungeon
-		&& _dungeonBossCompleted
-		&& !_dungeonBossEncounter
+		&& _dungeon.BossCompleted
+		&& !_dungeon.BossEncounter
 		&& !IsCurrentTargetBoss
 		&& ManafontPvE.EnoughLevel
 		&& ManafontPvE.Cooldown.WillHaveOneCharge(30f);
@@ -179,9 +173,9 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 			UpdateDungeonTracker();
 			return BLMSyncPlusPolicy.ShouldReserve(
 				IsBurst,
-				AutomaticDungeon && _bankDungeonBurst,
+				AutomaticDungeon && _dungeon.BankBurst,
 				ProtectNextDungeonBossBurst,
-				_dungeonBossEncounter || IsCurrentTargetBoss);
+				_dungeon.BossEncounter || IsCurrentTargetBoss);
 		}
 	}
 
@@ -496,159 +490,37 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 		_lastPartyBuffScanInCombat = InCombat;
 		_lastPartyBuffScanVersion = buffsVersion;
 		_lastPartyBuffScanTarget = targetId;
-		var anchorJob = AnchorJob == BLMSyncPlusAnchorJob.Automatic ? null : AnchorJob.ToString();
-		var anchorJobActive = false;
-		var active = 0;
-		var expected = 0;
-		var ninjaActive = false;
-		var ninjaExpected = false;
-		var shortestActiveRemaining = float.MaxValue;
-		var names = new List<string>(Buffs.Count);
-		var activeJobs = new HashSet<string>();
-		var expectedJobs = new HashSet<string>();
+		var scan = SyncPartyBuffs.Scan(Buffs, SchedulerTarget, CurrentTarget, HostileTarget, Player != null, InCombat,
+			AnchorJob == BLMSyncPlusAnchorJob.Automatic ? null : AnchorJob.ToString(), _observedPartyBuffs,
+			observed => BLMSyncPlusPolicy.ShouldExpectPartyBuff(encounterTime, observed));
 
-		for (var index = 0; index < Buffs.Count; index++)
-		{
-			var buff = Buffs[index];
-			var anchorActive = IsPartyBuffActive(buff);
-			// A raid debuff on another boss still marks the burst, but only one on our target raises our damage.
-			var isActive = buff.Type == StatusType.Buff ? anchorActive
-				: SchedulerTarget?.HasStatus(false, buff.Ids) == true;
-			if (InCombat && anchorActive) _ = _observedPartyBuffs.Add(buff);
-			var shouldExpect = BLMSyncPlusPolicy.ShouldExpectPartyBuff(
-				encounterTime, _observedPartyBuffs.Contains(buff));
-			if (shouldExpect) names.Add($"{buff.JobAbbr} {buff.Name}");
+		_activePartyBuffs = scan.Active;
+		_expectedPartyBuffsCount = scan.Expected;
+		_anchorJobActive = scan.AnchorJobActive;
+		_activeAnchorJobs = scan.ActiveAnchorJobs;
+		_expectedAnchorJobs = scan.ExpectedAnchorJobs;
+		_shortestActivePartyBuffRemaining = scan.ShortestActiveRemaining;
 
-			if (shouldExpect) expectedJobs.Add(buff.JobAbbr);
-			if (anchorActive)
-			{
-				activeJobs.Add(buff.JobAbbr);
-				anchorJobActive |= anchorJob is not null
-					&& string.Equals(buff.JobAbbr, anchorJob, StringComparison.OrdinalIgnoreCase);
-			}
-			if (isActive)
-			{
-				shortestActiveRemaining = Math.Min(shortestActiveRemaining, PartyBuffRemaining(buff));
-			}
-
-			if (buff.JobAbbr == "NIN")
-			{
-				ninjaActive |= isActive;
-				ninjaExpected |= shouldExpect;
-				continue;
-			}
-
-			if (!shouldExpect) continue;
-			expected++;
-			if (isActive) active++;
-		}
-		if (ninjaExpected)
-		{
-			expected++;
-			if (ninjaActive) active++;
-		}
-
-		_activePartyBuffs = active;
-		_expectedPartyBuffsCount = expected;
-		_anchorJobActive = anchorJobActive;
-		_activeAnchorJobs = activeJobs.Count;
-		_expectedAnchorJobs = expectedJobs.Count;
-		_shortestActivePartyBuffRemaining = shortestActiveRemaining;
-
-		var expectedNames = string.Join(", ", names);
+		// The scan-cache guard above only skips redundant work; whether to log is decided here,
+		// by comparing the actual result, not a proxy for it.
+		var expectedNames = scan.ExpectedNames;
 		if (expectedNames == _expectedPartyBuffs) return;
 
 		_expectedPartyBuffs = expectedNames;
 		Svc.Log.Info($"[BLM Sync] Watching party buffs: {(expectedNames.Length == 0 ? "none; personal burst" : expectedNames)}");
 	}
 
-	private static IBattleChara? FindDebuffCarrier(StatusInfo buff)
-	{
-		if (CurrentTarget?.HasStatus(false, buff.Ids) == true) return CurrentTarget;
-		if (HostileTarget?.HasStatus(false, buff.Ids) == true) return HostileTarget;
-
-		var hostiles = DataCenter.AllHostileTargets;
-		for (var index = 0; index < hostiles.Count; index++)
-		{
-			var hostile = hostiles[index];
-			if (hostile.IsBossFromIcon() && hostile.HasStatus(false, buff.Ids)) return hostile;
-		}
-		return null;
-	}
-
-	private static bool IsPartyBuffActive(StatusInfo buff)
-		=> buff.Type == StatusType.Buff
-			? Player != null && StatusHelper.PlayerHasStatus(false, buff.Ids)
-			: FindDebuffCarrier(buff) != null;
-
-	private float PartyBuffRemaining(StatusInfo buff)
-	{
-		if (buff.Type == StatusType.Buff)
-		{
-			return Player == null ? 0f : StatusHelper.PlayerStatusTime(false, buff.Ids);
-		}
-		return SchedulerTarget?.StatusTime(false, buff.Ids) ?? 0f;
-	}
-
+	/// <summary>
+	/// True when the live buffs look like a raid burst rather than one job using a cooldown off cycle; only such a
+	/// window may move the anchor. Reads what <see cref="UpdateExpectedPartyBuffs"/> last found.
+	/// </summary>
 	private bool IsAnchorWorthy()
 		=> AnchorJob != BLMSyncPlusAnchorJob.Automatic
 			? _anchorJobActive
 			: BLMSyncPlusPolicy.IsSignificantPartyBurst(_activeAnchorJobs, _expectedAnchorJobs);
 
 	private void UpdateDungeonTracker()
-	{
-		if (!AutomaticDungeon)
-		{
-			_dungeonTerritory = 0;
-			_dungeonWasInCombat = InCombat;
-			_dungeonBossEncounter = false;
-			_dungeonBossCompleted = false;
-			_bankDungeonBurst = false;
-			_lastDungeonLogState = string.Empty;
-			return;
-		}
-
-		if (_dungeonTerritory != DataCenter.TerritoryID)
-		{
-			_dungeonTerritory = DataCenter.TerritoryID;
-			_dungeonWasInCombat = InCombat;
-			_dungeonBossEncounter = IsCurrentTargetBoss;
-			_dungeonBossCompleted = false;
-			_bankDungeonBurst = false;
-			LogDungeonState(_dungeonBossEncounter
-				? "boss detected; full burst allowed"
-				: "first trash burst allowed; Manafont reserved for boss");
-		}
-
-		if (InCombat && IsCurrentTargetBoss)
-		{
-			_dungeonBossEncounter = true;
-			LogDungeonState("boss detected; full burst allowed");
-		}
-		else if (InCombat && EncounterTime >= DungeonBossCombatFallback)
-		{
-			_dungeonBossEncounter = true;
-			LogDungeonState("long combat; treating as a boss despite no boss icon");
-		}
-		else if (!InCombat && _dungeonWasInCombat)
-		{
-			_dungeonBossCompleted |= _dungeonBossEncounter;
-			_bankDungeonBurst = !_dungeonBossEncounter;
-			LogDungeonState(_bankDungeonBurst
-				? "trash combat ended; banking until boss"
-				: "boss combat ended; next trash burst allowed");
-			_dungeonBossEncounter = false;
-		}
-
-		_dungeonWasInCombat = InCombat;
-	}
-
-	private void LogDungeonState(string message)
-	{
-		if (_lastDungeonLogState == message) return;
-		_lastDungeonLogState = message;
-		Svc.Log.Info($"[BLM Sync] Dungeon: {message}");
-	}
+		=> _dungeon.Update(AutomaticDungeon, DataCenter.TerritoryID, InCombat, IsCurrentTargetBoss, EncounterTime);
 
 	private void LogDecisionChange(BLMSyncPlusDecision from, BLMSyncPlusDecision to)
 	{

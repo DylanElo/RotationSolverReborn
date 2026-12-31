@@ -15,6 +15,7 @@
     <Compile Include="$(BrdRotationSource)" Link="Prod/BRD_Reborn.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/Ranged/BRD_Plan.cs" Link="Prod/BRD_Plan.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/FRUPad.cs" Link="Prod/FRUPad.cs" />
+    <Compile Include="../../RotationSolver/RebornRotations/Shared/SyncTracking.cs" Link="Prod/SyncTracking.cs" />
     <Compile Include="../../RotationSolver/Rotations/Ranged/Machinist/MachinistRotation.cs" Link="Prod/MachinistRotation.cs" />
     <Compile Include="$(MchRebornRotationSource)" Link="Prod/MCH_Reborn.cs" />
     <Compile Include="$(MchSyncRotationSource)" Link="Prod/MCH_SyncPlus.cs" />
