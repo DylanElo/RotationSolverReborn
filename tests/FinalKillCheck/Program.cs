@@ -50,8 +50,14 @@ public static class Rotation
         Check(FinalKillIn == 17f, "the biggest boss dying is still the final kill");
         HostileTarget = add; add.BaseId = 0x45AF; DataCenter.IsInFRU = true;
         Check(FinalKillIn == 17f, "FRU keeps Pandora as its final kill");
-        DataCenter.IsInFRU = false; DataCenter.IsInDMU = true; add.BaseId = 0x482B;
-        Check(float.IsNaN(FinalKillIn), "DMU's P4 Kefka dying is not the final kill");
+        DataCenter.IsInFRU = false; DataCenter.IsInDMU = true;
+        foreach (var oid in new uint[] { 0x4C30, 0x4C32, 0x4C34, 0x4C35, 0x482B })
+        {
+            add.BaseId = oid;
+            // Isolate the phase guard from BiggerBossAlive so the test cannot pass for the wrong reason.
+            boss.CurrentHp = 0;
+            Check(float.IsNaN(FinalKillIn), $"DMU intermediate boss {oid:X} dying is not the final kill");
+        }
         add.BaseId = 0x4C37; boss.CurrentHp = 0;
         Check(FinalKillIn == 17f, "DMU's last Kefka is the final kill");
         DataCenter.IsInDMU = false; add.Boss = false;

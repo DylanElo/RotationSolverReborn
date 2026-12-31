@@ -23,7 +23,14 @@ internal sealed record FightProfile(
 	public static readonly FightProfile Synthetic = new("Synthetic", "Synthetic", 1, TerritoryContentType.Raids,
 		[("P1", [1u])], new() { [1u] = 5f }, CheckRange: false);
 
-	private static readonly FightProfile[] All = [Fru, M11S, Synthetic];
+	// DMU ids/radii from BMR DMUEnums.cs, territory from RSR DataCenter.Territory.cs.
+	// P3's other visual Kefka and P4's Neo Exdeath/Chaos are not asserted targetable.
+	// No movement or range certification: synthetic actors use invented in-range positions.
+	public static readonly FightProfile Dmu = new("DMU", "DMU", 1363, TerritoryContentType.UltimateRaids,
+		[("P1", [0x4C30]), ("P2", [0x4C32]), ("P3", [0x4C34, 0x4C35]), ("P4", [0x482B]), ("P5", [0x4C37])],
+		new() { [0x4C30] = 6f, [0x4C32] = 6.02f, [0x4C34] = 6f, [0x4C35] = 3.8f, [0x482B] = 6f, [0x4C37] = 8.01f }, CheckRange: false);
+
+	private static readonly FightProfile[] All = [Fru, M11S, Dmu, Synthetic];
 
 	/// <summary>The fight whose bosses the log contains, or null when there is no profile for it.</summary>
 	public static FightProfile? Find(Timeline timeline)

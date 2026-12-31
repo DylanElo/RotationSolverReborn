@@ -17,6 +17,12 @@ using RotationSolver.RebornRotations.Ranged;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
+if (args.Contains("--check-dmu-full-replay"))
+{
+	DmuFullReplayCheck.Run();
+	return 0;
+}
+
 if (args.Contains("--check-dmu-mch-sim"))
 {
 	DmuMchSimCheck.Run();

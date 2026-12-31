@@ -66,6 +66,12 @@ jobs:
           python "$gate/replay_gate.py" --dll tests/FightSim/bin/Release/net10.0/FightSim.dll --source-commit $env:GITHUB_SHA --report replay-regression-report.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Run offline synthetic DMU Machinist replay gate
+        shell: pwsh
+        run: |
+          python tests/FightSim/replay_gate/dmu_gate.py --dll tests/FightSim/bin/Release/net10.0/FightSim.dll --source-commit $env:GITHUB_SHA --report dmu-regression-report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Run offline VPR policy replay regression gate
         if: success() || failure()
         shell: pwsh
@@ -83,4 +89,5 @@ jobs:
           path: |
             replay-regression-report.json
             vpr-regression-report.json
+            dmu-regression-report.json
           if-no-files-found: warn
