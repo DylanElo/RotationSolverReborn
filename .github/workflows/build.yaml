@@ -40,7 +40,7 @@ jobs:
 
       - name: Run Rotation Checks
         run: |
-          # FightSim and VPRLogReplay need fight data that is not in the repository.
+          # FightSim runs in its own historical replay gate below; VPRLogReplay runs in its own anonymized policy replay gate.
           $checks = Get-ChildItem tests -Directory | Where-Object { $_.Name -notin 'FightSim', 'VPRLogReplay' }
           $failed = @()
           foreach ($check in $checks) {
@@ -49,3 +49,38 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $failed += $check.Name }
           }
           if ($failed) { throw "Failed checks: $($failed -join ', ')" }
+
+      - name: Set up Python for historical replay gate
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Run offline historical replay regression gate
+        shell: pwsh
+        run: |
+          $gate = 'tests/FightSim/replay_gate'
+          python -m unittest discover -s $gate -p 'test_*.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build tests/FightSim/FightSim.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python "$gate/replay_gate.py" --dll tests/FightSim/bin/Release/net10.0/FightSim.dll --source-commit $env:GITHUB_SHA --report replay-regression-report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run offline VPR policy replay regression gate
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          dotnet build tests/VPRLogReplay/VPRLogReplay.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/FightSim/replay_gate/vpr_gate.py --dll tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll --source-commit $env:GITHUB_SHA --report vpr-regression-report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload historical replay report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: historical-replay-report
+          path: |
+            replay-regression-report.json
+            vpr-regression-report.json
+          if-no-files-found: warn

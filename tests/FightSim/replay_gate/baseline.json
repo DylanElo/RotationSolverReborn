@@ -1,0 +1,1429 @@
+{
+  "cases": {
+    "FRU-BLM-02": {
+      "fixtureSha256": "49e675144f6a8512eb0690ca579fc4ee22353d8a66c02831d162b369de9492e2",
+      "hpChecks": [
+        "P2 Usurper 17.28 % 17.67 % 2.33 pass",
+        "P3 Oracle 17.24 % 17.52 % 2.48 pass"
+      ],
+      "job": "BLM",
+      "reference": {
+        "phase": [
+          3723702.2092,
+          5422010.2966,
+          5035797.4436,
+          2444986.7489,
+          9032441.4833
+        ],
+        "total": 23026.7718
+      },
+      "rotation": "BLM_SyncPlus",
+      "seeds": [
+        {
+          "applicationSha256": "753209d712c42fb83e2debe8bd08a9fafb08ceca6026bdceca49e62a1c81f249",
+          "applications": 625,
+          "byAction": {
+            "BlizzardIII": 499049.9648,
+            "BlizzardIV": 511347.4062,
+            "Despair": 1575134.2539,
+            "FireIII": 1017156.668,
+            "FireIV": 9560317.4023,
+            "FlareStar": 2893893.1797,
+            "HighThunder": 2867510.6084,
+            "Paradox": 2612683.8203,
+            "Shot": 0,
+            "Xenoglossy": 4966162.1797
+          },
+          "castSha256": "8e92e2ded09dc7280b4e36c8439fa9593c4669eb9a75a687407bb2822c1f5b33",
+          "casts": 458,
+          "phase": [
+            4052285.7119,
+            5075911.5308,
+            4952205.8154,
+            3696338.9316,
+            8726513.4937
+          ],
+          "seed": 0,
+          "total": 23784.4767
+        },
+        {
+          "applicationSha256": "753209d712c42fb83e2debe8bd08a9fafb08ceca6026bdceca49e62a1c81f249",
+          "applications": 625,
+          "byAction": {
+            "BlizzardIII": 499049.9648,
+            "BlizzardIV": 511347.4062,
+            "Despair": 1575134.2539,
+            "FireIII": 1017156.668,
+            "FireIV": 9560317.4023,
+            "FlareStar": 2893893.1797,
+            "HighThunder": 2867510.6084,
+            "Paradox": 2612683.8203,
+            "Shot": 0,
+            "Xenoglossy": 4966162.1797
+          },
+          "castSha256": "8e92e2ded09dc7280b4e36c8439fa9593c4669eb9a75a687407bb2822c1f5b33",
+          "casts": 458,
+          "phase": [
+            4052285.7119,
+            5075911.5308,
+            4952205.8154,
+            3696338.9316,
+            8726513.4937
+          ],
+          "seed": 1,
+          "total": 23784.4767
+        }
+      ]
+    },
+    "FRU-BLM-03": {
+      "fixtureSha256": "d2ed4f469558f87bffbcae0e11b269f06ce6545ff3c34ac5d4e787d380d738f0",
+      "hpChecks": [
+        "P2 Usurper 16.19 % 16.47 % 3.53 pass",
+        "P3 Oracle 18.88 % 19.07 % 0.93 pass"
+      ],
+      "job": "BLM",
+      "reference": {
+        "phase": [
+          3804207.424,
+          5302043.9608,
+          4820589.7304,
+          2645994.7769,
+          8773878.4101
+        ],
+        "total": 22550.4772
+      },
+      "rotation": "BLM_SyncPlus",
+      "seeds": [
+        {
+          "applicationSha256": "ce4f96689518fd033060b89f3d943efd5e81bf2973ab99821511ed80eb6ecfe6",
+          "applications": 649,
+          "byAction": {
+            "BlizzardIII": 409519.3828,
+            "BlizzardIV": 469138.5508,
+            "Despair": 1347895.668,
+            "FireIII": 1013274.1641,
+            "FireIV": 9423233.6973,
+            "FlareStar": 2890438.4102,
+            "HighThunder": 3133642.3882,
+            "Paradox": 2268654.3047,
+            "Shot": 0,
+            "Xenoglossy": 5347010.0312
+          },
+          "castSha256": "388dd5c8d8588f181e0bd7b66e6e7cb1f566af5047cd17d7f9d2f8da6a64b0ca",
+          "casts": 466,
+          "phase": [
+            3898297.2002,
+            5024097.2485,
+            4763174.9062,
+            3853463.9551,
+            8763773.2871
+          ],
+          "seed": 0,
+          "total": 23401.0938
+        },
+        {
+          "applicationSha256": "ce4f96689518fd033060b89f3d943efd5e81bf2973ab99821511ed80eb6ecfe6",
+          "applications": 649,
+          "byAction": {
+            "BlizzardIII": 409519.3828,
+            "BlizzardIV": 469138.5508,
+            "Despair": 1347895.668,
+            "FireIII": 1013274.1641,
+            "FireIV": 9423233.6973,
+            "FlareStar": 2890438.4102,
+            "HighThunder": 3133642.3882,
+            "Paradox": 2268654.3047,
+            "Shot": 0,
+            "Xenoglossy": 5347010.0312
+          },
+          "castSha256": "388dd5c8d8588f181e0bd7b66e6e7cb1f566af5047cd17d7f9d2f8da6a64b0ca",
+          "casts": 466,
+          "phase": [
+            3898297.2002,
+            5024097.2485,
+            4763174.9062,
+            3853463.9551,
+            8763773.2871
+          ],
+          "seed": 1,
+          "total": 23401.0938
+        }
+      ]
+    },
+    "FRU-BLM-04": {
+      "fixtureSha256": "d20fa9e7a88b2c755b684f2c4e9ab9f6c8365260046c10c48439658c7f008f85",
+      "hpChecks": [
+        "P2 Usurper 15.91 % 15.89 % 4.11 pass",
+        "P3 Oracle 13.11 % 12.60 % 7.40 pass"
+      ],
+      "job": "BLM",
+      "reference": {
+        "phase": [
+          3790176.3205,
+          4904960.6182,
+          4579982.1972,
+          2574679.7114,
+          8449965.9612
+        ],
+        "total": 21644.2537
+      },
+      "rotation": "BLM_SyncPlus",
+      "seeds": [
+        {
+          "applicationSha256": "de2ed1b302973215b8db6c9f92ab2fc5e7c3a1bd4ff564484bc43616e771881a",
+          "applications": 625,
+          "byAction": {
+            "BlizzardIII": 409127.2773,
+            "BlizzardIV": 456264.9062,
+            "Despair": 1281422.1055,
+            "FireIII": 996282.5977,
+            "FireIV": 9488432.2539,
+            "FlareStar": 2946919.5742,
+            "HighThunder": 2788542.8521,
+            "Paradox": 2351522.8145,
+            "Shot": 0,
+            "Xenoglossy": 5019771.5898
+          },
+          "castSha256": "7cb5862b0e124901a9b0dbf942cf76e4729ab7d0174f4f8ce6e6dc600d01e95d",
+          "casts": 462,
+          "phase": [
+            3927879.9087,
+            4696175.6753,
+            4731788.5693,
+            3686663.3032,
+            8695778.5146
+          ],
+          "seed": 0,
+          "total": 22925.5714
+        },
+        {
+          "applicationSha256": "de2ed1b302973215b8db6c9f92ab2fc5e7c3a1bd4ff564484bc43616e771881a",
+          "applications": 625,
+          "byAction": {
+            "BlizzardIII": 409127.2773,
+            "BlizzardIV": 456264.9062,
+            "Despair": 1281422.1055,
+            "FireIII": 996282.5977,
+            "FireIV": 9488432.2539,
+            "FlareStar": 2946919.5742,
+            "HighThunder": 2788542.8521,
+            "Paradox": 2351522.8145,
+            "Shot": 0,
+            "Xenoglossy": 5019771.5898
+          },
+          "castSha256": "7cb5862b0e124901a9b0dbf942cf76e4729ab7d0174f4f8ce6e6dc600d01e95d",
+          "casts": 462,
+          "phase": [
+            3927879.9087,
+            4696175.6753,
+            4731788.5693,
+            3686663.3032,
+            8695778.5146
+          ],
+          "seed": 1,
+          "total": 22925.5714
+        }
+      ]
+    },
+    "FRU-BRD-01": {
+      "fixtureSha256": "8723e245a343cd05f9b8e56f1ce999c3f2a8c25fd0334ee03033143644063c7a",
+      "hpChecks": [
+        "P2 Usurper 18.70 % 18.24 % 1.76 pass",
+        "P3 Oracle 17.12 % 16.90 % 3.10 pass"
+      ],
+      "job": "BRD",
+      "reference": {
+        "phase": [
+          43444.207,
+          58622.7007,
+          47858.4741,
+          51139.9728,
+          92074.1439
+        ],
+        "total": 260.5483
+      },
+      "rotation": "BRD_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "c51fc11425aa66a365729218e44e7de95a7c5948f8a0cb2c750f79c171884e78",
+          "applications": 1441,
+          "byAction": {
+            "ApexArrow": 18375.1199,
+            "BlastArrow": 17387.8468,
+            "BurstShot": 49162.8949,
+            "CausticBite": 2061.1521,
+            "CausticBite(DoT)": 9172.2139,
+            "EmpyrealArrow": 19457.66,
+            "HeartbreakShot": 23635.5139,
+            "IronJaws": 2082.2554,
+            "PitchPerfect": 20398.8793,
+            "RadiantEncore": 20541.7263,
+            "RainOfDeath": 4191.8443,
+            "RefulgentArrow": 39395.01,
+            "ResonantArrow": 11927.8777,
+            "Shot": 25545.1633,
+            "Sidewinder": 10767.8949,
+            "Stormbite": 1966.9502,
+            "Stormbite(DoT)": 12852.0587
+          },
+          "castSha256": "c3aa121472f7c19a33088ab27300783988ca047810f01ea3fce9d88284fc7352",
+          "casts": 645,
+          "phase": [
+            42891.7943,
+            54689.5245,
+            48391.5844,
+            47741.3336,
+            95207.8249
+          ],
+          "seed": 0,
+          "total": 256.7997
+        },
+        {
+          "applicationSha256": "95936cb515e8a70b2b563d873c651ebf8457197ed2c710d171b9016ff67499ba",
+          "applications": 1445,
+          "byAction": {
+            "ApexArrow": 18621.2263,
+            "BlastArrow": 17595.7607,
+            "BurstShot": 48481.9159,
+            "CausticBite": 2093.7728,
+            "CausticBite(DoT)": 9229.0131,
+            "EmpyrealArrow": 19123.3696,
+            "HeartbreakShot": 22953.8792,
+            "IronJaws": 2274.3781,
+            "PitchPerfect": 24876.6962,
+            "RadiantEncore": 20132.0696,
+            "RainOfDeath": 4437.4609,
+            "RefulgentArrow": 39841.2107,
+            "ResonantArrow": 11869.3262,
+            "Shot": 25531.9604,
+            "Sidewinder": 10847.2517,
+            "Stormbite": 1966.9502,
+            "Stormbite(DoT)": 12957.4359
+          },
+          "castSha256": "f2abe0b2d21ac9f9eff3d2b7ec33eca37cc87b25649a685870209bcda1af44e5",
+          "casts": 644,
+          "phase": [
+            44042.682,
+            54850.502,
+            49285.3036,
+            49618.9872,
+            95036.2026
+          ],
+          "seed": 1,
+          "total": 260.2765
+        }
+      ]
+    },
+    "FRU-BRD-05": {
+      "fixtureSha256": "4223280878fc334b1472511106edf16086b767d0a33533d83891f3fb9cca0e56",
+      "hpChecks": [
+        "P2 Usurper 14.98 % 14.66 % 5.34 pass",
+        "P3 Oracle 13.36 % 13.34 % 6.66 pass"
+      ],
+      "job": "BRD",
+      "reference": {
+        "phase": [
+          39242.642,
+          52583.0604,
+          47411.4183,
+          45331.4309,
+          89407.6942
+        ],
+        "total": 245.4602
+      },
+      "rotation": "BRD_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "91096e6eb8553e063e6db54e54d1db449f5de7703cc031046aedd9b34c5c1b26",
+          "applications": 1402,
+          "byAction": {
+            "ApexArrow": 17228.0113,
+            "BlastArrow": 17092.5214,
+            "BurstShot": 48741.8913,
+            "CausticBite": 2150.0343,
+            "CausticBite(DoT)": 8712.813,
+            "EmpyrealArrow": 19613.1313,
+            "HeartbreakShot": 22173.7682,
+            "IronJaws": 2029.5532,
+            "PitchPerfect": 19308.8275,
+            "RadiantEncore": 20204.6207,
+            "RainOfDeath": 3889.1652,
+            "RefulgentArrow": 36809.9021,
+            "ResonantArrow": 11371.9135,
+            "Shot": 24596.3436,
+            "Sidewinder": 10632.2834,
+            "Stormbite": 1688.5718,
+            "Stormbite(DoT)": 11881.5445
+          },
+          "castSha256": "39bf83caa0fd8114b213ffc55a45aa920385c46764963b8fe183f852ebe274df",
+          "casts": 633,
+          "phase": [
+            38839.7374,
+            55901.8529,
+            47030.8374,
+            45432.7619,
+            90919.7065
+          ],
+          "seed": 0,
+          "total": 249.177
+        },
+        {
+          "applicationSha256": "a0b7d0862d9371009d4a665c18d5ae172908576093ced13ece7c3222569a1a9a",
+          "applications": 1416,
+          "byAction": {
+            "ApexArrow": 16292.4376,
+            "BlastArrow": 15736.8387,
+            "BurstShot": 45220.8431,
+            "CausticBite": 2568.4516,
+            "CausticBite(DoT)": 8932.5856,
+            "EmpyrealArrow": 19249.7557,
+            "HeartbreakShot": 21379.9327,
+            "IronJaws": 2029.9385,
+            "PitchPerfect": 22683.424,
+            "RadiantEncore": 19873.5526,
+            "RainOfDeath": 4130.4437,
+            "RefulgentArrow": 39984.9378,
+            "ResonantArrow": 11371.9135,
+            "Shot": 24618.0983,
+            "Sidewinder": 10632.2834,
+            "Stormbite": 1679.4601,
+            "Stormbite(DoT)": 12301.6826
+          },
+          "castSha256": "c3787919bc92542deb3488976ad353344ac9b1f3de72b583667adc9a89217b26",
+          "casts": 630,
+          "phase": [
+            41336.2192,
+            52256.8548,
+            47510.3855,
+            47611.6798,
+            89971.4402
+          ],
+          "seed": 1,
+          "total": 249.6802
+        }
+      ]
+    },
+    "FRU-BRD-14": {
+      "fixtureSha256": "35b7a348921e70ddf8268b5593279fcc813796a98080c8b40bec13d7a234df03",
+      "hpChecks": [
+        "P2 Usurper 14.37 % 13.87 % 6.13 pass",
+        "P3 Oracle 17.28 % 17.54 % 2.46 pass"
+      ],
+      "job": "BRD",
+      "reference": {
+        "phase": [
+          43455.3426,
+          57695.1606,
+          34072.0795,
+          47404.4061,
+          93751.4942
+        ],
+        "total": 247.8166
+      },
+      "rotation": "BRD_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "c517415f10814e141875c29bb89aafd86a3cde16e6f60f5fb1186409126aba9f",
+          "applications": 1391,
+          "byAction": {
+            "ApexArrow": 15606.9568,
+            "BlastArrow": 14287.3794,
+            "BurstShot": 45770.9044,
+            "CausticBite": 1753.1844,
+            "CausticBite(DoT)": 8273.2457,
+            "EmpyrealArrow": 18936.576,
+            "HeartbreakShot": 21982.7314,
+            "IronJaws": 1851.7183,
+            "PitchPerfect": 21377.0196,
+            "RadiantEncore": 19342.835,
+            "RainOfDeath": 3988.5265,
+            "RefulgentArrow": 39226.3051,
+            "ResonantArrow": 9556.6869,
+            "Shot": 24265.5385,
+            "Sidewinder": 9755.1485,
+            "Stormbite": 1793.1026,
+            "Stormbite(DoT)": 11505.5852
+          },
+          "castSha256": "d31e7c395453e5029e531fc77848f17204869936533cf7cf7cc3b67fdd89a3de",
+          "casts": 624,
+          "phase": [
+            40614.9249,
+            53368.3151,
+            32541.8669,
+            49010.6561,
+            93737.6814
+          ],
+          "seed": 0,
+          "total": 241.4458
+        },
+        {
+          "applicationSha256": "51015659aa546bf79b7fa76b7d093d937bb5d68d1e876177a1ccb0888d5d3baf",
+          "applications": 1393,
+          "byAction": {
+            "ApexArrow": 15841.393,
+            "BlastArrow": 16351.3074,
+            "BurstShot": 43946.6399,
+            "CausticBite": 2123.8792,
+            "CausticBite(DoT)": 8389.818,
+            "EmpyrealArrow": 17872.4005,
+            "HeartbreakShot": 21831.9627,
+            "IronJaws": 1975.721,
+            "PitchPerfect": 21459.8395,
+            "RadiantEncore": 18681.6776,
+            "RainOfDeath": 3866.0294,
+            "RefulgentArrow": 38826.5233,
+            "ResonantArrow": 9556.6869,
+            "Shot": 24289.9537,
+            "Sidewinder": 9774.9489,
+            "Stormbite": 1855.7414,
+            "Stormbite(DoT)": 11816.05
+          },
+          "castSha256": "56c484d9ecb0e5472692dd6f4f015027461f4cbbcb51375bf177fe94a935ae65",
+          "casts": 624,
+          "phase": [
+            43207.0859,
+            53200.3355,
+            33254.3281,
+            46224.6766,
+            92574.1462
+          ],
+          "seed": 1,
+          "total": 240.717
+        }
+      ]
+    },
+    "FRU-BRD-17": {
+      "fixtureSha256": "ce597d69e44c2a26a1316c30ab6748a81fb8d2255cfd781980d3b00b867675bf",
+      "hpChecks": [
+        "P2 Usurper 17.56 % 17.35 % 2.65 pass",
+        "P3 Oracle 14.53 % 14.49 % 5.51 pass"
+      ],
+      "job": "BRD",
+      "reference": {
+        "phase": [
+          38494.8242,
+          52511.354,
+          47315.7981,
+          51537.8621,
+          89303.2518
+        ],
+        "total": 247.2748
+      },
+      "rotation": "BRD_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "535deb428a715712197828bf8acc7b41e11399a290f0f56e513ae1cd0a66244f",
+          "applications": 1457,
+          "byAction": {
+            "ApexArrow": 16670.0632,
+            "BlastArrow": 15847.2782,
+            "BurstShot": 48065.6606,
+            "CausticBite": 2258.743,
+            "CausticBite(DoT)": 9078.1627,
+            "EmpyrealArrow": 19335.4742,
+            "HeartbreakShot": 21823.0712,
+            "IronJaws": 2138.626,
+            "PitchPerfect": 19506.2963,
+            "RadiantEncore": 18792.9717,
+            "RainOfDeath": 4323.2245,
+            "RefulgentArrow": 38470.5708,
+            "ResonantArrow": 10609.3879,
+            "Shot": 24781.2741,
+            "Sidewinder": 10219.9538,
+            "Stormbite": 1820.7594,
+            "Stormbite(DoT)": 12355.2616
+          },
+          "castSha256": "8f5f61cbe2dc009177f409ff29a7da8ef302b1c53bcdb25af80e90048e7283c2",
+          "casts": 645,
+          "phase": [
+            38103.4265,
+            52584.6175,
+            46937.3917,
+            47857.5485,
+            90613.7949
+          ],
+          "seed": 0,
+          "total": 244.5587
+        },
+        {
+          "applicationSha256": "5b2284e468e514f4231a0eb6adda109b047087dbb6efefb203d0829e5f3e5fba",
+          "applications": 1460,
+          "byAction": {
+            "ApexArrow": 17619.7893,
+            "BlastArrow": 17039.5597,
+            "BurstShot": 47386.3426,
+            "CausticBite": 2485.0335,
+            "CausticBite(DoT)": 8892.2918,
+            "EmpyrealArrow": 19035.5407,
+            "HeartbreakShot": 21658.3274,
+            "IronJaws": 2146.179,
+            "PitchPerfect": 23400.7269,
+            "RadiantEncore": 18792.9717,
+            "RainOfDeath": 4568.989,
+            "RefulgentArrow": 38330.7265,
+            "ResonantArrow": 10609.3879,
+            "Shot": 24787.8873,
+            "Sidewinder": 10200.1953,
+            "Stormbite": 1820.7594,
+            "Stormbite(DoT)": 12407.1746
+          },
+          "castSha256": "f07ce3e0c025a7f7daacec993ca8bc0b2a7b7e9953d46d11448d5f7789780ef9",
+          "casts": 650,
+          "phase": [
+            40329.2,
+            53100.9322,
+            48062.3973,
+            49340.0904,
+            90349.2627
+          ],
+          "seed": 1,
+          "total": 249.063
+        }
+      ]
+    },
+    "FRU-MCH-06": {
+      "fixtureSha256": "fad1cfd3cc616499b3a1df3bf81e4d17ee696a4d497164832b1ed8c4a9ac64aa",
+      "hpChecks": [
+        "P2 Usurper 14.35 % 13.41 % 6.59 pass",
+        "P3 Oracle 14.83 % 14.79 % 5.21 pass"
+      ],
+      "job": "MCH",
+      "reference": {
+        "phase": [
+          52344.6542,
+          67976.0229,
+          60129.2804,
+          62870.7069,
+          114308.2432
+        ],
+        "total": 319.3757
+      },
+      "rotation": "MCH_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "7c75fb62bd5ef1913eec9c7bfbcac0ce3b3f7df90e521e4bc66a8a46ccde38cb",
+          "applications": 1055,
+          "byAction": {
+            "AirAnchor": 21930.091,
+            "ArmPunch": 22711.5942,
+            "BlazingShot": 40597.0429,
+            "ChainSaw": 19683.6389,
+            "Checkmate": 23925.9928,
+            "CrownedCollider": 14575.467,
+            "DoubleCheck": 23766.2574,
+            "Drill": 44864.0969,
+            "Excavator": 18139.2833,
+            "FullMetalField": 26372.0112,
+            "HeatedCleanShot": 24221.6764,
+            "HeatedSlugShot": 19268.1506,
+            "HeatedSplitShot": 13921.0387,
+            "PileBunker": 13147.185,
+            "Shot": 23212.8128,
+            "Wildfire": 15198.9916
+          },
+          "castSha256": "075803605d5f02f167bdc41750911e38c6b3e77e4b46e76c247640773483857a",
+          "casts": 656,
+          "phase": [
+            50763.0524,
+            73213.7931,
+            60304.3272,
+            64572.2226,
+            116681.9355
+          ],
+          "seed": 0,
+          "total": 326.4364
+        },
+        {
+          "applicationSha256": "7c75fb62bd5ef1913eec9c7bfbcac0ce3b3f7df90e521e4bc66a8a46ccde38cb",
+          "applications": 1055,
+          "byAction": {
+            "AirAnchor": 21930.091,
+            "ArmPunch": 22711.5942,
+            "BlazingShot": 40597.0429,
+            "ChainSaw": 19683.6389,
+            "Checkmate": 23925.9928,
+            "CrownedCollider": 14575.467,
+            "DoubleCheck": 23766.2574,
+            "Drill": 44864.0969,
+            "Excavator": 18139.2833,
+            "FullMetalField": 26372.0112,
+            "HeatedCleanShot": 24221.6764,
+            "HeatedSlugShot": 19268.1506,
+            "HeatedSplitShot": 13921.0387,
+            "PileBunker": 13147.185,
+            "Shot": 23212.8128,
+            "Wildfire": 15198.9916
+          },
+          "castSha256": "075803605d5f02f167bdc41750911e38c6b3e77e4b46e76c247640773483857a",
+          "casts": 656,
+          "phase": [
+            50763.0524,
+            73213.7931,
+            60304.3272,
+            64572.2226,
+            116681.9355
+          ],
+          "seed": 1,
+          "total": 326.4364
+        }
+      ]
+    },
+    "FRU-MCH-07": {
+      "fixtureSha256": "8ecb428cf872875289ec768eda73285bebd9abad294afe2685d798060065a4e0",
+      "hpChecks": [
+        "P2 Usurper 16.99 % 16.16 % 3.84 pass",
+        "P3 Oracle 18.13 % 17.12 % 2.88 pass"
+      ],
+      "job": "MCH",
+      "reference": {
+        "phase": [
+          48522.698,
+          64226.3511,
+          56672.7847,
+          61853.4012,
+          37052.782
+        ],
+        "total": 279.3797
+      },
+      "rotation": "MCH_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "bc2bb876c0f4a2f215274b665bba61aebf26ab585b234d2af7c043bd11ae38a2",
+          "applications": 847,
+          "byAction": {
+            "AirAnchor": 16546.0413,
+            "ArmPunch": 16357.7069,
+            "BlazingShot": 29479.7322,
+            "ChainSaw": 16044.487,
+            "Checkmate": 19557.9294,
+            "CrownedCollider": 10356.4354,
+            "DoubleCheck": 19303.3695,
+            "Drill": 37091.9467,
+            "Excavator": 15323.4611,
+            "FullMetalField": 20430.8682,
+            "HeatedCleanShot": 17214.2631,
+            "HeatedSlugShot": 14099.7816,
+            "HeatedSplitShot": 10540.1906,
+            "PileBunker": 9363.8105,
+            "Shot": 17637.7079,
+            "Wildfire": 10795.6793
+          },
+          "castSha256": "8c14f775c8f1e98e9609fffb047218ebaefcff5dc28b63bc89a8c3c1451c41f4",
+          "casts": 525,
+          "phase": [
+            48554.9886,
+            69088.8283,
+            61248.1057,
+            62040.0086,
+            39211.4795
+          ],
+          "seed": 0,
+          "total": 291.6818
+        },
+        {
+          "applicationSha256": "bc2bb876c0f4a2f215274b665bba61aebf26ab585b234d2af7c043bd11ae38a2",
+          "applications": 847,
+          "byAction": {
+            "AirAnchor": 16546.0413,
+            "ArmPunch": 16357.7069,
+            "BlazingShot": 29479.7322,
+            "ChainSaw": 16044.487,
+            "Checkmate": 19557.9294,
+            "CrownedCollider": 10356.4354,
+            "DoubleCheck": 19303.3695,
+            "Drill": 37091.9467,
+            "Excavator": 15323.4611,
+            "FullMetalField": 20430.8682,
+            "HeatedCleanShot": 17214.2631,
+            "HeatedSlugShot": 14099.7816,
+            "HeatedSplitShot": 10540.1906,
+            "PileBunker": 9363.8105,
+            "Shot": 17637.7079,
+            "Wildfire": 10795.6793
+          },
+          "castSha256": "8c14f775c8f1e98e9609fffb047218ebaefcff5dc28b63bc89a8c3c1451c41f4",
+          "casts": 525,
+          "phase": [
+            48554.9886,
+            69088.8283,
+            61248.1057,
+            62040.0086,
+            39211.4795
+          ],
+          "seed": 1,
+          "total": 291.6818
+        }
+      ]
+    },
+    "FRU-MCH-08": {
+      "fixtureSha256": "15f07c62d5634a7bb2140b615603e1c5a8c9badef8e0fcd23dd19f8ab4671410",
+      "hpChecks": [
+        "P2 Usurper 13.77 % 13.08 % 6.92 pass",
+        "P3 Oracle 13.62 % 13.03 % 6.97 pass"
+      ],
+      "job": "MCH",
+      "reference": {
+        "phase": [
+          47537.8236,
+          63870.18,
+          55727.4604,
+          55997.2439,
+          40473.6998
+        ],
+        "total": 272.204
+      },
+      "rotation": "MCH_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "5397d44d33c3297e3558e32221f7b41d34d38dbb76a157864cba4a9ad274bd9a",
+          "applications": 857,
+          "byAction": {
+            "AirAnchor": 16216.1268,
+            "ArmPunch": 16549.3278,
+            "BlazingShot": 28943.7976,
+            "ChainSaw": 16452.9447,
+            "Checkmate": 18840.8819,
+            "CrownedCollider": 10822.9374,
+            "DoubleCheck": 18302.2406,
+            "Drill": 34318.2054,
+            "Excavator": 15072.1366,
+            "FullMetalField": 20398.4951,
+            "HeatedCleanShot": 18090.9387,
+            "HeatedSlugShot": 14959.5997,
+            "HeatedSplitShot": 10855.0283,
+            "PileBunker": 9748.6785,
+            "Shot": 17620.4084,
+            "Wildfire": 10901.5194
+          },
+          "castSha256": "f1b3cdaccffe64be9a89bf3270960a55bcc6202d3c290eedd4405b7a060e0826",
+          "casts": 531,
+          "phase": [
+            48053.0601,
+            67292.3706,
+            58384.388,
+            60717.9016,
+            43645.5464
+          ],
+          "seed": 0,
+          "total": 287.1633
+        },
+        {
+          "applicationSha256": "5397d44d33c3297e3558e32221f7b41d34d38dbb76a157864cba4a9ad274bd9a",
+          "applications": 857,
+          "byAction": {
+            "AirAnchor": 16216.1268,
+            "ArmPunch": 16549.3278,
+            "BlazingShot": 28943.7976,
+            "ChainSaw": 16452.9447,
+            "Checkmate": 18840.8819,
+            "CrownedCollider": 10822.9374,
+            "DoubleCheck": 18302.2406,
+            "Drill": 34318.2054,
+            "Excavator": 15072.1366,
+            "FullMetalField": 20398.4951,
+            "HeatedCleanShot": 18090.9387,
+            "HeatedSlugShot": 14959.5997,
+            "HeatedSplitShot": 10855.0283,
+            "PileBunker": 9748.6785,
+            "Shot": 17620.4084,
+            "Wildfire": 10901.5194
+          },
+          "castSha256": "f1b3cdaccffe64be9a89bf3270960a55bcc6202d3c290eedd4405b7a060e0826",
+          "casts": 531,
+          "phase": [
+            48053.0601,
+            67292.3706,
+            58384.388,
+            60717.9016,
+            43645.5464
+          ],
+          "seed": 1,
+          "total": 287.1633
+        }
+      ]
+    },
+    "FRU-MCH-09": {
+      "fixtureSha256": "a3807834b5c9c3b2319e907145b676f653db300646d58600ac25123203af4b7b",
+      "hpChecks": [
+        "P2 Usurper 17.57 % 16.24 % 3.76 pass",
+        "P3 Oracle 15.39 % 14.60 % 5.40 pass"
+      ],
+      "job": "MCH",
+      "reference": {
+        "phase": [
+          48447.8231,
+          64822.0581,
+          56988.2563,
+          55797.0918,
+          69821.2791
+        ],
+        "total": 280.928
+      },
+      "rotation": "MCH_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "098b3b1828b55a9cc9ec8181ebaea2d507b4327bfcda0f79a02eaaaff60e7fea",
+          "applications": 944,
+          "byAction": {
+            "AirAnchor": 18960.2742,
+            "ArmPunch": 18662.819,
+            "BlazingShot": 34326.9024,
+            "ChainSaw": 19427.1704,
+            "Checkmate": 20822.6878,
+            "CrownedCollider": 11982.7032,
+            "DoubleCheck": 20761.9069,
+            "Drill": 38267.104,
+            "Excavator": 15660.2244,
+            "FullMetalField": 23016.6312,
+            "HeatedCleanShot": 21140.4312,
+            "HeatedSlugShot": 16510.7899,
+            "HeatedSplitShot": 11927.1329,
+            "PileBunker": 10791.284,
+            "Shot": 19977.5151,
+            "Wildfire": 12413.5193
+          },
+          "castSha256": "c13174221ad68ada10a4bf8fedf36005068050631bbf7f0ccc2a46eee5aa70db",
+          "casts": 590,
+          "phase": [
+            49570.7036,
+            69259.9868,
+            60528.3818,
+            60052.9483,
+            75237.0753
+          ],
+          "seed": 0,
+          "total": 298.7522
+        },
+        {
+          "applicationSha256": "098b3b1828b55a9cc9ec8181ebaea2d507b4327bfcda0f79a02eaaaff60e7fea",
+          "applications": 944,
+          "byAction": {
+            "AirAnchor": 18960.2742,
+            "ArmPunch": 18662.819,
+            "BlazingShot": 34326.9024,
+            "ChainSaw": 19427.1704,
+            "Checkmate": 20822.6878,
+            "CrownedCollider": 11982.7032,
+            "DoubleCheck": 20761.9069,
+            "Drill": 38267.104,
+            "Excavator": 15660.2244,
+            "FullMetalField": 23016.6312,
+            "HeatedCleanShot": 21140.4312,
+            "HeatedSlugShot": 16510.7899,
+            "HeatedSplitShot": 11927.1329,
+            "PileBunker": 10791.284,
+            "Shot": 19977.5151,
+            "Wildfire": 12413.5193
+          },
+          "castSha256": "c13174221ad68ada10a4bf8fedf36005068050631bbf7f0ccc2a46eee5aa70db",
+          "casts": 590,
+          "phase": [
+            49570.7036,
+            69259.9868,
+            60528.3818,
+            60052.9483,
+            75237.0753
+          ],
+          "seed": 1,
+          "total": 298.7522
+        }
+      ]
+    },
+    "FRU-MCH-10": {
+      "fixtureSha256": "cb3246d37d036493cc199781de94424b5d0dafbd3fed621260915dafb9ffe9f0",
+      "hpChecks": [
+        "P2 Usurper 19.16 % 18.47 % 1.53 pass",
+        "P3 Oracle 15.91 % 14.59 % 5.41 pass"
+      ],
+      "job": "MCH",
+      "reference": {
+        "phase": [
+          49546.4514,
+          67061.337,
+          56390.7447,
+          60046.969,
+          28888.9277
+        ],
+        "total": 282.745
+      },
+      "rotation": "MCH_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "1cac16a57edd38d9f14cc94ca426cfdc5bfdbb6e19c92f4c3c70aed08770eb80",
+          "applications": 805,
+          "byAction": {
+            "AirAnchor": 16258.2557,
+            "ArmPunch": 15236.9776,
+            "BlazingShot": 30709.6893,
+            "ChainSaw": 16175.2028,
+            "Checkmate": 19255.6973,
+            "CrownedCollider": 10164.9158,
+            "DoubleCheck": 19339.1662,
+            "Drill": 34620.517,
+            "Excavator": 14778.3297,
+            "FullMetalField": 20833.6741,
+            "HeatedCleanShot": 15988.5548,
+            "HeatedSlugShot": 13878.8992,
+            "HeatedSplitShot": 9610.0177,
+            "PileBunker": 9224.2354,
+            "Shot": 17089.8369,
+            "Wildfire": 11543.6732
+          },
+          "castSha256": "0258cf141e7681296e2f7b89f9a056c39c6e6b9ca93bafb6fcf1b5e66f4b0e18",
+          "casts": 511,
+          "phase": [
+            50358.866,
+            69360.4369,
+            62051.6386,
+            61356.3058,
+            31580.3955
+          ],
+          "seed": 0,
+          "total": 296.5331
+        },
+        {
+          "applicationSha256": "1cac16a57edd38d9f14cc94ca426cfdc5bfdbb6e19c92f4c3c70aed08770eb80",
+          "applications": 805,
+          "byAction": {
+            "AirAnchor": 16258.2557,
+            "ArmPunch": 15236.9776,
+            "BlazingShot": 30709.6893,
+            "ChainSaw": 16175.2028,
+            "Checkmate": 19255.6973,
+            "CrownedCollider": 10164.9158,
+            "DoubleCheck": 19339.1662,
+            "Drill": 34620.517,
+            "Excavator": 14778.3297,
+            "FullMetalField": 20833.6741,
+            "HeatedCleanShot": 15988.5548,
+            "HeatedSlugShot": 13878.8992,
+            "HeatedSplitShot": 9610.0177,
+            "PileBunker": 9224.2354,
+            "Shot": 17089.8369,
+            "Wildfire": 11543.6732
+          },
+          "castSha256": "0258cf141e7681296e2f7b89f9a056c39c6e6b9ca93bafb6fcf1b5e66f4b0e18",
+          "casts": 511,
+          "phase": [
+            50358.866,
+            69360.4369,
+            62051.6386,
+            61356.3058,
+            31580.3955
+          ],
+          "seed": 1,
+          "total": 296.5331
+        }
+      ]
+    },
+    "FRU-MCH-11": {
+      "fixtureSha256": "739133a7d47aa22c075a3c08d417e4471b30b01c9aded23567bc5c623df68f0b",
+      "hpChecks": [
+        "P2 Usurper 17.48 % 16.93 % 3.07 pass",
+        "P3 Oracle 17.91 % 17.72 % 2.28 pass"
+      ],
+      "job": "MCH",
+      "reference": {
+        "phase": [
+          49938.3303,
+          66729.1276,
+          58759.918,
+          58748.9869,
+          96617.0318
+        ],
+        "total": 288.4747
+      },
+      "rotation": "MCH_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "ae140f70b2ba18bd7ee34cc077455a8566fc4b4a99e3c8ee20dfa4fa2041aa1c",
+          "applications": 1049,
+          "byAction": {
+            "AirAnchor": 23529.6816,
+            "ArmPunch": 20531.2916,
+            "BlazingShot": 35300.5745,
+            "ChainSaw": 17940.1959,
+            "Checkmate": 23464.445,
+            "CrownedCollider": 12453.3491,
+            "DoubleCheck": 23036.081,
+            "Drill": 42881.2414,
+            "Excavator": 16737.8723,
+            "FullMetalField": 24005.2791,
+            "HeatedCleanShot": 24005.1711,
+            "HeatedSlugShot": 19356.8954,
+            "HeatedSplitShot": 13852.3751,
+            "PileBunker": 11921.533,
+            "Shot": 22223.9607,
+            "Wildfire": 12326.01
+          },
+          "castSha256": "5daa7e858b72ed78acba30f4394b03b01d06e4b5265979a9499ba264aef5f39d",
+          "casts": 644,
+          "phase": [
+            50043.2489,
+            70235.2566,
+            59598.5204,
+            64413.9324,
+            99274.9985
+          ],
+          "seed": 0,
+          "total": 299.6133
+        },
+        {
+          "applicationSha256": "ae140f70b2ba18bd7ee34cc077455a8566fc4b4a99e3c8ee20dfa4fa2041aa1c",
+          "applications": 1049,
+          "byAction": {
+            "AirAnchor": 23529.6816,
+            "ArmPunch": 20531.2916,
+            "BlazingShot": 35300.5745,
+            "ChainSaw": 17940.1959,
+            "Checkmate": 23464.445,
+            "CrownedCollider": 12453.3491,
+            "DoubleCheck": 23036.081,
+            "Drill": 42881.2414,
+            "Excavator": 16737.8723,
+            "FullMetalField": 24005.2791,
+            "HeatedCleanShot": 24005.1711,
+            "HeatedSlugShot": 19356.8954,
+            "HeatedSplitShot": 13852.3751,
+            "PileBunker": 11921.533,
+            "Shot": 22223.9607,
+            "Wildfire": 12326.01
+          },
+          "castSha256": "5daa7e858b72ed78acba30f4394b03b01d06e4b5265979a9499ba264aef5f39d",
+          "casts": 644,
+          "phase": [
+            50043.2489,
+            70235.2566,
+            59598.5204,
+            64413.9324,
+            99274.9985
+          ],
+          "seed": 1,
+          "total": 299.6133
+        }
+      ]
+    },
+    "FRU-MCH-12": {
+      "fixtureSha256": "c6a8eacebaa2bf068046e0a131b015c8dcb25c2cded25211e8519f168225d6ca",
+      "hpChecks": [
+        "P2 Usurper 16.01 % 16.02 % 3.98 pass",
+        "P3 Oracle 15.14 % 15.29 % 4.71 pass"
+      ],
+      "job": "MCH",
+      "reference": {
+        "phase": [
+          53158.3943,
+          65627.259,
+          60475.5295,
+          59553.4097,
+          77906.3857
+        ],
+        "total": 301.7666
+      },
+      "rotation": "MCH_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "044e271f74f56b7436f2c6c058c97b9daa8c081a33d10592e59b722ce7d2e4f9",
+          "applications": 945,
+          "byAction": {
+            "AirAnchor": 19349.1125,
+            "ArmPunch": 19359.4914,
+            "BlazingShot": 35109.2026,
+            "ChainSaw": 20264.3918,
+            "Checkmate": 21947.4804,
+            "CrownedCollider": 12342.0421,
+            "DoubleCheck": 22120.5878,
+            "Drill": 40149.2765,
+            "Excavator": 16149.9413,
+            "FullMetalField": 24900.5786,
+            "HeatedCleanShot": 20918.5101,
+            "HeatedSlugShot": 17043.9781,
+            "HeatedSplitShot": 12511.4951,
+            "PileBunker": 11089.951,
+            "Shot": 20579.0733,
+            "Wildfire": 13831.4718
+          },
+          "castSha256": "506df8ce51ae2f73faa999efb54d76c702d233806f0f234dd8ec64aa389c0ece",
+          "casts": 589,
+          "phase": [
+            52395.6125,
+            71563.3157,
+            59854.1732,
+            66397.3881,
+            77456.0948
+          ],
+          "seed": 0,
+          "total": 312.1954
+        },
+        {
+          "applicationSha256": "044e271f74f56b7436f2c6c058c97b9daa8c081a33d10592e59b722ce7d2e4f9",
+          "applications": 945,
+          "byAction": {
+            "AirAnchor": 19349.1125,
+            "ArmPunch": 19359.4914,
+            "BlazingShot": 35109.2026,
+            "ChainSaw": 20264.3918,
+            "Checkmate": 21947.4804,
+            "CrownedCollider": 12342.0421,
+            "DoubleCheck": 22120.5878,
+            "Drill": 40149.2765,
+            "Excavator": 16149.9413,
+            "FullMetalField": 24900.5786,
+            "HeatedCleanShot": 20918.5101,
+            "HeatedSlugShot": 17043.9781,
+            "HeatedSplitShot": 12511.4951,
+            "PileBunker": 11089.951,
+            "Shot": 20579.0733,
+            "Wildfire": 13831.4718
+          },
+          "castSha256": "506df8ce51ae2f73faa999efb54d76c702d233806f0f234dd8ec64aa389c0ece",
+          "casts": 589,
+          "phase": [
+            52395.6125,
+            71563.3157,
+            59854.1732,
+            66397.3881,
+            77456.0948
+          ],
+          "seed": 1,
+          "total": 312.1954
+        }
+      ]
+    },
+    "FRU-MCH-13": {
+      "fixtureSha256": "d2735d0ce1b1b9f395f82d85b9845b416ce83eba01b910c384521794aceb55ae",
+      "hpChecks": [
+        "P2 Usurper 12.20 % 11.83 % 8.17 pass",
+        "P3 Oracle 11.01 % 10.92 % 9.08 pass"
+      ],
+      "job": "MCH",
+      "reference": {
+        "phase": [
+          49396.3705,
+          67846.0758,
+          59034.1965,
+          52541.4083,
+          111489.187
+        ],
+        "total": 305.7759
+      },
+      "rotation": "MCH_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "fe9c794b8737c738a8c268f5e4854c88702b01e51557a4bbc953cf94dcb41b00",
+          "applications": 1000,
+          "byAction": {
+            "AirAnchor": 22359.7592,
+            "ArmPunch": 18052.6927,
+            "BlazingShot": 38956.2981,
+            "ChainSaw": 17909.5242,
+            "Checkmate": 22527.7243,
+            "CrownedCollider": 13272.6259,
+            "DoubleCheck": 22333.3236,
+            "Drill": 42203.1118,
+            "Excavator": 17003.6158,
+            "FullMetalField": 25353.0149,
+            "HeatedCleanShot": 23442.0979,
+            "HeatedSlugShot": 18342.2809,
+            "HeatedSplitShot": 13512.5639,
+            "PileBunker": 12029.0803,
+            "Shot": 22416.9382,
+            "Wildfire": 14547.3734
+          },
+          "castSha256": "2cdd3583d03b693c1003ccaa4f07d1abdec20345f6d803a2b4276376dbdc7f99",
+          "casts": 639,
+          "phase": [
+            49304.039,
+            67744.5247,
+            59433.619,
+            58075.5723,
+            109704.2699
+          ],
+          "seed": 0,
+          "total": 309.3294
+        },
+        {
+          "applicationSha256": "fe9c794b8737c738a8c268f5e4854c88702b01e51557a4bbc953cf94dcb41b00",
+          "applications": 1000,
+          "byAction": {
+            "AirAnchor": 22359.7592,
+            "ArmPunch": 18052.6927,
+            "BlazingShot": 38956.2981,
+            "ChainSaw": 17909.5242,
+            "Checkmate": 22527.7243,
+            "CrownedCollider": 13272.6259,
+            "DoubleCheck": 22333.3236,
+            "Drill": 42203.1118,
+            "Excavator": 17003.6158,
+            "FullMetalField": 25353.0149,
+            "HeatedCleanShot": 23442.0979,
+            "HeatedSlugShot": 18342.2809,
+            "HeatedSplitShot": 13512.5639,
+            "PileBunker": 12029.0803,
+            "Shot": 22416.9382,
+            "Wildfire": 14547.3734
+          },
+          "castSha256": "2cdd3583d03b693c1003ccaa4f07d1abdec20345f6d803a2b4276376dbdc7f99",
+          "casts": 639,
+          "phase": [
+            49304.039,
+            67744.5247,
+            59433.619,
+            58075.5723,
+            109704.2699
+          ],
+          "seed": 1,
+          "total": 309.3294
+        }
+      ]
+    },
+    "M11S-BRD-15": {
+      "fixtureSha256": "a6b57758f60f1b15b1089d8ce1592fe6c2fd24ec2667a0ba2cb7fd0ed3d0004a",
+      "hpChecks": [],
+      "job": "BRD",
+      "reference": {
+        "phase": [
+          210101.2025
+        ],
+        "total": 334.837
+      },
+      "rotation": "BRD_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "3d6fed13613a08fd58dd1a8b0df8cb78725c15a619620d7ed5070a7306982bd4",
+          "applications": 1045,
+          "byAction": {
+            "ApexArrow": 10810.5468,
+            "BlastArrow": 11613.7975,
+            "BurstShot": 45140.2058,
+            "CausticBite": 192.1051,
+            "CausticBite(DoT)": 7670.9064,
+            "EmpyrealArrow": 15227.2004,
+            "HeartbreakShot": 19538.5535,
+            "IronJaws": 2289.5104,
+            "PitchPerfect": 14808.4789,
+            "RadiantEncore": 11477.2192,
+            "RefulgentArrow": 30902.9012,
+            "ResonantArrow": 7760.8733,
+            "Shot": 19809.1934,
+            "Sidewinder": 7410.2128,
+            "Stormbite": 126.7162,
+            "Stormbite(DoT)": 9624.2112
+          },
+          "castSha256": "bb5aafb7981e60e84e289c5bcaeef1af4596ba09018c8e79e5dcffdcce39010b",
+          "casts": 464,
+          "phase": [
+            214402.6322
+          ],
+          "seed": 0,
+          "total": 341.6922
+        },
+        {
+          "applicationSha256": "2cc7c217a61f343e9b01b369f8691be1c25cb6f933e22768825e09e319de1b47",
+          "applications": 1049,
+          "byAction": {
+            "ApexArrow": 11079.8696,
+            "BlastArrow": 11613.7975,
+            "BurstShot": 42646.3438,
+            "CausticBite": 192.1051,
+            "CausticBite(DoT)": 7670.9993,
+            "EmpyrealArrow": 15226.6116,
+            "HeartbreakShot": 20011.9263,
+            "IronJaws": 2289.5104,
+            "PitchPerfect": 16088.8024,
+            "RadiantEncore": 11282.906,
+            "RefulgentArrow": 34357.2361,
+            "ResonantArrow": 7760.8733,
+            "Shot": 19833.241,
+            "Sidewinder": 7410.2128,
+            "Stormbite": 126.7162,
+            "Stormbite(DoT)": 9624.3272
+          },
+          "castSha256": "dd1b43b48e613e9098e438ed5e312ea198ad4a1381f63f67bb6a50cbe2278bdf",
+          "casts": 468,
+          "phase": [
+            217215.4787
+          ],
+          "seed": 1,
+          "total": 346.175
+        }
+      ]
+    },
+    "M11S-MCH-16": {
+      "fixtureSha256": "fcfebfc0daaf2f5f1ba60a9d21c61edfb906a27fb64f4dffd87e62a7215cc1e3",
+      "hpChecks": [],
+      "job": "MCH",
+      "reference": {
+        "phase": [
+          257703.3291
+        ],
+        "total": 404.4048
+      },
+      "rotation": "MCH_Plan",
+      "seeds": [
+        {
+          "applicationSha256": "8c3c1fe72a30b23351563e7d657c51dced7443975108b95b5f348c6b5c38f125",
+          "applications": 777,
+          "byAction": {
+            "AirAnchor": 14970.2177,
+            "ArmPunch": 16625.7711,
+            "BlazingShot": 30276.605,
+            "ChainSaw": 11213.8298,
+            "Checkmate": 15537.5996,
+            "CrownedCollider": 10678.4799,
+            "DoubleCheck": 15523.5194,
+            "Drill": 31333.9417,
+            "Excavator": 9653.9288,
+            "FullMetalField": 14325.0483,
+            "HeatedCleanShot": 21964.7248,
+            "HeatedSlugShot": 16715.3015,
+            "HeatedSplitShot": 11833.8372,
+            "PileBunker": 9595.1557,
+            "Shot": 17825.1556,
+            "Wildfire": 9672.2638
+          },
+          "castSha256": "a6e2809ddbb40ead6965d1c3de56e2b150d3973137c0bfeae0b91340d4214ec3",
+          "casts": 482,
+          "phase": [
+            257745.3798
+          ],
+          "seed": 0,
+          "total": 404.4708
+        },
+        {
+          "applicationSha256": "8c3c1fe72a30b23351563e7d657c51dced7443975108b95b5f348c6b5c38f125",
+          "applications": 777,
+          "byAction": {
+            "AirAnchor": 14970.2177,
+            "ArmPunch": 16625.7711,
+            "BlazingShot": 30276.605,
+            "ChainSaw": 11213.8298,
+            "Checkmate": 15537.5996,
+            "CrownedCollider": 10678.4799,
+            "DoubleCheck": 15523.5194,
+            "Drill": 31333.9417,
+            "Excavator": 9653.9288,
+            "FullMetalField": 14325.0483,
+            "HeatedCleanShot": 21964.7248,
+            "HeatedSlugShot": 16715.3015,
+            "HeatedSplitShot": 11833.8372,
+            "PileBunker": 9595.1557,
+            "Shot": 17825.1556,
+            "Wildfire": 9672.2638
+          },
+          "castSha256": "a6e2809ddbb40ead6965d1c3de56e2b150d3973137c0bfeae0b91340d4214ec3",
+          "casts": 482,
+          "phase": [
+            257745.3798
+          ],
+          "seed": 1,
+          "total": 404.4708
+        }
+      ]
+    }
+  },
+  "configSha256": "4b14a01c429300db17135833f3beebfcccfc13a47e4b7cd57d89584cd215f9c9",
+  "manifestSha256": "c6cca9f7f22b06476e0dc4e3feaf47d8e87c6fab6e547645f52c3e7ab901a293",
+  "schema": 1,
+  "sourceCommit": "286b239dbfde2d01ed76b16b7fc580f2708a1c20"
+}
