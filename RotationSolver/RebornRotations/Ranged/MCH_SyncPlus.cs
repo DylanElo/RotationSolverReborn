@@ -327,7 +327,7 @@ public class MCH_SyncPlus : MCH_Reborn
 				IsRobotActive, queenOutlivesTarget, queenOutlivesUptime);
 		}
 	}
-	private bool TargetEndsBeforeWildfirePayload
+	private protected bool TargetEndsBeforeWildfirePayload
 	{
 		get
 		{

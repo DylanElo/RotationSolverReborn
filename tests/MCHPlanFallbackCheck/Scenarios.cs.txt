@@ -57,6 +57,54 @@ static class Scenarios {
    Check($"FRU authored live window selects Wildfire (Personal={personal})",fru.SelectWildfire(out selected)&&selected==fru.WildfirePvE);
    Check($"FRU authored potion remains armed (Personal={personal})",fru.PotionAllowed());
   }
+  // FRU 31 Dec P4: plan opened, no buffs, Heat100 and FMF prepared; paid Hypercharge went 0.94s before Wildfire.
+  MCH_Plan P4(float start=-2.2f,uint id=0x45A9) {
+   var p=New(false,Burst(start)); DataCenter.IsInFRU=true; p.SchedulerTarget!.BaseId=id;
+   p.Heat=100; p.HasFullMetalMachinist=true; return p;
+  }
+  Check("P4 prepared capped Heat waits briefly for the opened burst",!P4().HyperchargeAllowed());
+  Check("P4 preparation also covers the next two seconds",!P4(1).HyperchargeAllowed());
+  Check("never hold capped Heat for a distant burst",P4(8).HyperchargeAllowed());
+  Check("missing buffs release capped Heat after bounded window",P4(-5.5f).HyperchargeAllowed());
+  Check("other FRU phases retain capped Heat behavior",P4(-2.2f,0x45AF).HyperchargeAllowed());
+  var fmfGone=P4(); fmfGone.HasFullMetalMachinist=false;
+  Check("no prepared FMF means no new hold",fmfGone.HyperchargeAllowed());
+  var free=P4(); free.HasHypercharged=true;
+  Check("free Hypercharge is not held by paid-Heat rule",free.HyperchargeAllowed());
+  var activeWf=P4(); activeWf.WildfireUpOrJustPressed=true;
+  Check("a committed Wildfire bypasses the preparation hold",activeWf.HyperchargeAllowed());
+  var unready=P4(); unready.WildfirePvE.Cooldown.HasOneCharge=false;
+  Check("Wildfire unavailable does not hold capped Heat",unready.HyperchargeAllowed());
+  var disabled=P4(); disabled.WildfirePvE.IsEnabled=false;
+  Check("disabled Wildfire does not hold paid Heat",disabled.HyperchargeAllowed());
+  var low=P4(); low.WildfirePvE.EnoughLevel=false;
+  Check("level-synced unavailable Wildfire does not hold paid Heat",low.HyperchargeAllowed());
+  var nearDowntime=P4(); nearDowntime.BMRActive=true; nearDowntime.DowntimeIn=5;
+  Check("imminent downtime does not add a Heat hold",nearDowntime.HyperchargeAllowed());
+  var full=P4(); full.PartyBurstActive=full.FullPartyBurstActive=true;
+  Check("live burst allows existing handoff to proceed",full.HyperchargeAllowed());
+  var dyingPair=P4(); dyingPair.TargetEndsBeforeWildfirePayload=true;
+  Check("short target lifetime never adds a Heat hold",dyingPair.HyperchargeAllowed());
+  var lostPlan=P4(); BMRPlan_IPCSubscriber.IsEnabled=false;
+  Check("unavailable plan does not add a Heat hold",lostPlan.HyperchargeAllowed());
+  BMRPlan_IPCSubscriber.IsEnabled=true;
+  // Action-effect timestamps alone do not guarantee target-side stack credit. These measured
+  // relative traces are an offline timing check, not a claim about the exact server mechanism.
+  // The representative Blazing credit delay is .85s, FMF 1.02s, Drill 1.16s from successful windows.
+  int Credits(float removed, params (float effect,float creditDelay)[] actions)
+   => Math.Min(6,actions.Count(a=>a.effect+a.creditDelay<removed));
+  Check("Fatebreaker late final shot predicts five credits",Credits(10.645f,
+   (1.424f,1.02f),(4.366f,.85f),(5.879f,.85f),(7.615f,.85f),(9.084f,.85f),(10.556f,.85f))==5);
+  Check("Fatebreaker normal follow-up predicts six credits",Credits(10.593f,
+   (1.161f,1.02f),(3.618f,.85f),(5.093f,.85f),(6.568f,.85f),(8.045f,.85f),(9.521f,.85f))==6);
+  Check("P4 late Drill predicts five credits",Credits(10.593f,
+   (.849f,.85f),(2.412f,.85f),(4.068f,.85f),(5.542f,1.02f),(8.000f,.85f),(9.474f,1.16f))==5);
+  Check("P4 healthy running-HC handoff predicts six credits",Credits(10.599f,
+   (.895f,.85f),(2.369f,1.02f),(4.918f,.85f),(6.395f,.85f),(7.870f,.85f),(9.347f,1.16f))==6);
+  Check("Pandora marginal sixth shot predicts five credits",Credits(10.582f,
+   (1.116f,1.02f),(3.615f,.85f),(5.222f,.85f),(6.695f,.85f),(8.348f,.85f),(9.821f,.85f))==5);
+  Check("Pandora normal window predicts six credits",Credits(10.587f,
+   (.893f,1.02f),(3.349f,.85f),(4.824f,.85f),(6.298f,.85f),(7.772f,.85f),(9.246f,.85f))==6);
   var objective=New(false,Burst());objective.PartyBurstActive=objective.FullPartyBurstActive=true;objective.ObjectiveBanked=true;
   Check("secured FRU phase still banks despite live buffs",!objective.SelectWildfire(out _)&&objective.Probe().Resources==MCHSyncPlusResourcePlan.Bank);
   var future=New(false,Burst(60));future.PartyBurstActive=true;future.FullPartyBurstActive=false;
