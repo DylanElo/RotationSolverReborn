@@ -19,8 +19,17 @@ string ReadPath(string path)
     return source;
 }
 string Read(string file) => ReadPath("RotationSolver/RebornRotations/Ranged/" + file + ".cs");
-var brd = CSharpSyntaxTree.ParseText(ReadPath("RotationSolver/Rotations/Ranged/Bard/BRD_Reborn.cs")).GetRoot();
-var mch = CSharpSyntaxTree.ParseText(ReadPath("RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn.cs")).GetRoot();
+// Reads a Reborn class together with the fork's own members in its .Fork.cs file, which older baselines do not have.
+SyntaxNode Reborn(string path, string name)
+{
+    var main = CSharpSyntaxTree.ParseText(ReadPath(path + ".cs")).GetRoot();
+    var cls = main.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == name);
+    if (!cls.Modifiers.Any(SyntaxKind.PartialKeyword)) return main;
+    var fork = CSharpSyntaxTree.ParseText(ReadPath(path + ".Fork.cs")).GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>().Single();
+    return main.ReplaceNode(cls, cls.AddMembers(fork.Members.ToArray()));
+}
+var brd = Reborn("RotationSolver/Rotations/Ranged/Bard/BRD_Reborn", "BRD_Reborn");
+var mch = Reborn("RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn", "MCH_Reborn");
 var sync = CSharpSyntaxTree.ParseText(Read("MCH_SyncPlus")).GetRoot();
 var bardBase = CSharpSyntaxTree.ParseText(ReadPath("RotationSolver/Rotations/Ranged/Bard/BardRotation.cs")).GetRoot();
 string Members(SyntaxNode source, string owner, params string[] names)

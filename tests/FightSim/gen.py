@@ -13,6 +13,7 @@ JOBS = {
     ("BardRotation", "RotationSolver.Rotations.Ranged.Bard"): [
         "RotationSolver/Rotations/Ranged/Bard/BardRotation.cs",
         "RotationSolver/Rotations/Ranged/Bard/BRD_Reborn.cs",
+        "RotationSolver/Rotations/Ranged/Bard/BRD_Reborn.Fork.cs",
         "RotationSolver/RebornRotations/Ranged/BRD_Plan.cs",
         "RotationSolver/RebornRotations/FRUPad.cs",
         "tests/FightSim/Bard.cs",
@@ -20,6 +21,7 @@ JOBS = {
     ("MachinistRotation", "RotationSolver.Rotations.Ranged.Machinist"): [
         "RotationSolver/Rotations/Ranged/Machinist/MachinistRotation.cs",
         "RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn.cs",
+        "RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn.Fork.cs",
         "RotationSolver/RebornRotations/Ranged/MCH_SyncPlus.cs",
         "RotationSolver/RebornRotations/Ranged/MCH_Plan.cs",
         "tests/FightSim/Machinist.cs",
