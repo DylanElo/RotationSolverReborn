@@ -10,7 +10,7 @@ static class Svc {public static Logger Log=new(); public class Logger {public vo
 static class ActionTracer {public static void Note(string text, bool always=false) {}}
 class FakeCooldown {public bool HasOneCharge=true; public bool WillHaveOneCharge(float seconds)=>HasOneCharge;}
 class FakeAction {
- public bool EnoughLevel=true, Available=true; public FakeCooldown Cooldown=new(); public FakeTarget? Target=new();
+ public bool EnoughLevel=true, Available=true, IsEnabled=true; public FakeCooldown Cooldown=new(); public FakeTarget? Target=new();
  public bool CanUse(out object? act,bool skipTTKCheck=false){act=Available&&Cooldown.HasOneCharge&&Target!=null?this:null;return act!=null;}
 }
 class FakeTarget {public uint BaseId;public ulong GameObjectId=1;}
@@ -22,7 +22,7 @@ class MCH_SyncPlus {
  public bool IsCurrentTargetBoss=true,WildfireTargetAllowed=true;
  public DungeonState _dungeon=new(); public class DungeonState {public bool BossEncounter;}
  public bool PaddingFatebreaker;
- public bool IsDead;public float RaidBuffWaitLimit=60f;float _interruptionStartedAt=-1f;
+ public bool IsDead; public bool HasFullMetalMachinist, HasHypercharged, IsOverheated, WildfireUpOrJustPressed; public FakeTarget? CurrentTarget=>SchedulerTarget; protected virtual bool ShouldUseHypercharge=>true; public bool HyperchargeAllowed()=>ShouldUseHypercharge;public float RaidBuffWaitLimit=60f;float _interruptionStartedAt=-1f;
  public bool WaitForPandoraBarrel,P2OpeningBuffTail; public bool FatebreakerPaddingWithin(float s)=>false; private protected virtual float? BarrelPreparationIn => null;
  public float BMRVulnerableIn=float.MaxValue,BMRVulnerableEndIn=float.MaxValue,BMRDowntimeEndIn=float.MaxValue,WildfireHeldFor;
  public float LookAheadSeconds=8,MaximumWildfireHoldSeconds=30;

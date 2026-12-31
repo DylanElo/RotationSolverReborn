@@ -62,6 +62,26 @@ internal static class MchWildfireHandoffCheck
 			Require(held != spent, spent ? "GCD held for a Hypercharge that has no weave left" : "GCD not held for the Hypercharge");
 			checks++;
 		}
+		// FRU P4, 31 Dec: prepared FMF, capped paid Heat, open plan and first buff due in .9s.
+		// Run the production ability selector with the same simulated boundary as the M10S checks.
+		{
+			var rotation = (MCH_Plan)typeof(MchQueenDecisionCheck).GetMethod("Reset", BindingFlags.NonPublic | BindingFlags.Static)!
+				.Invoke(null, [0x45A9u, 633.3f, true, 1f, null])!;
+			Game.TtkOverride = 250;
+			Game.Timeline.PlanWindows.Add(new(631.1f, 651.1f, false));
+			Game.Timeline.PartyBuffs.Add(new("Starry Muse", "PCT", 1.05f, 634.2f, 654.2f));
+			Machinist.Gauge.Heat = 100;
+			Game.Player.Statuses[StatusID.FullMetalMachinist] = 20;
+			Game.Cooldown(WildfirePvE).FullAt = 0;
+			Game.Step(.01f);
+			var noGcd = RotationSolver.Engine.Actions.BaseAction.Create(None, (ref RotationSolver.Engine.Actions.ActionSetting _) => { });
+			Require(rotation.NextAbility(noGcd)?.ID != (uint)HyperchargePvE,
+				"prepared P4 payload must not spend paid Heat at 0/1 buffs");
+			Game.Step(1f);
+			Require(rotation.NextAbility(noGcd)?.ID != (uint)HyperchargePvE,
+				"arriving buffs do not invert the Full Metal Field/Wildfire handoff");
+			checks += 2;
+		}
 		Console.WriteLine($"MCH Wildfire to Hypercharge handoff: {checks} selector scenarios passed.");
 	}
 

@@ -135,6 +135,29 @@ public sealed class MCH_Plan : MCH_SyncPlus
 			!waitsForParty || SignificantPartyBurstActive));
 	}
 
+	// FRU P4, 31 Dec 14:29:54: a paid capped-Heat Hypercharge was selected 2.2s after the
+	// planned window opened, just before the first raid buff. Wildfire joined the running
+	// Hypercharge, Full Metal Field landed halfway through it, and the last Drill missed stack six.
+	// Protect only a prepared, ready Wildfire after this specific planned window opens. Do not extend
+	// the hold when the party never buffs, when a free token is at stake, or after Wildfire starts.
+	protected override bool ShouldUseHypercharge
+	{
+		get
+		{
+			if (!base.ShouldUseHypercharge) return false;
+			if (!InCombat || !IsBurst || !DataCenter.IsInFRU
+				|| (CurrentTarget ?? HostileTarget) is not { BaseId: 0x45A9 or 0x45AB }
+				|| Heat != 100 || HasHypercharged || IsOverheated || !HasFullMetalMachinist
+				|| WildfireUpOrJustPressed || !WildfirePvE.IsEnabled || !WildfirePvE.EnoughLevel
+				|| !WildfirePvE.Cooldown.HasOneCharge
+				|| TargetEndsBeforeWildfirePayload || DowntimeWithin(WildfirePayloadWindow)
+				|| ShouldCommitPersonalBurst)
+				return true;
+
+			return CurrentWindow is not { StartIn: >= -4f and <= 0f };
+		}
+	}
+
 	// BossMod already answers during the countdown, with times counted from now.
 	protected override bool OpenerPotionFits(float secondsToPull)
 	{
