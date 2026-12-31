@@ -1,0 +1,111 @@
+{
+  "seeds": [
+    0,
+    1
+  ],
+  "schema": 1,
+  "cases": [
+    {
+      "file": "fru-964FmTBDCyp21Qw3-2.json",
+      "rotation": "BRD_Plan",
+      "id": "FRU-BRD-01",
+      "job": "BRD"
+    },
+    {
+      "file": "fru-blm-BbK-1.json",
+      "rotation": "BLM_SyncPlus",
+      "id": "FRU-BLM-02",
+      "job": "BLM"
+    },
+    {
+      "file": "fru-blm-qf3-260.json",
+      "rotation": "BLM_SyncPlus",
+      "id": "FRU-BLM-03",
+      "job": "BLM"
+    },
+    {
+      "file": "fru-blm-vNG-2.json",
+      "rotation": "BLM_SyncPlus",
+      "id": "FRU-BLM-04",
+      "job": "BLM"
+    },
+    {
+      "file": "fru-jD6z47YVBXrCbK9F-5.json",
+      "rotation": "BRD_Plan",
+      "id": "FRU-BRD-05",
+      "job": "BRD"
+    },
+    {
+      "file": "fru-mch-2aRDctPvxh6j9WLk-19.json",
+      "rotation": "MCH_Plan",
+      "id": "FRU-MCH-06",
+      "job": "MCH"
+    },
+    {
+      "file": "fru-mch-AWXjPmH98Vqhzya4-10.json",
+      "rotation": "MCH_Plan",
+      "id": "FRU-MCH-07",
+      "job": "MCH"
+    },
+    {
+      "file": "fru-mch-AWXjPmH98Vqhzya4-7.json",
+      "rotation": "MCH_Plan",
+      "id": "FRU-MCH-08",
+      "job": "MCH"
+    },
+    {
+      "file": "fru-mch-AWXjPmH98Vqhzya4-8.json",
+      "rotation": "MCH_Plan",
+      "id": "FRU-MCH-09",
+      "job": "MCH"
+    },
+    {
+      "file": "fru-mch-gNfDjbmTPvGK16dx-3.json",
+      "rotation": "MCH_Plan",
+      "id": "FRU-MCH-10",
+      "job": "MCH"
+    },
+    {
+      "file": "fru-mch-jJXkAtKaFQPyH4Wn-27.json",
+      "rotation": "MCH_Plan",
+      "id": "FRU-MCH-11",
+      "job": "MCH"
+    },
+    {
+      "file": "fru-mch-jJXkAtKaFQPyH4Wn-5.json",
+      "rotation": "MCH_Plan",
+      "id": "FRU-MCH-12",
+      "job": "MCH"
+    },
+    {
+      "file": "fru-mch-KVcL9FTGx2bMH83C-5.json",
+      "rotation": "MCH_Plan",
+      "id": "FRU-MCH-13",
+      "job": "MCH"
+    },
+    {
+      "file": "fru-XJpcY8aNzDnKkhL6-7.json",
+      "rotation": "BRD_Plan",
+      "id": "FRU-BRD-14",
+      "job": "BRD"
+    },
+    {
+      "file": "m11s-brd-4Px8VdBcQwFznCkr-1.json",
+      "rotation": "BRD_Plan",
+      "id": "M11S-BRD-15",
+      "job": "BRD"
+    },
+    {
+      "file": "m11s-mch-YrdPJbcCy6aWxGkH-8.json",
+      "rotation": "MCH_Plan",
+      "id": "M11S-MCH-16",
+      "job": "MCH"
+    },
+    {
+      "file": "zX9LjrWh3v1F8AMQ-12.json",
+      "rotation": "BRD_Plan",
+      "id": "FRU-BRD-17",
+      "job": "BRD"
+    }
+  ]
+}
