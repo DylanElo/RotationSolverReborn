@@ -1,0 +1,2150 @@
+{
+  "schema": 1,
+  "sourceCommit": "a89766f38dcd411042e33963c095caa52eeba9c6",
+  "cases": {
+    "nominal/0": {
+      "scenario": "nominal",
+      "seed": 0,
+      "phases": [
+        {
+          "phase": "P1",
+          "start": 0,
+          "end": 201.9,
+          "targetedCasts": 135,
+          "wildfires": 2,
+          "potency": 77461.8879
+        },
+        {
+          "phase": "P2",
+          "start": 212.2,
+          "end": 385.7,
+          "targetedCasts": 118,
+          "wildfires": 2,
+          "potency": 67254.0653
+        },
+        {
+          "phase": "P3",
+          "start": 431.9,
+          "end": 736.5,
+          "targetedCasts": 204,
+          "wildfires": 2,
+          "potency": 130580.2308
+        },
+        {
+          "phase": "P4",
+          "start": 738.6,
+          "end": 867.3,
+          "targetedCasts": 96,
+          "wildfires": 1,
+          "potency": 47314.1981
+        },
+        {
+          "phase": "P5",
+          "start": 898.4,
+          "end": 1120,
+          "targetedCasts": 149,
+          "wildfires": 2,
+          "potency": 82758.0096
+        }
+      ],
+      "transitions": [
+        {
+          "phase": "P1",
+          "time": 0.02,
+          "heat": 0,
+          "battery": 0,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 201.9063,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 45.2444,
+          "barrelCooldown": 42.5248,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P2",
+          "time": 212.2085,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 34.9422,
+          "barrelCooldown": 32.2226,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 385.7066,
+          "heat": 60,
+          "battery": 60,
+          "wildfireCooldown": 104.2487,
+          "barrelCooldown": 100.6107,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P3",
+          "time": 431.9012,
+          "heat": 60,
+          "battery": 60,
+          "wildfireCooldown": 58.054,
+          "barrelCooldown": 54.416,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 736.5162,
+          "heat": 65,
+          "battery": 40,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 109.8501,
+          "hasBarrelToken": true
+        },
+        {
+          "phase": "P4",
+          "time": 738.6182,
+          "heat": 65,
+          "battery": 40,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 107.7481,
+          "hasBarrelToken": true
+        },
+        {
+          "phase": "DT",
+          "time": 867.3038,
+          "heat": 15,
+          "battery": 20,
+          "wildfireCooldown": 92.7134,
+          "barrelCooldown": 99.2197,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P5",
+          "time": 898.4141,
+          "heat": 15,
+          "battery": 20,
+          "wildfireCooldown": 61.603,
+          "barrelCooldown": 68.1094,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 1120,
+          "heat": 35,
+          "battery": 70,
+          "wildfireCooldown": 92.6436,
+          "barrelCooldown": 87.6787,
+          "hasBarrelToken": false
+        }
+      ],
+      "wildfires": [
+        {
+          "time": 6.6,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 16.6002,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 127.1507,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 137.1525,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 248.7363,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 258.7364,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 369.9552,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 379.9697,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 491.4085,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 501.423,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 611.7144,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 621.7242,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 840.0172,
+          "target": "P4",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 850.0269,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 970.004,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 980.0137,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 1092.6436,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 1102.6533,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        }
+      ],
+      "castCount": 791,
+      "applicationCount": 1327,
+      "castSha256": "bbc785d5415d106b03ae68349ba92544e023dcec7ecd0e540eefa11851420403",
+      "applicationSha256": "be6e010764950bddd006509d870ca68fa5cb6a22976beb4a0fcd345b5c286a8d"
+    },
+    "nominal/1": {
+      "scenario": "nominal",
+      "seed": 1,
+      "phases": [
+        {
+          "phase": "P1",
+          "start": 0,
+          "end": 201.9,
+          "targetedCasts": 135,
+          "wildfires": 2,
+          "potency": 77461.8879
+        },
+        {
+          "phase": "P2",
+          "start": 212.2,
+          "end": 385.7,
+          "targetedCasts": 118,
+          "wildfires": 2,
+          "potency": 67254.0653
+        },
+        {
+          "phase": "P3",
+          "start": 431.9,
+          "end": 736.5,
+          "targetedCasts": 204,
+          "wildfires": 2,
+          "potency": 130580.2308
+        },
+        {
+          "phase": "P4",
+          "start": 738.6,
+          "end": 867.3,
+          "targetedCasts": 96,
+          "wildfires": 1,
+          "potency": 47314.1981
+        },
+        {
+          "phase": "P5",
+          "start": 898.4,
+          "end": 1120,
+          "targetedCasts": 149,
+          "wildfires": 2,
+          "potency": 82758.0096
+        }
+      ],
+      "transitions": [
+        {
+          "phase": "P1",
+          "time": 0.02,
+          "heat": 0,
+          "battery": 0,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 201.9063,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 45.2444,
+          "barrelCooldown": 42.5248,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P2",
+          "time": 212.2085,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 34.9422,
+          "barrelCooldown": 32.2226,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 385.7066,
+          "heat": 60,
+          "battery": 60,
+          "wildfireCooldown": 104.2487,
+          "barrelCooldown": 100.6107,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P3",
+          "time": 431.9012,
+          "heat": 60,
+          "battery": 60,
+          "wildfireCooldown": 58.054,
+          "barrelCooldown": 54.416,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 736.5162,
+          "heat": 65,
+          "battery": 40,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 109.8501,
+          "hasBarrelToken": true
+        },
+        {
+          "phase": "P4",
+          "time": 738.6182,
+          "heat": 65,
+          "battery": 40,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 107.7481,
+          "hasBarrelToken": true
+        },
+        {
+          "phase": "DT",
+          "time": 867.3038,
+          "heat": 15,
+          "battery": 20,
+          "wildfireCooldown": 92.7134,
+          "barrelCooldown": 99.2197,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P5",
+          "time": 898.4141,
+          "heat": 15,
+          "battery": 20,
+          "wildfireCooldown": 61.603,
+          "barrelCooldown": 68.1094,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 1120,
+          "heat": 35,
+          "battery": 70,
+          "wildfireCooldown": 92.6436,
+          "barrelCooldown": 87.6787,
+          "hasBarrelToken": false
+        }
+      ],
+      "wildfires": [
+        {
+          "time": 6.6,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 16.6002,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 127.1507,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 137.1525,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 248.7363,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 258.7364,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 369.9552,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 379.9697,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 491.4085,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 501.423,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 611.7144,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 621.7242,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 840.0172,
+          "target": "P4",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 850.0269,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 970.004,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 980.0137,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 1092.6436,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 1102.6533,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        }
+      ],
+      "castCount": 791,
+      "applicationCount": 1327,
+      "castSha256": "bbc785d5415d106b03ae68349ba92544e023dcec7ecd0e540eefa11851420403",
+      "applicationSha256": "be6e010764950bddd006509d870ca68fa5cb6a22976beb4a0fcd345b5c286a8d"
+    },
+    "early-bound/0": {
+      "scenario": "early-bound",
+      "seed": 0,
+      "phases": [
+        {
+          "phase": "P1",
+          "start": 0,
+          "end": 187,
+          "targetedCasts": 128,
+          "wildfires": 2,
+          "potency": 72747.4406
+        },
+        {
+          "phase": "P2",
+          "start": 198,
+          "end": 371.5,
+          "targetedCasts": 111,
+          "wildfires": 1,
+          "potency": 61289.2766
+        },
+        {
+          "phase": "P3",
+          "start": 417.7,
+          "end": 722.3001,
+          "targetedCasts": 212,
+          "wildfires": 3,
+          "potency": 136634.3335
+        },
+        {
+          "phase": "P4",
+          "start": 724.4,
+          "end": 853.1,
+          "targetedCasts": 89,
+          "wildfires": 1,
+          "potency": 47309.0129
+        },
+        {
+          "phase": "P5",
+          "start": 884.2,
+          "end": 1105.8,
+          "targetedCasts": 150,
+          "wildfires": 2,
+          "potency": 83052.6417
+        }
+      ],
+      "transitions": [
+        {
+          "phase": "P1",
+          "time": 0.02,
+          "heat": 0,
+          "battery": 0,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 187.0031,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 60.1475,
+          "barrelCooldown": 57.428,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P2",
+          "time": 198.0055,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 49.1452,
+          "barrelCooldown": 46.4256,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 371.5144,
+          "heat": 65,
+          "battery": 60,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P3",
+          "time": 417.709,
+          "heat": 65,
+          "battery": 60,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 722.3023,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 60.4019,
+          "barrelCooldown": 57.0586,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P4",
+          "time": 724.4044,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 58.2998,
+          "barrelCooldown": 54.9565,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 853.1099,
+          "heat": 30,
+          "battery": 20,
+          "wildfireCooldown": 50.7124,
+          "barrelCooldown": 47.0288,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P5",
+          "time": 884.2003,
+          "heat": 30,
+          "battery": 20,
+          "wildfireCooldown": 19.6221,
+          "barrelCooldown": 15.9385,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 1105.8,
+          "heat": 45,
+          "battery": 20,
+          "wildfireCooldown": 40.0583,
+          "barrelCooldown": 34.3728,
+          "hasBarrelToken": false
+        }
+      ],
+      "wildfires": [
+        {
+          "time": 6.6,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 16.6002,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 127.1507,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 137.1525,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 247.156,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 257.1572,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 421.7668,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 431.7812,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 542.587,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 552.5967,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 662.7042,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 672.7139,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 783.8223,
+          "target": "P4",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 793.8321,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 905.7413,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 915.751,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 1025.8584,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 1035.8682,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        }
+      ],
+      "castCount": 777,
+      "applicationCount": 1324,
+      "castSha256": "ae7250a818c7cce67de843df5b83ea72c712afafb0882737f7dc9a933b2389cf",
+      "applicationSha256": "5b84314dce2945892fb07beea6a0dfd4fb3eb5752f40af98f9a17a0a2f4ecae6"
+    },
+    "early-bound/1": {
+      "scenario": "early-bound",
+      "seed": 1,
+      "phases": [
+        {
+          "phase": "P1",
+          "start": 0,
+          "end": 187,
+          "targetedCasts": 128,
+          "wildfires": 2,
+          "potency": 72747.4406
+        },
+        {
+          "phase": "P2",
+          "start": 198,
+          "end": 371.5,
+          "targetedCasts": 111,
+          "wildfires": 1,
+          "potency": 61289.2766
+        },
+        {
+          "phase": "P3",
+          "start": 417.7,
+          "end": 722.3001,
+          "targetedCasts": 212,
+          "wildfires": 3,
+          "potency": 136634.3335
+        },
+        {
+          "phase": "P4",
+          "start": 724.4,
+          "end": 853.1,
+          "targetedCasts": 89,
+          "wildfires": 1,
+          "potency": 47309.0129
+        },
+        {
+          "phase": "P5",
+          "start": 884.2,
+          "end": 1105.8,
+          "targetedCasts": 150,
+          "wildfires": 2,
+          "potency": 83052.6417
+        }
+      ],
+      "transitions": [
+        {
+          "phase": "P1",
+          "time": 0.02,
+          "heat": 0,
+          "battery": 0,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 187.0031,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 60.1475,
+          "barrelCooldown": 57.428,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P2",
+          "time": 198.0055,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 49.1452,
+          "barrelCooldown": 46.4256,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 371.5144,
+          "heat": 65,
+          "battery": 60,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P3",
+          "time": 417.709,
+          "heat": 65,
+          "battery": 60,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 722.3023,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 60.4019,
+          "barrelCooldown": 57.0586,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P4",
+          "time": 724.4044,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 58.2998,
+          "barrelCooldown": 54.9565,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 853.1099,
+          "heat": 30,
+          "battery": 20,
+          "wildfireCooldown": 50.7124,
+          "barrelCooldown": 47.0288,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P5",
+          "time": 884.2003,
+          "heat": 30,
+          "battery": 20,
+          "wildfireCooldown": 19.6221,
+          "barrelCooldown": 15.9385,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 1105.8,
+          "heat": 45,
+          "battery": 20,
+          "wildfireCooldown": 40.0583,
+          "barrelCooldown": 34.3728,
+          "hasBarrelToken": false
+        }
+      ],
+      "wildfires": [
+        {
+          "time": 6.6,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 16.6002,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 127.1507,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 137.1525,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 247.156,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 257.1572,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 421.7668,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 431.7812,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 542.587,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 552.5967,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 662.7042,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 672.7139,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 783.8223,
+          "target": "P4",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 793.8321,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 905.7413,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 915.751,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 1025.8584,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 1035.8682,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        }
+      ],
+      "castCount": 777,
+      "applicationCount": 1324,
+      "castSha256": "ae7250a818c7cce67de843df5b83ea72c712afafb0882737f7dc9a933b2389cf",
+      "applicationSha256": "5b84314dce2945892fb07beea6a0dfd4fb3eb5752f40af98f9a17a0a2f4ecae6"
+    },
+    "asymmetric-p3-fast-p4/0": {
+      "scenario": "asymmetric-p3-fast-p4",
+      "seed": 0,
+      "phases": [
+        {
+          "phase": "P1",
+          "start": 0,
+          "end": 187,
+          "targetedCasts": 128,
+          "wildfires": 2,
+          "potency": 72747.4406
+        },
+        {
+          "phase": "P2",
+          "start": 198,
+          "end": 348,
+          "targetedCasts": 100,
+          "wildfires": 1,
+          "potency": 53723.4337
+        },
+        {
+          "phase": "P3",
+          "start": 394.2,
+          "end": 674.2,
+          "targetedCasts": 192,
+          "wildfires": 3,
+          "potency": 127401.6248
+        },
+        {
+          "phase": "P4",
+          "start": 676.3001,
+          "end": 781.3001,
+          "targetedCasts": 71,
+          "wildfires": 1,
+          "potency": 39607.0455
+        },
+        {
+          "phase": "P5",
+          "start": 812.4,
+          "end": 1012.4,
+          "targetedCasts": 125,
+          "wildfires": 1,
+          "potency": 72418.9571
+        }
+      ],
+      "transitions": [
+        {
+          "phase": "P1",
+          "time": 0.02,
+          "heat": 0,
+          "battery": 0,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 187.0031,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 60.1475,
+          "barrelCooldown": 57.428,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P2",
+          "time": 198.0055,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 49.1452,
+          "barrelCooldown": 46.4256,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 348.0073,
+          "heat": 30,
+          "battery": 70,
+          "wildfireCooldown": 19.1487,
+          "barrelCooldown": 18.1885,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P3",
+          "time": 394.2019,
+          "heat": 30,
+          "battery": 70,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 674.2154,
+          "heat": 45,
+          "battery": 10,
+          "wildfireCooldown": 87.6284,
+          "barrelCooldown": 82.4434,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P4",
+          "time": 676.3174,
+          "heat": 45,
+          "battery": 10,
+          "wildfireCooldown": 85.5264,
+          "barrelCooldown": 80.3413,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 781.3199,
+          "heat": 45,
+          "battery": 60,
+          "wildfireCooldown": 101.8623,
+          "barrelCooldown": 95.7563,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P5",
+          "time": 812.4102,
+          "heat": 45,
+          "battery": 60,
+          "wildfireCooldown": 70.772,
+          "barrelCooldown": 64.666,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 1012.4,
+          "heat": 100,
+          "battery": 10,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 105.8715,
+          "hasBarrelToken": true
+        }
+      ],
+      "wildfires": [
+        {
+          "time": 6.6,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 16.6002,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 127.1507,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 137.1525,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 247.156,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 257.1572,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 400.7783,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 410.7928,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 521.7266,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 531.7364,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 641.8438,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 651.8536,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 763.1822,
+          "target": "P4",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 773.192,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 884.0001,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 894.0098,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        }
+      ],
+      "castCount": 697,
+      "applicationCount": 1184,
+      "castSha256": "515d8660a859c82826b7acb8559e546c4821c91eaed431daa6227b07f38000a3",
+      "applicationSha256": "201d4c57213ab093aaeb4733f8c69f310ae59e81bd31a2e4c713d9ce8849e940"
+    },
+    "asymmetric-p3-fast-p4/1": {
+      "scenario": "asymmetric-p3-fast-p4",
+      "seed": 1,
+      "phases": [
+        {
+          "phase": "P1",
+          "start": 0,
+          "end": 187,
+          "targetedCasts": 128,
+          "wildfires": 2,
+          "potency": 72747.4406
+        },
+        {
+          "phase": "P2",
+          "start": 198,
+          "end": 348,
+          "targetedCasts": 100,
+          "wildfires": 1,
+          "potency": 53723.4337
+        },
+        {
+          "phase": "P3",
+          "start": 394.2,
+          "end": 674.2,
+          "targetedCasts": 192,
+          "wildfires": 3,
+          "potency": 127401.6248
+        },
+        {
+          "phase": "P4",
+          "start": 676.3001,
+          "end": 781.3001,
+          "targetedCasts": 71,
+          "wildfires": 1,
+          "potency": 39607.0455
+        },
+        {
+          "phase": "P5",
+          "start": 812.4,
+          "end": 1012.4,
+          "targetedCasts": 125,
+          "wildfires": 1,
+          "potency": 72418.9571
+        }
+      ],
+      "transitions": [
+        {
+          "phase": "P1",
+          "time": 0.02,
+          "heat": 0,
+          "battery": 0,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 187.0031,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 60.1475,
+          "barrelCooldown": 57.428,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P2",
+          "time": 198.0055,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 49.1452,
+          "barrelCooldown": 46.4256,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 348.0073,
+          "heat": 30,
+          "battery": 70,
+          "wildfireCooldown": 19.1487,
+          "barrelCooldown": 18.1885,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P3",
+          "time": 394.2019,
+          "heat": 30,
+          "battery": 70,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 674.2154,
+          "heat": 45,
+          "battery": 10,
+          "wildfireCooldown": 87.6284,
+          "barrelCooldown": 82.4434,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P4",
+          "time": 676.3174,
+          "heat": 45,
+          "battery": 10,
+          "wildfireCooldown": 85.5264,
+          "barrelCooldown": 80.3413,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 781.3199,
+          "heat": 45,
+          "battery": 60,
+          "wildfireCooldown": 101.8623,
+          "barrelCooldown": 95.7563,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P5",
+          "time": 812.4102,
+          "heat": 45,
+          "battery": 60,
+          "wildfireCooldown": 70.772,
+          "barrelCooldown": 64.666,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 1012.4,
+          "heat": 100,
+          "battery": 10,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 105.8715,
+          "hasBarrelToken": true
+        }
+      ],
+      "wildfires": [
+        {
+          "time": 6.6,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 16.6002,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 127.1507,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 137.1525,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 247.156,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 257.1572,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 400.7783,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 410.7928,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 521.7266,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 531.7364,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 641.8438,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 651.8536,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 763.1822,
+          "target": "P4",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 773.192,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 884.0001,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 894.0098,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        }
+      ],
+      "castCount": 697,
+      "applicationCount": 1184,
+      "castSha256": "515d8660a859c82826b7acb8559e546c4821c91eaed431daa6227b07f38000a3",
+      "applicationSha256": "201d4c57213ab093aaeb4733f8c69f310ae59e81bd31a2e4c713d9ce8849e940"
+    },
+    "slow-push/0": {
+      "scenario": "slow-push",
+      "seed": 0,
+      "phases": [
+        {
+          "phase": "P1",
+          "start": 0,
+          "end": 201.9,
+          "targetedCasts": 135,
+          "wildfires": 2,
+          "potency": 77461.8879
+        },
+        {
+          "phase": "P2",
+          "start": 212.2,
+          "end": 385.7,
+          "targetedCasts": 118,
+          "wildfires": 2,
+          "potency": 67254.0653
+        },
+        {
+          "phase": "P3",
+          "start": 431.9,
+          "end": 736.5,
+          "targetedCasts": 204,
+          "wildfires": 2,
+          "potency": 128817.6439
+        },
+        {
+          "phase": "P4",
+          "start": 738.6,
+          "end": 873.6999,
+          "targetedCasts": 99,
+          "wildfires": 1,
+          "potency": 48857.32
+        },
+        {
+          "phase": "P5",
+          "start": 908.6999,
+          "end": 1130.2999,
+          "targetedCasts": 150,
+          "wildfires": 2,
+          "potency": 83808.6764
+        }
+      ],
+      "transitions": [
+        {
+          "phase": "P1",
+          "time": 0.02,
+          "heat": 0,
+          "battery": 0,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 201.9063,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 45.2444,
+          "barrelCooldown": 42.5248,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P2",
+          "time": 212.2085,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 34.9422,
+          "barrelCooldown": 32.2226,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 385.7066,
+          "heat": 60,
+          "battery": 60,
+          "wildfireCooldown": 104.2487,
+          "barrelCooldown": 100.6107,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P3",
+          "time": 431.9012,
+          "heat": 60,
+          "battery": 60,
+          "wildfireCooldown": 58.054,
+          "barrelCooldown": 54.416,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 736.5162,
+          "heat": 65,
+          "battery": 40,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 109.8501,
+          "hasBarrelToken": true
+        },
+        {
+          "phase": "P4",
+          "time": 738.6182,
+          "heat": 65,
+          "battery": 40,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 107.7481,
+          "hasBarrelToken": true
+        },
+        {
+          "phase": "DT",
+          "time": 873.71,
+          "heat": 25,
+          "battery": 20,
+          "wildfireCooldown": 86.3071,
+          "barrelCooldown": 92.8135,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P5",
+          "time": 908.7042,
+          "heat": 25,
+          "battery": 20,
+          "wildfireCooldown": 51.313,
+          "barrelCooldown": 57.8193,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 1130.2999,
+          "heat": 40,
+          "battery": 40,
+          "wildfireCooldown": 69.7513,
+          "barrelCooldown": 76.3578,
+          "hasBarrelToken": false
+        }
+      ],
+      "wildfires": [
+        {
+          "time": 6.6,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 16.6002,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 127.1507,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 137.1525,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 248.7363,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 258.7364,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 369.9552,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 379.9697,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 491.4085,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 501.423,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 611.7144,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 621.7242,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 840.0172,
+          "target": "P4",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 850.0269,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 960.0342,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 970.044,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 1080.0513,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 1090.061,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        }
+      ],
+      "castCount": 795,
+      "applicationCount": 1334,
+      "castSha256": "60b9e74de21915a7b919fb78c1860e846b391600bd332102b546f73c6de00bce",
+      "applicationSha256": "b06f58b7b92d4952fd89a95cb35d95b27f01febd27085becbdd34f92fb84ec8b"
+    },
+    "slow-push/1": {
+      "scenario": "slow-push",
+      "seed": 1,
+      "phases": [
+        {
+          "phase": "P1",
+          "start": 0,
+          "end": 201.9,
+          "targetedCasts": 135,
+          "wildfires": 2,
+          "potency": 77461.8879
+        },
+        {
+          "phase": "P2",
+          "start": 212.2,
+          "end": 385.7,
+          "targetedCasts": 118,
+          "wildfires": 2,
+          "potency": 67254.0653
+        },
+        {
+          "phase": "P3",
+          "start": 431.9,
+          "end": 736.5,
+          "targetedCasts": 204,
+          "wildfires": 2,
+          "potency": 128817.6439
+        },
+        {
+          "phase": "P4",
+          "start": 738.6,
+          "end": 873.6999,
+          "targetedCasts": 99,
+          "wildfires": 1,
+          "potency": 48857.32
+        },
+        {
+          "phase": "P5",
+          "start": 908.6999,
+          "end": 1130.2999,
+          "targetedCasts": 150,
+          "wildfires": 2,
+          "potency": 83808.6764
+        }
+      ],
+      "transitions": [
+        {
+          "phase": "P1",
+          "time": 0.02,
+          "heat": 0,
+          "battery": 0,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 201.9063,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 45.2444,
+          "barrelCooldown": 42.5248,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P2",
+          "time": 212.2085,
+          "heat": 50,
+          "battery": 30,
+          "wildfireCooldown": 34.9422,
+          "barrelCooldown": 32.2226,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 385.7066,
+          "heat": 60,
+          "battery": 60,
+          "wildfireCooldown": 104.2487,
+          "barrelCooldown": 100.6107,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P3",
+          "time": 431.9012,
+          "heat": 60,
+          "battery": 60,
+          "wildfireCooldown": 58.054,
+          "barrelCooldown": 54.416,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 736.5162,
+          "heat": 65,
+          "battery": 40,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 109.8501,
+          "hasBarrelToken": true
+        },
+        {
+          "phase": "P4",
+          "time": 738.6182,
+          "heat": 65,
+          "battery": 40,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 107.7481,
+          "hasBarrelToken": true
+        },
+        {
+          "phase": "DT",
+          "time": 873.71,
+          "heat": 25,
+          "battery": 20,
+          "wildfireCooldown": 86.3071,
+          "barrelCooldown": 92.8135,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P5",
+          "time": 908.7042,
+          "heat": 25,
+          "battery": 20,
+          "wildfireCooldown": 51.313,
+          "barrelCooldown": 57.8193,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 1130.2999,
+          "heat": 40,
+          "battery": 40,
+          "wildfireCooldown": 69.7513,
+          "barrelCooldown": 76.3578,
+          "hasBarrelToken": false
+        }
+      ],
+      "wildfires": [
+        {
+          "time": 6.6,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 16.6002,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 127.1507,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 137.1525,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 248.7363,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 258.7364,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 369.9552,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 379.9697,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 491.4085,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 501.423,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 611.7144,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 621.7242,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 840.0172,
+          "target": "P4",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 850.0269,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 960.0342,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 970.044,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 1080.0513,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 1090.061,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        }
+      ],
+      "castCount": 795,
+      "applicationCount": 1334,
+      "castSha256": "60b9e74de21915a7b919fb78c1860e846b391600bd332102b546f73c6de00bce",
+      "applicationSha256": "b06f58b7b92d4952fd89a95cb35d95b27f01febd27085becbdd34f92fb84ec8b"
+    },
+    "no-plan/0": {
+      "scenario": "no-plan",
+      "seed": 0,
+      "phases": [
+        {
+          "phase": "P1",
+          "start": 0,
+          "end": 187,
+          "targetedCasts": 128,
+          "wildfires": 2,
+          "potency": 72723.7344
+        },
+        {
+          "phase": "P2",
+          "start": 198,
+          "end": 371.5,
+          "targetedCasts": 111,
+          "wildfires": 1,
+          "potency": 61276.1065
+        },
+        {
+          "phase": "P3",
+          "start": 417.7,
+          "end": 722.3001,
+          "targetedCasts": 212,
+          "wildfires": 3,
+          "potency": 136615.6781
+        },
+        {
+          "phase": "P4",
+          "start": 724.4,
+          "end": 853.1,
+          "targetedCasts": 89,
+          "wildfires": 1,
+          "potency": 46155.4178
+        },
+        {
+          "phase": "P5",
+          "start": 884.2,
+          "end": 1105.8,
+          "targetedCasts": 150,
+          "wildfires": 2,
+          "potency": 85228.7157
+        }
+      ],
+      "transitions": [
+        {
+          "phase": "P1",
+          "time": 0.02,
+          "heat": 0,
+          "battery": 0,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 187.0031,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 60.1475,
+          "barrelCooldown": 57.428,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P2",
+          "time": 198.0055,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 49.1452,
+          "barrelCooldown": 46.4256,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 371.5144,
+          "heat": 65,
+          "battery": 60,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P3",
+          "time": 417.709,
+          "heat": 65,
+          "battery": 60,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 722.3023,
+          "heat": 50,
+          "battery": 50,
+          "wildfireCooldown": 62.9043,
+          "barrelCooldown": 59.561,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P4",
+          "time": 724.4044,
+          "heat": 50,
+          "battery": 50,
+          "wildfireCooldown": 60.8022,
+          "barrelCooldown": 57.459,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 853.1099,
+          "heat": 30,
+          "battery": 50,
+          "wildfireCooldown": 52.8745,
+          "barrelCooldown": 49.5312,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P5",
+          "time": 884.2003,
+          "heat": 30,
+          "battery": 50,
+          "wildfireCooldown": 21.7842,
+          "barrelCooldown": 18.4409,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 1105.8,
+          "heat": 45,
+          "battery": 20,
+          "wildfireCooldown": 42.8411,
+          "barrelCooldown": 37.2756,
+          "hasBarrelToken": false
+        }
+      ],
+      "wildfires": [
+        {
+          "time": 6.6,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 16.6002,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 127.1507,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 137.1525,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 247.156,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 257.1572,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 424.2854,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 434.2999,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 545.0894,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 555.0992,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 665.2066,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 675.2164,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 785.9844,
+          "target": "P4",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 795.9942,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 906.0015,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 916.0113,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 1028.6411,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 1038.6509,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        }
+      ],
+      "castCount": 777,
+      "applicationCount": 1323,
+      "castSha256": "70312643a91eeed3ad69b2b573bbe823a21a4fef4bcc6a0c891214a4b25bbadb",
+      "applicationSha256": "9c9a0af2d6684bf56e062f13af0c4c5d4985637b0f5e7a8841d18663448226be"
+    },
+    "no-plan/1": {
+      "scenario": "no-plan",
+      "seed": 1,
+      "phases": [
+        {
+          "phase": "P1",
+          "start": 0,
+          "end": 187,
+          "targetedCasts": 128,
+          "wildfires": 2,
+          "potency": 72723.7344
+        },
+        {
+          "phase": "P2",
+          "start": 198,
+          "end": 371.5,
+          "targetedCasts": 111,
+          "wildfires": 1,
+          "potency": 61276.1065
+        },
+        {
+          "phase": "P3",
+          "start": 417.7,
+          "end": 722.3001,
+          "targetedCasts": 212,
+          "wildfires": 3,
+          "potency": 136615.6781
+        },
+        {
+          "phase": "P4",
+          "start": 724.4,
+          "end": 853.1,
+          "targetedCasts": 89,
+          "wildfires": 1,
+          "potency": 46155.4178
+        },
+        {
+          "phase": "P5",
+          "start": 884.2,
+          "end": 1105.8,
+          "targetedCasts": 150,
+          "wildfires": 2,
+          "potency": 85228.7157
+        }
+      ],
+      "transitions": [
+        {
+          "phase": "P1",
+          "time": 0.02,
+          "heat": 0,
+          "battery": 0,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 187.0031,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 60.1475,
+          "barrelCooldown": 57.428,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P2",
+          "time": 198.0055,
+          "heat": 30,
+          "battery": 0,
+          "wildfireCooldown": 49.1452,
+          "barrelCooldown": 46.4256,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 371.5144,
+          "heat": 65,
+          "battery": 60,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P3",
+          "time": 417.709,
+          "heat": 65,
+          "battery": 60,
+          "wildfireCooldown": 0,
+          "barrelCooldown": 0,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 722.3023,
+          "heat": 50,
+          "battery": 50,
+          "wildfireCooldown": 62.9043,
+          "barrelCooldown": 59.561,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P4",
+          "time": 724.4044,
+          "heat": 50,
+          "battery": 50,
+          "wildfireCooldown": 60.8022,
+          "barrelCooldown": 57.459,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 853.1099,
+          "heat": 30,
+          "battery": 50,
+          "wildfireCooldown": 52.8745,
+          "barrelCooldown": 49.5312,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "P5",
+          "time": 884.2003,
+          "heat": 30,
+          "battery": 50,
+          "wildfireCooldown": 21.7842,
+          "barrelCooldown": 18.4409,
+          "hasBarrelToken": false
+        },
+        {
+          "phase": "DT",
+          "time": 1105.8,
+          "heat": 45,
+          "battery": 20,
+          "wildfireCooldown": 42.8411,
+          "barrelCooldown": 37.2756,
+          "hasBarrelToken": false
+        }
+      ],
+      "wildfires": [
+        {
+          "time": 6.6,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 16.6002,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 127.1507,
+          "target": "P1",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 137.1525,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 247.156,
+          "target": "P2",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 257.1572,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 424.2854,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 434.2999,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        },
+        {
+          "time": 545.0894,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 555.0992,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 665.2066,
+          "target": "P3a",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 675.2164,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 785.9844,
+          "target": "P4",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 795.9942,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 906.0015,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 916.0113,
+          "detonationApplied": true,
+          "detonationDamage": 1602.7198
+        },
+        {
+          "time": 1028.6411,
+          "target": "P5",
+          "sameTargetWeaponskillApplications": 6,
+          "detonationTime": 1038.6509,
+          "detonationApplied": true,
+          "detonationDamage": 1714.9103
+        }
+      ],
+      "castCount": 777,
+      "applicationCount": 1323,
+      "castSha256": "70312643a91eeed3ad69b2b573bbe823a21a4fef4bcc6a0c891214a4b25bbadb",
+      "applicationSha256": "9c9a0af2d6684bf56e062f13af0c4c5d4985637b0f5e7a8841d18663448226be"
+    }
+  }
+}
