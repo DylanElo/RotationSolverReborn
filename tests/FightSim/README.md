@@ -347,7 +347,7 @@ The MCH model uses official secondary multipliers: Chain Saw/Excavator/Full Meta
 
 Additional production-selector checks: `--check-mch-pandora-wildfire`, `--check-mch-pandora-final-field`, `--check-mch-pandora-buff-queen`, and `--check-mch-relativity-barrel`. They cover executable late-weave handoff, terminal FMF opportunity, guarded partial Queen release, and the final legal pre-UR Barrel weave with negative cases.
 
-For same-model counterfactuals, `-p:MchRebornRotationSource=<saved MCH_Reborn.cs>` complements `-p:MchSyncRotationSource=<saved MCH_SyncPlus.cs>`. Both files are fingerprinted in check output. Run old and new production sources under the same model; do not attribute model corrections to rotation DPS gains. Full-fight comparisons remain modeled expected damage, not FFLogs rDPS.
+For same-model counterfactuals, `-p:MchRebornRotationSource=<saved MCH_Reborn.cs>` complements `-p:MchSyncRotationSource=<saved MCH_SyncPlus.cs>`. When a supplied snapshot uses the partial layout, include its adjacent .Fork.cs and/or MCH_SyncPlus.Fru.cs companion; older self-contained snapshots still compile without companions. Both files are fingerprinted in check output, as are present partial companions. Run old and new production sources under the same model; do not attribute model corrections to rotation DPS gains. Full-fight comparisons remain modeled expected damage, not FFLogs rDPS.
 
 ### Early FRU Barrel preparation
 

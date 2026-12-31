@@ -12,6 +12,11 @@ var folder = Path.Combine(root, "RotationSolver/RebornRotations/Ranged");
 CompilationUnitSyntax Read(string name) => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(folder, name + ".cs"))).GetCompilationUnitRoot();
 var plan = Read("MCH_Plan");
 var sync = Read("MCH_SyncPlus");
+var syncClass = sync.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == "MCH_SyncPlus");
+if (syncClass.Modifiers.Any(SyntaxKind.PartialKeyword))
+    sync = sync.ReplaceNode(syncClass, syncClass.AddMembers(Read("MCH_SyncPlus.Fru")
+        .DescendantNodes().OfType<ClassDeclarationSyntax>().Single().Members.ToArray()));
+
 var mchFolder = Path.Combine(root, "RotationSolver/Rotations/Ranged/Machinist");
 var mch = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(mchFolder, "MCH_Reborn.cs"))).GetCompilationUnitRoot();
 // The fork's own members of MCH_Reborn live in a second file; read the class as one.

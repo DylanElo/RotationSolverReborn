@@ -8,6 +8,7 @@
     <BrdForkSource>$(BrdRotationSource.Replace('.cs', '.Fork.cs'))</BrdForkSource>
     <MchRebornForkSource>$(MchRebornRotationSource.Replace('.cs', '.Fork.cs'))</MchRebornForkSource>
     <MchSyncRotationSource Condition="'$(MchSyncRotationSource)' == ''">$(MSBuildThisFileDirectory)../../RotationSolver/RebornRotations/Ranged/MCH_SyncPlus.cs</MchSyncRotationSource>
+    <MchSyncFruSource>$(MchSyncRotationSource.Replace('.cs', '.Fru.cs'))</MchSyncFruSource>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../RotationSolver/Rotations/Ranged/Bard/BardRotation.cs" Link="Prod/BardRotation.cs" />
@@ -23,6 +24,7 @@
     <Compile Include="$(MchRebornRotationSource)" Link="Prod/MCH_Reborn.cs" />
     <Compile Include="$(MchRebornForkSource)" Link="Prod/MCH_Reborn.Fork.cs" Condition="Exists('$(MchRebornForkSource)')" />
     <Compile Include="$(MchSyncRotationSource)" Link="Prod/MCH_SyncPlus.cs" />
+    <Compile Include="$(MchSyncFruSource)" Link="Prod/MCH_SyncPlus.Fru.cs" Condition="Exists('$(MchSyncFruSource)')" />
     <Compile Include="../../RotationSolver/RebornRotations/Ranged/MCH_Plan.cs" Link="Prod/MCH_Plan.cs" />
     <Compile Include="../../RotationSolver/Rotations/Magical/BlackMage/BlackMageRotation.cs" Link="Prod/BlackMageRotation.cs" />
     <Compile Include="../../RotationSolver/Rotations/Magical/BlackMage/BLM_Reborn.cs" Link="Prod/BLM_Reborn.cs" />
@@ -45,6 +47,15 @@
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>MCH.ForkSHA256.MCH_Reborn</_Parameter1>
         <_Parameter2>$(MchRebornForkHash)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+    <GetFileHash Files="$(MchSyncFruSource)" Algorithm="SHA256" Condition="Exists('$(MchSyncFruSource)')">
+      <Output TaskParameter="Hash" PropertyName="MchSyncFruHash" />
+    </GetFileHash>
+    <ItemGroup Condition="'$(MchSyncFruHash)' != ''">
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>MCH.ForkSHA256.MCH_SyncPlus.Fru</_Parameter1>
+        <_Parameter2>$(MchSyncFruHash)</_Parameter2>
       </AssemblyAttribute>
     </ItemGroup>
     <GetFileHash Files="@(MchProductionSource)" Algorithm="SHA256">
