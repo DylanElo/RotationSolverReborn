@@ -128,6 +128,24 @@ static class Scenarios {
   Check("the plan returns once BossMod answers again",Poll(lost,7)!=null&&(bool)Field(lost,"_planSeen"));
   BMRPlan_IPCSubscriber.Entries=[];
   Check("an empty answer after a seen plan is still a hidden window",Poll(lost,30)!=null&&(bool)Field(lost,"_planSeen"));
+  // Preserve a single scheduler across successive transport states.
+  var reconnect=New(false,Burst(60));
+  Check("reconnect sequence sees future authored window",Poll(reconnect,0)!=null);
+  reconnect.PartyBurstActive=reconnect.FullPartyBurstActive=true;reconnect.EncounterTime++;
+  reconnect.BMRActive=true;reconnect.DowntimeIn=5;
+  Check("reconnect sequence still rejects burst before known disappearance",!reconnect.SelectWildfire(out _));
+  BMRPlan_IPCSubscriber.Fails=true;
+  Check("reconnect sequence briefly retains cached plan",Poll(reconnect,1)!=null);
+  Check("reconnect sequence clears stale cached plan on expiry",Poll(reconnect,6)==null&&!(bool)Field(reconnect,"_planSeen"));
+  reconnect.BMRActive=false;reconnect.DowntimeIn=float.MaxValue;
+  reconnect.EncounterTime++;
+  Check("reconnect sequence trusts live buffs on unknown plan and forecast",reconnect.SelectWildfire(out _));
+  reconnect.WildfirePvE.Target=null;reconnect.EncounterTime++;
+  Check("reconnect sequence refuses burst while target absent",!reconnect.SelectWildfire(out _));
+  BMRPlan_IPCSubscriber.Fails=false;
+  BMRPlan_IPCSubscriber.Entries=[Burst(0)];
+  Check("reconnect sequence accepts recovered open plan",Poll(reconnect,7)!=null&&(bool)Field(reconnect,"_planSeen"));
+
   Check("FRU CT downtime Barrel preserved at 15s return /112s next burst",MCHSyncPlusPolicy.ShouldUseDowntimeBarrel(15,112));
   Check("FRU CT downtime Barrel retains near-next-burst guard",!MCHSyncPlusPolicy.ShouldUseDowntimeBarrel(15,60));
   Console.WriteLine($"RESULT {passed} passed, {failed} failed; real Plan, decision dispatcher, Wildfire gate and selection branch; external IPC/action boundary simulated");

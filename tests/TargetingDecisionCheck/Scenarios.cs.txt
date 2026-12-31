@@ -84,6 +84,25 @@ static class Scenarios {
  PairReset();Check("native availability unrelated action retains Frost",10,PairTargets(new NativeAvailability(ActionID.BurstShotPvE)));
  PairReset();DataCenter.BMRNextDowntimeEndIn=80f;Check("native availability long non-CT downtime retains Frost",10,PairTargets());
  PairReset();DataCenter.BMRNextDowntimeIn=2.125f;Check("native availability exact Frost impact boundary chooses Oracle",11,PairTargets());
+ // Reuse one target pair across successive observed updates and forecast changes.
+ PairReset();
+ Check("switch sequence begins on Oracle while Frost is about to disappear",11,PairTargets());
+ DataCenter.BMRNextDowntimeIn=1f;
+ Check("switch sequence loses both targets at downtime",0,PairTargets());
+ DataCenter.BMRNextDowntimeIn=DataCenter.BMRNextDowntimeEndIn=float.MaxValue;
+ frost.TargetObject=oracle.TargetObject=Player.Object;
+ frost.IsTargetable=false;oracle.IsTargetable=false;
+ var returning=new[]{frost,oracle}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).Where(availability.CheckTargetAvailability).ToArray();
+ Check("switch sequence does not retain disappeared target on unknown forecast",0,returning);
+ oracle.IsTargetable=true;
+ returning=new[]{frost,oracle}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).Where(availability.CheckTargetAvailability).ToArray();
+ Check("switch sequence immediately selects the returning Oracle",11,returning);
+ frost.IsTargetable=true;
+ returning=new[]{frost,oracle}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).Where(availability.CheckTargetAvailability).ToArray();
+ Check("switch sequence resumes ordinary HP ordering after both return",10,returning);
+ frost.CurrentHp=0;
+ returning=new[]{frost,oracle}.Where(c=>TargetHelper.ValidityCheck(c,[],null)).Where(availability.CheckTargetAvailability).ToArray();
+ Check("switch sequence rejects now dead preferred target",11,returning);
 #endif
  Console.WriteLine($"RESULT {passed} passed, {failed} failed");return failed==0?0:1;
  }
