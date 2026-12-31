@@ -12,7 +12,7 @@ dotnet run --project tests/VPRLogReplay -- --fixtures "$study\replay\fixtures" -
 python tests/VPRLogReplay/compare.py "$study\replay" .
 ```
 
-The preserved pre-change VPR source lives in the study's `replay/before-source` folder; `--source-directory` is mandatory for a historical comparison. Omitting it always uses current source. The fixture directory and output directory are mandatory arguments.
+The preserved pre-change VPR source lives in the study's `replay/before-source` folder; `--source-directory` is mandatory for a historical comparison. Omitting it always uses current source. A snapshot taken after the shared tracker was added also needs `RebornRotations/Shared/SyncTracking.cs` in that folder. The fixture directory and output directory are mandatory arguments.
 
 `REPORT.md` in the output's parent records modeled assumptions and limitations, per-fight before/current/reference counts and source hashes. Each run emits summaries and full modeled action timelines. Checks reject illegal casts/resource ranges, incomplete or overlapping Reawaken sequences, and unexplained active-target stalls above two seconds. They do not assert matching top-player action counts or claim rDPS improvement.
 

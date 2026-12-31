@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+
+public enum StatusType { Buff, Debuff }
+public enum StatusID : uint { None }
+public class StatusInfo { public string JobAbbr, Name; public StatusType Type; public StatusID[] Ids; }
+public class IBattleChara
+{
+	public ulong GameObjectId; public bool Boss, Enemy = true; public Dictionary<StatusID, float> Statuses = new();
+	public bool IsBossFromIcon() => Boss; public bool IsEnemy() => Enemy;
+	public bool HasStatus(bool own, params StatusID[] ids) => ids.Any(i => Statuses.GetValueOrDefault(i) > 0);
+	public float StatusTime(bool own, params StatusID[] ids) => ids.Select(i => Statuses.GetValueOrDefault(i)).DefaultIfEmpty(0).Max();
+}
+public static class StatusHelper
+{
+	public static Dictionary<StatusID, float> Mine = new();
+	public static bool PlayerHasStatus(bool own, params StatusID[] ids) => ids.Any(i => Mine.GetValueOrDefault(i) > 0);
+	public static float PlayerStatusTime(bool own, params StatusID[] ids) => ids.Select(i => Mine.GetValueOrDefault(i)).DefaultIfEmpty(0).Max();
+}
+public enum TerritoryContentType { Dungeons, Trials }
+public class Territory { public TerritoryContentType ContentType; }
+public static class DataCenter { public static uint TerritoryID; public static Territory Territory = new(); public static List<IBattleChara> AllHostileTargets = new(); public static float CombatTimeRaw; }
+public class Logger { public List<string> Lines = new(); public void Info(string s) => Lines.Add(s); }
+public static class Svc { public static Logger Log = new(); }
+
+internal class Boundary
+{
+	protected static IBattleChara CurrentTarget => World.Current;
+	protected static IBattleChara HostileTarget => World.Hostile;
+	protected static IBattleChara Player => World.Player;
+	protected static bool InCombat => World.InCombat;
+	protected static List<StatusInfo> Buffs => World.Buffs;
+	protected static int PartyBuffsVersion => World.Version;
+	protected static void StatusList() { }
+}
+public static class World
+{
+	public static IBattleChara Current, Hostile, Player; public static bool InCombat; public static List<StatusInfo> Buffs = new(); public static int Version;
+}
+
+// TYPES
+
+internal class Rot : Boundary
+{
+	public __TAG__SyncPlusPlan SyncPlusBurstPlan;
+	public __TAG__SyncPlusAnchorJob AnchorJob;
+	public bool LogBurstReport;
+	// MEMBERS
+}
+
+public static class Scenarios
+{
+	const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+	static readonly string[] Jobs = ["BRD", "BRD", "NIN", "SCH", "DNC", "SMN", "AST", "RDM", "PCT", "NIN", "DRG", "RPR", "MNK"];
+	static StatusInfo Make(int i, string job, string name, bool debuff) => new() { JobAbbr = job, Name = name, Type = debuff ? StatusType.Debuff : StatusType.Buff, Ids = [(StatusID)(100 + i)] };
+
+	static object Call(Rot r, string name)
+	{
+		var m = typeof(Rot).GetMethod(name, F);
+		return m?.Invoke(m.IsStatic ? null : r, null);
+	}
+	static object Get(Rot r, string name)
+	{
+		var f = typeof(Rot).GetField(name, F);
+		if (f != null) return f.GetValue(r);
+		var d = typeof(Rot).GetField("_dungeon", F)?.GetValue(r);
+		var prop = name switch { "_dungeonTerritory" => "Territory", "_dungeonWasInCombat" => "WasInCombat", "_dungeonBossEncounter" => "BossEncounter", "_dungeonBossCompleted" => "BossCompleted", "_bankDungeonBurst" => "BankBurst", "_lastDungeonLogState" => "LastLogState", _ => null };
+		if (d == null || prop == null) return "-";
+		var p = d.GetType().GetProperty(prop, F);
+		return p != null ? p.GetValue(d) : d.GetType().GetField("_" + char.ToLowerInvariant(prop[0]) + prop[1..], F).GetValue(d);
+	}
+	static string State(Rot r)
+	{
+		string[] names = ["_activePartyBuffs", "_expectedPartyBuffsCount", "_anchorJobActive", "_activeAnchorJobs", "_expectedAnchorJobs", "_shortestActivePartyBuffRemaining", "_expectedPartyBuffs",
+			"_dungeonTerritory", "_dungeonWasInCombat", "_dungeonBossEncounter", "_dungeonBossCompleted", "_bankDungeonBurst", "_lastDungeonLogState"];
+		var s = string.Join('|', names.Select(n => Convert.ToString(Get(r, n), System.Globalization.CultureInfo.InvariantCulture)));
+		var observed = (HashSet<StatusInfo>)Get(r, "_observedPartyBuffs");
+		s += "|obs=" + string.Join(',', observed.Select(b => b.Name + (int)b.Ids[0]).OrderBy(x => x, StringComparer.Ordinal));
+		if (Get(r, "_learnedBuffWindows") is System.Collections.IDictionary learned)
+			s += "|learn=" + string.Join(',', learned.Keys.Cast<StatusInfo>().OrderBy(k => (int)k.Ids[0]).Select(k => $"{(int)k.Ids[0]}:{learned[k]}"));
+		s += "|anchorWorthy=" + Call(r, "IsAnchorWorthy");
+		if (Svc.Log.Lines.Count > 0) { s += "|log=" + string.Join(" / ", Svc.Log.Lines); Svc.Log.Lines.Clear(); }
+		return s;
+	}
+	static void Reset()
+	{
+		World.Current = World.Hostile = null; World.Player = new IBattleChara { GameObjectId = 1, Enemy = false }; World.InCombat = false; World.Version = 1; World.Buffs = new();
+		StatusHelper.Mine.Clear(); DataCenter.TerritoryID = 1; DataCenter.Territory = new(); DataCenter.AllHostileTargets = new(); DataCenter.CombatTimeRaw = 0; Svc.Log.Lines.Clear();
+	}
+
+	public static void Run(TextWriter w, string[] fights)
+	{
+		Random_(w);
+		foreach (var fight in fights) Fight(w, fight);
+	}
+
+	static void Random_(TextWriter w)
+	{
+		for (var seed = 0; seed < 4000; seed++)
+		{
+			var rng = new Random(seed);
+			bool P(double p) => rng.NextDouble() < p;
+			Reset();
+			var r = new Rot();
+			var all = Jobs.Select((j, i) => Make(i, j, j + " buff" + i, j is "NIN" or "SCH")).ToList();
+			World.Buffs = all.Where(_ => P(0.4)).ToList();
+			var mobs = Enumerable.Range(0, 4).Select(i => new IBattleChara { GameObjectId = (ulong)(10 + i), Boss = P(0.3) }).ToList();
+			var clock = 0f;
+			DataCenter.Territory.ContentType = P(0.6) ? TerritoryContentType.Dungeons : TerritoryContentType.Trials;
+			r.SyncPlusBurstPlan = (__TAG__SyncPlusPlan)rng.Next(Enum.GetValues<__TAG__SyncPlusPlan>().Length);
+			r.AnchorJob = P(0.6) ? default : (__TAG__SyncPlusAnchorJob)rng.Next(Enum.GetValues<__TAG__SyncPlusAnchorJob>().Length);
+			r.LogBurstReport = P(0.3);
+			for (var step = 0; step < 150; step++)
+			{
+				if (P(0.05)) World.InCombat = !World.InCombat;
+				if (P(0.5)) clock += (float)rng.NextDouble() * (P(0.05) ? 120 : 6);
+				if (P(0.01)) clock = 0;
+				DataCenter.CombatTimeRaw = World.InCombat ? clock : 0;
+				if (P(0.02)) DataCenter.TerritoryID = (uint)rng.Next(1, 4);
+				if (P(0.01)) DataCenter.Territory.ContentType = P(0.6) ? TerritoryContentType.Dungeons : TerritoryContentType.Trials;
+				if (P(0.01)) r.SyncPlusBurstPlan = (__TAG__SyncPlusPlan)rng.Next(Enum.GetValues<__TAG__SyncPlusPlan>().Length);
+				if (P(0.02)) World.Player = World.Player == null ? new IBattleChara { GameObjectId = 1, Enemy = false } : null;
+				IBattleChara Pick() => P(0.25) ? null : mobs[rng.Next(mobs.Count)];
+				if (P(0.15)) World.Current = P(0.05) ? new IBattleChara { GameObjectId = 99, Enemy = false } : Pick();
+				if (P(0.15)) World.Hostile = Pick();
+				typeof(Rot).GetField("_burstCandidateTarget", F)?.SetValue(r, P(0.1) ? Pick() : null);
+				if (P(0.1)) DataCenter.AllHostileTargets = mobs.Where(_ => P(0.5)).ToList();
+				if (P(0.02)) { World.Buffs = all.Where(_ => P(0.4)).ToList(); World.Version++; }
+				foreach (var b in all)
+				{
+					if (b.Type == StatusType.Buff) { if (P(0.06)) StatusHelper.Mine[b.Ids[0]] = P(0.5) ? (float)rng.NextDouble() * 20 : 0; }
+					else foreach (var m in mobs) if (P(0.02)) m.Statuses[b.Ids[0]] = P(0.5) ? (float)rng.NextDouble() * 20 : 0;
+				}
+				var order = rng.Next(3);
+				if (order == 0) Call(r, "UpdateDungeonTracker");
+				Call(r, "UpdateExpectedPartyBuffs");
+				if (order == 1) Call(r, "UpdateDungeonTracker");
+				if (order == 2 && P(0.5)) { Call(r, "UpdateDungeonTracker"); Call(r, "UpdateExpectedPartyBuffs"); }
+				if (P(0.01)) Call(r, "ResetPartyBurstAnchor");
+				if (P(0.01)) ((HashSet<StatusInfo>)Get(r, "_observedPartyBuffs")).Clear();
+				w.WriteLine($"r{seed}.{step} {State(r)}");
+			}
+		}
+	}
+
+	// The logged raid buffs of one pull, replayed at 10 Hz through the trackers.
+	static void Fight(TextWriter w, string path)
+	{
+		Reset();
+		using var doc = JsonDocument.Parse(File.ReadAllText(path));
+		var root = doc.RootElement;
+		var windows = root.GetProperty("partyBuffs").EnumerateArray().Select(b => (Name: b.GetProperty("name").GetString(), Job: b.GetProperty("job").GetString(), Start: b.GetProperty("start").GetSingle(), End: b.GetProperty("end").GetSingle())).ToList();
+		var infos = windows.Select(x => (x.Job, x.Name)).Distinct().OrderBy(x => x.Name, StringComparer.Ordinal).Select((x, i) => Make(i, x.Job, x.Name, x.Name is "Dokumori" or "Mug" or "Chain Stratagem")).ToList();
+		World.Buffs = infos;
+		var boss = new IBattleChara { GameObjectId = 10, Boss = true };
+		World.Current = World.Hostile = boss; DataCenter.AllHostileTargets = [boss];
+		var rot = new Rot(); World.InCombat = true;
+		var end = root.GetProperty("duration").GetSingle();
+		var last = ""; var n = 0;
+		for (var t = 0.1f; t < end; t += 0.1f)
+		{
+			DataCenter.CombatTimeRaw = t;
+			foreach (var b in infos)
+			{
+				var left = windows.Where(x => x.Name == b.Name && t >= x.Start && t < x.End).Select(x => x.End - t).DefaultIfEmpty(0).Max();
+				if (b.Type == StatusType.Buff) StatusHelper.Mine[b.Ids[0]] = left; else boss.Statuses[b.Ids[0]] = left;
+			}
+			Call(rot, "UpdateDungeonTracker"); Call(rot, "UpdateExpectedPartyBuffs");
+			var s = State(rot);
+			w.WriteLine($"{Path.GetFileNameWithoutExtension(path)} {t:F1} {s}"); n++;
+		}
+	}
+}

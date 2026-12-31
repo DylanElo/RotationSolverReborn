@@ -23,22 +23,6 @@ namespace RotationSolver.RebornRotations.Ranged;
 	Description = "Encounter-aware MCH burst using BossMod timelines when available, with safe raid-buff synchronization and bounded holds.")]
 public class MCH_SyncPlus : MCH_Reborn
 {
-	/// <summary>
-	/// Combat this long in a dungeon is treated as a boss encounter even when the boss lookup
-	/// disagrees. IsBossFromIcon is one BNpcBase rank check with no fallback, and the dungeon
-	/// reserve it feeds is the only hold the scheduler's ceiling cannot break - so a miss meant
-	/// no Wildfire, no Queen and no second potion for the rest of the dungeon, silently.
-	/// So the heuristic stays - but 30s does not separate the two populations. In a logged dungeon trace
-	/// the six trash pulls ran roughly 42-54s and every one of them tripped it, while the shortest
-	/// real boss ran 2m08s. 90s clears the longest observed trash by 36s and sits 38s under the
-	/// shortest observed boss, and it matches Config.BossTimeToKill, which is the number the
-	/// framework already uses to mean "this outlives trash". That margin is what makes icon-only
-	/// classification safe: the trace cannot prove the icon test caught these three bosses on its
-	/// own, but every one of them outran 90s, so a genuine icon miss still resolves here.
-	/// ponytail: one dungeon's separation, not a tuned model. Widen if a long trash pull trips it.
-	/// </summary>
-	private const float DungeonBossCombatFallback = 90f;
-
 	// WildfirePayloadWindow and WildfireLateWeaveWindow are inherited from MCH_Reborn. Both used to
 	// be redeclared here with identical values - the weave window under a second name - so the base
 	// and the scheduler each carried their own copy of a number they have to agree on.
@@ -196,12 +180,7 @@ public class MCH_SyncPlus : MCH_Reborn
 	private float _lastPartyBuffScanAt = -1f;
 	private bool _lastPartyBuffScanInCombat;
 	private int _lastPartyBuffScanVersion = -1;
-	private uint _dungeonTerritory;
-	private bool _dungeonWasInCombat;
-	private bool _dungeonBossEncounter;
-	private bool _dungeonBossCompleted;
-	private bool _bankDungeonBurst;
-	private string _lastDungeonLogState = string.Empty;
+	private readonly SyncDungeonTracker _dungeon = new("[MCH Sync] Dungeon state: ", "Wildfire");
 	private int _activePartyBuffs;
 	private int _expectedPartyBuffsCount;
 	private bool _anchorJobActive;
@@ -517,8 +496,8 @@ public class MCH_SyncPlus : MCH_Reborn
 		&& DowntimeWithin(WildfirePayloadWindow + LookAheadSeconds);
 
 	private bool ProtectNextDungeonBossBurst => AutomaticDungeon
-		&& _dungeonBossCompleted
-		&& !_dungeonBossEncounter
+		&& _dungeon.BossCompleted
+		&& !_dungeon.BossEncounter
 		&& !IsCurrentTargetBoss
 		&& WildfirePvE.EnoughLevel
 		&& WildfirePvE.Cooldown.WillHaveOneCharge(30f);
@@ -530,9 +509,9 @@ public class MCH_SyncPlus : MCH_Reborn
 			UpdateDungeonTracker();
 			return MCHSyncPlusPolicy.ShouldReserve(
 				IsBurst,
-				AutomaticDungeon && _bankDungeonBurst,
+				AutomaticDungeon && _dungeon.BankBurst,
 				ProtectNextDungeonBossBurst,
-				_dungeonBossEncounter || IsCurrentTargetBoss);
+				_dungeon.BossEncounter || IsCurrentTargetBoss);
 		}
 	}
 
@@ -737,7 +716,7 @@ public class MCH_SyncPlus : MCH_Reborn
 			return !WaitForPandoraBarrel && !P2OpeningBuffTail && MCHSyncPlusPolicy.ShouldUseWildfire(
 				Decision.Wildfire == MCHSyncPlusBurstGate.Commit,
 				AutomaticDungeon,
-				_dungeonBossEncounter || IsCurrentTargetBoss,
+				_dungeon.BossEncounter || IsCurrentTargetBoss,
 				// split-HP P4 bosses read 'dying' while the TTK extrapolation still says >10s (logs: a 0-damage Wildfire)
 				(TargetEndsBeforeWildfirePayload || TargetDying) && !FinalKillOnSchedulerTarget(FinalWildfireMinimum),
 				WildfireTargetAllowed);
@@ -854,7 +833,7 @@ public class MCH_SyncPlus : MCH_Reborn
 	// Battery carries into the next phase, so a phase end is never a "last chance" Queen.
 	// Pandora may use recent HP loss to release the final full Queen when whole-fight TTK lags burst damage.
 	private bool LastViableQueenWindow => (FinalShortQueen && Battery >= 50 && !IsRobotActive)
-		|| (!AutomaticDungeon || _dungeonBossEncounter) && QueenTarget is { } target && MCHSyncPlusPolicy.PhaseObjective(target.BaseId) == null
+		|| (!AutomaticDungeon || _dungeon.BossEncounter) && QueenTarget is { } target && MCHSyncPlusPolicy.PhaseObjective(target.BaseId) == null
 		&& MCHSyncPlusPolicy.ShouldReleaseFinalQueen(
 		Battery, IsRobotActive, DataCenter.IsInFRU && target.BaseId == 0x45AF
 			&& RecentObjectiveInOf(target) is >= 0f and < float.MaxValue
@@ -1923,74 +1902,20 @@ public class MCH_SyncPlus : MCH_Reborn
 		_lastPartyBuffScanAt = encounterTime;
 		_lastPartyBuffScanInCombat = InCombat;
 		_lastPartyBuffScanVersion = buffsVersion;
-		var anchorJob = AnchorJob == MCHSyncPlusAnchorJob.Automatic ? null : AnchorJob.ToString();
-		var anchorJobActive = false;
-		var active = 0;
-		var expected = 0;
-		var ninjaActive = false;
-		var ninjaExpected = false;
-		var shortestActiveRemaining = float.MaxValue;
-		var names = new List<string>(Buffs.Count);
-		var activeJobs = new HashSet<string>();
-		var expectedJobs = new HashSet<string>();
+		var scan = SyncPartyBuffs.Scan(Buffs, SchedulerTarget, CurrentTarget, HostileTarget, Player != null, InCombat,
+			AnchorJob == MCHSyncPlusAnchorJob.Automatic ? null : AnchorJob.ToString(), _observedPartyBuffs,
+			observed => MCHSyncPlusPolicy.ShouldExpectPartyBuff(encounterTime, observed));
 
-		// AnchorJob deliberately does not filter this loop. It selects which buff is allowed to
-		// move the 2-minute anchor; narrowing the overlap counts to one job as well would mean
-		// "sync to the Dancer" also stopped the rotation from noticing the other seven players.
-		for (var index = 0; index < Buffs.Count; index++)
-		{
-			var buff = Buffs[index];
-			var anchorActive = IsPartyBuffActive(buff);
-			var isActive = buff.Type == StatusType.Buff ? anchorActive
-				: SchedulerTarget?.HasStatus(false, buff.Ids) == true;
-			if (InCombat && anchorActive) _ = _observedPartyBuffs.Add(buff);
-			var shouldExpect = MCHSyncPlusPolicy.ShouldExpectPartyBuff(
-				encounterTime, _observedPartyBuffs.Contains(buff));
-			if (shouldExpect) names.Add($"{buff.JobAbbr} {buff.Name}");
-
-			// Anchor significance counts distinct jobs, not statuses: BRD alone contributes two
-			// tracked statuses (Battle Voice, Radiant Finale), which would otherwise let one job
-			// satisfy IsSignificantPartyBurst by itself - exactly the single-job case it exists to
-			// exclude. The overlap counters below stay status-based on purpose: full-overlap
-			// detection needs to know whether both BRD buffs are up, not just that BRD is present.
-			if (shouldExpect) expectedJobs.Add(buff.JobAbbr);
-			if (anchorActive)
-			{
-				activeJobs.Add(buff.JobAbbr);
-				anchorJobActive |= anchorJob is not null
-					&& string.Equals(buff.JobAbbr, anchorJob, StringComparison.OrdinalIgnoreCase);
-			}
-
-			if (isActive)
-			{
-				shortestActiveRemaining = Math.Min(shortestActiveRemaining, PartyBuffRemaining(buff));
-			}
-			if (buff.JobAbbr == "NIN")
-			{
-				ninjaActive |= isActive;
-				ninjaExpected |= shouldExpect;
-				continue;
-			}
-
-			if (!shouldExpect) continue;
-			expected++;
-			if (isActive) active++;
-		}
-		if (ninjaExpected)
-		{
-			expected++;
-			if (ninjaActive) active++;
-		}
-		_activePartyBuffs = active;
-		_expectedPartyBuffsCount = expected;
-		_anchorJobActive = anchorJobActive;
-		_activeAnchorJobs = activeJobs.Count;
-		_expectedAnchorJobs = expectedJobs.Count;
-		_shortestActivePartyBuffRemaining = shortestActiveRemaining;
+		_activePartyBuffs = scan.Active;
+		_expectedPartyBuffsCount = scan.Expected;
+		_anchorJobActive = scan.AnchorJobActive;
+		_activeAnchorJobs = scan.ActiveAnchorJobs;
+		_expectedAnchorJobs = scan.ExpectedAnchorJobs;
+		_shortestActivePartyBuffRemaining = scan.ShortestActiveRemaining;
 
 		// The scan-cache guard above only skips redundant work; whether to log is decided here,
 		// by comparing the actual result, not a proxy for it.
-		var expectedNames = string.Join(", ", names);
+		var expectedNames = scan.ExpectedNames;
 		if (expectedNames == _expectedPartyBuffs) return;
 
 		_expectedPartyBuffs = expectedNames;
@@ -1998,45 +1923,8 @@ public class MCH_SyncPlus : MCH_Reborn
 	}
 
 	/// <summary>
-	/// Observe raid cadence across bosses, even when the party debuffs a different enemy.
-	/// Effective damage overlap and remaining duration deliberately use SchedulerTarget instead.
-	/// </summary>
-	private static IBattleChara? FindDebuffCarrier(StatusInfo buff)
-	{
-		if (CurrentTarget?.HasStatus(false, buff.Ids) == true) return CurrentTarget;
-		if (HostileTarget?.HasStatus(false, buff.Ids) == true) return HostileTarget;
-
-		var hostiles = DataCenter.AllHostileTargets;
-		for (var index = 0; index < hostiles.Count; index++)
-		{
-			var hostile = hostiles[index];
-			if (hostile.IsBossFromIcon() && hostile.HasStatus(false, buff.Ids)) return hostile;
-		}
-		return null;
-	}
-
-	private static bool IsPartyBuffActive(StatusInfo buff)
-		=> buff.Type == StatusType.Buff
-			? Player != null && StatusHelper.PlayerHasStatus(false, buff.Ids)
-			: FindDebuffCarrier(buff) != null;
-
-	private static float PartyBuffRemaining(StatusInfo buff)
-	{
-		if (buff.Type == StatusType.Buff)
-		{
-			return Player == null ? 0f : StatusHelper.PlayerStatusTime(false, buff.Ids);
-		}
-
-		return SchedulerTarget?.StatusTime(false, buff.Ids) ?? 0f;
-	}
-
-	/// <summary>
-	/// True when the currently live buffs look like a genuine raid burst rather than one job
-	/// using a cooldown off cycle. Only a significant window is allowed to move the anchor.
-	///
-	/// Both branches read the cached results of <see cref="UpdateExpectedPartyBuffs"/>, which every
-	/// caller runs first. Rescanning here re-walked every hostile target for each tracked debuff on
-	/// every frame, for an answer the cached pass had already computed.
+	/// True when the live buffs look like a raid burst rather than one job using a cooldown off cycle; only such a
+	/// window may move the anchor. Reads what <see cref="UpdateExpectedPartyBuffs"/> last found.
 	/// </summary>
 	private bool IsAnchorWorthy()
 		=> AnchorJob != MCHSyncPlusAnchorJob.Automatic
@@ -2044,60 +1932,7 @@ public class MCH_SyncPlus : MCH_Reborn
 			: MCHSyncPlusPolicy.IsSignificantPartyBurst(_activeAnchorJobs, _expectedAnchorJobs);
 
 	private void UpdateDungeonTracker()
-	{
-		if (!AutomaticDungeon)
-		{
-			_dungeonTerritory = 0;
-			_dungeonWasInCombat = InCombat;
-			_dungeonBossEncounter = false;
-			_dungeonBossCompleted = false;
-			_bankDungeonBurst = false;
-			_lastDungeonLogState = string.Empty;
-			return;
-		}
-
-		if (_dungeonTerritory != DataCenter.TerritoryID)
-		{
-			_dungeonTerritory = DataCenter.TerritoryID;
-			_dungeonWasInCombat = InCombat;
-			_dungeonBossEncounter = IsCurrentTargetBoss;
-			_dungeonBossCompleted = false;
-			_bankDungeonBurst = false;
-			LogDungeonState(_dungeonBossEncounter
-				? "boss detected; full burst allowed"
-				: "first trash burst allowed; Wildfire reserved for boss");
-		}
-
-		if (InCombat && IsCurrentTargetBoss)
-		{
-			_dungeonBossEncounter = true;
-			LogDungeonState("boss detected; full burst allowed");
-		}
-		else if (InCombat && EncounterTime >= DungeonBossCombatFallback)
-		{
-			_dungeonBossEncounter = true;
-			LogDungeonState("long combat; treating as a boss despite no boss icon");
-		}
-		else if (!InCombat && _dungeonWasInCombat)
-		{
-			_dungeonBossCompleted |= _dungeonBossEncounter;
-			_bankDungeonBurst = !_dungeonBossEncounter;
-			LogDungeonState(_bankDungeonBurst
-				? "trash combat ended; banking until boss"
-				: "boss combat ended; next trash burst allowed");
-			_dungeonBossEncounter = false;
-		}
-
-		_dungeonWasInCombat = InCombat;
-	}
-
-	private void LogDungeonState(string state)
-	{
-		if (_lastDungeonLogState == state) return;
-
-		_lastDungeonLogState = state;
-		Svc.Log.Info($"[MCH Sync] Dungeon state: {state}");
-	}
+		=> _dungeon.Update(AutomaticDungeon, DataCenter.TerritoryID, InCombat, IsCurrentTargetBoss, EncounterTime);
 
 	/// <summary>
 	/// UseQueen (and the EmergencyAbility overdrive check) can be evaluated more than once for
