@@ -23,6 +23,7 @@ JOBS = {
         "RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn.cs",
         "RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn.Fork.cs",
         "RotationSolver/RebornRotations/Ranged/MCH_SyncPlus.cs",
+        "RotationSolver/RebornRotations/Ranged/MCH_SyncPlus.Fru.cs",
         "RotationSolver/RebornRotations/Ranged/MCH_Plan.cs",
         "tests/FightSim/Machinist.cs",
     ],
