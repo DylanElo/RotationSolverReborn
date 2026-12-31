@@ -12,7 +12,12 @@ var folder = Path.Combine(root, "RotationSolver/RebornRotations/Ranged");
 CompilationUnitSyntax Read(string name) => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(folder, name + ".cs"))).GetCompilationUnitRoot();
 var plan = Read("MCH_Plan");
 var sync = Read("MCH_SyncPlus");
-var mch = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn.cs"))).GetCompilationUnitRoot();
+var mchFolder = Path.Combine(root, "RotationSolver/Rotations/Ranged/Machinist");
+var mch = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(mchFolder, "MCH_Reborn.cs"))).GetCompilationUnitRoot();
+// The fork's own members of MCH_Reborn live in a second file; read the class as one.
+var mchReborn = mch.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == "MCH_Reborn");
+mch = mch.ReplaceNode(mchReborn, mchReborn.AddMembers(CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(mchFolder, "MCH_Reborn.Fork.cs"))).GetCompilationUnitRoot()
+    .DescendantNodes().OfType<ClassDeclarationSyntax>().Single().Members.ToArray()));
 string Type(CompilationUnitSyntax source, string name) => source.DescendantNodes().OfType<BaseTypeDeclarationSyntax>().Single(t => t.Identifier.Text == name).ToString();
 string Member(CompilationUnitSyntax source, string owner, string name)
 {

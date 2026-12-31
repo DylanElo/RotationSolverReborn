@@ -5,6 +5,8 @@
     <NoWarn>CS1591;CS0414;CS0169;CS0649;CS8618;CS0108;CS0114;CS8602;CS8604;CS8600;CS8625</NoWarn>
     <BrdRotationSource Condition="'$(BrdRotationSource)' == ''">$(MSBuildThisFileDirectory)../../RotationSolver/Rotations/Ranged/Bard/BRD_Reborn.cs</BrdRotationSource>
     <MchRebornRotationSource Condition="'$(MchRebornRotationSource)' == ''">$(MSBuildThisFileDirectory)../../RotationSolver/Rotations/Ranged/Machinist/MCH_Reborn.cs</MchRebornRotationSource>
+    <BrdForkSource>$(BrdRotationSource.Replace('.cs', '.Fork.cs'))</BrdForkSource>
+    <MchRebornForkSource>$(MchRebornRotationSource.Replace('.cs', '.Fork.cs'))</MchRebornForkSource>
     <MchSyncRotationSource Condition="'$(MchSyncRotationSource)' == ''">$(MSBuildThisFileDirectory)../../RotationSolver/RebornRotations/Ranged/MCH_SyncPlus.cs</MchSyncRotationSource>
   </PropertyGroup>
   <ItemGroup>
@@ -13,11 +15,13 @@
     <Compile Include="../../RotationSolver/Engine/Helpers/TargetAvailability.cs" Link="Prod/TargetAvailability.cs" />
     <Compile Include="../../RotationSolver/Updaters/PlannedMchUtilityWeave.cs" Link="Prod/PlannedMchUtilityWeave.cs" />
     <Compile Include="$(BrdRotationSource)" Link="Prod/BRD_Reborn.cs" />
+    <Compile Include="$(BrdForkSource)" Link="Prod/BRD_Reborn.Fork.cs" Condition="Exists('$(BrdForkSource)')" />
     <Compile Include="../../RotationSolver/RebornRotations/Ranged/BRD_Plan.cs" Link="Prod/BRD_Plan.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/FRUPad.cs" Link="Prod/FRUPad.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/Shared/SyncTracking.cs" Link="Prod/SyncTracking.cs" />
     <Compile Include="../../RotationSolver/Rotations/Ranged/Machinist/MachinistRotation.cs" Link="Prod/MachinistRotation.cs" />
     <Compile Include="$(MchRebornRotationSource)" Link="Prod/MCH_Reborn.cs" />
+    <Compile Include="$(MchRebornForkSource)" Link="Prod/MCH_Reborn.Fork.cs" Condition="Exists('$(MchRebornForkSource)')" />
     <Compile Include="$(MchSyncRotationSource)" Link="Prod/MCH_SyncPlus.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/Ranged/MCH_Plan.cs" Link="Prod/MCH_Plan.cs" />
     <Compile Include="../../RotationSolver/Rotations/Magical/BlackMage/BlackMageRotation.cs" Link="Prod/BlackMageRotation.cs" />
@@ -32,6 +36,16 @@
   <Target Name="MchDecisionSourceFingerprint" BeforeTargets="GetAssemblyAttributes">
     <ItemGroup>
       <MchProductionSource Include="$(MchSyncRotationSource);$(MchRebornRotationSource);../../RotationSolver/RebornRotations/Ranged/MCH_Plan.cs" />
+    </ItemGroup>
+    <!-- The fork's half of MCH_Reborn is hashed under its own key; the checks expect exactly three of the others. -->
+    <GetFileHash Files="$(MchRebornForkSource)" Algorithm="SHA256" Condition="Exists('$(MchRebornForkSource)')">
+      <Output TaskParameter="Hash" PropertyName="MchRebornForkHash" />
+    </GetFileHash>
+    <ItemGroup Condition="'$(MchRebornForkHash)' != ''">
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>MCH.ForkSHA256.MCH_Reborn</_Parameter1>
+        <_Parameter2>$(MchRebornForkHash)</_Parameter2>
+      </AssemblyAttribute>
     </ItemGroup>
     <GetFileHash Files="@(MchProductionSource)" Algorithm="SHA256">
       <Output TaskParameter="Items" ItemName="MchHashedSource" />
