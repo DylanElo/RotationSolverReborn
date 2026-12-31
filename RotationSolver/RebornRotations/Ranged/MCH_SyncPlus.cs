@@ -1016,7 +1016,7 @@ public class MCH_SyncPlus : MCH_Reborn
 
 	private bool PostFullMetalWildfirePayloadPending
 		=> MCHBurstActionPolicy.ShouldStartWildfireHypercharge(
-			HasWildfire,
+			WildfireUpOrJustPressed,
 			HasFullMetalMachinist)
 		&& !IsOverheated;
 
@@ -1201,7 +1201,9 @@ public class MCH_SyncPlus : MCH_Reborn
 
 		var hyperchargeChargeReady = HyperchargePvE.IsEnabled
 			&& HyperchargePvE.EnoughLevel
-			&& HyperchargePvE.Cooldown.HasOneCharge;
+			&& HyperchargePvE.Cooldown.HasOneCharge
+			// With both weaves spent it can only follow the next GCD, so holding that GCD just delays it.
+			&& !DataCenter.IsBlockedByWeaveLimit(HyperchargePvE);
 		var gcdQueueReady = WeaponRemain <= DataCenter.CalculatedActionAhead;
 		var payloadPending = PostFullMetalWildfirePayloadPending;
 

@@ -247,6 +247,10 @@ public class MCH_Reborn : MachinistRotation
 			? Math.Max(0f, veil.TotalCastTime - veil.CurrentCastTime)
 			: float.MaxValue;
 
+	// The buff arrives about 0.6s after the Wildfire press, by which time the weave behind it has been chosen:
+	// read from the buff alone, Reassemble took that weave and Hypercharge lost its sixth hit (M10S, 31 Dec).
+	protected bool WildfireUpOrJustPressed => HasWildfire || IsLastAction(false, WildfirePvE);
+
 	protected override bool EmergencyAbility(IAction nextGCD, out IAction? act)
 	{
 		if (ShouldUseHypercharge && HyperchargePvE.EnoughLevel)
@@ -276,7 +280,7 @@ public class MCH_Reborn : MachinistRotation
 					return true;
 				}
 			}
-			if (MCHBurstActionPolicy.ShouldStartWildfireHypercharge(HasWildfire, HasFullMetalMachinist))
+			if (MCHBurstActionPolicy.ShouldStartWildfireHypercharge(WildfireUpOrJustPressed, HasFullMetalMachinist))
 			{
 				if (HyperchargePvE.CanUse(out act, skipTTKCheck: true))
 				{

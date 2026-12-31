@@ -1,5 +1,16 @@
 # MCH changelog (this fork)
 
+## 2026-12-31 — Hypercharge takes the weave behind Wildfire
+
+- The Wildfire buff arrives about 0.6s after the press, after the next weave is chosen. With Full Metal Field already
+  spent, Reassemble took that weave, the GCD was then held for a Hypercharge with no weave left, Drill went late and the
+  fifth Blazing Shot fell outside the window. Three of eleven M10S Wildfires ended on five hits this way. A Wildfire
+  just pressed now counts as up for Hypercharge.
+- The GCD no longer waits for Hypercharge once both weaves are spent; it could only follow that GCD anyway.
+- FightSim, FRU, 36 runs with party buffs on time and 3/6/9s late: 29 gain (0.07% to 1.1%), 7 unchanged, none lose.
+  That gain is the second change; the simulator's timelines do not hit the first, which a selector check covers
+  (`--check-mch-wildfire-handoff`). M11S and the Dancing Mad simulation are unchanged.
+
 ## 2026-12-30 — Wildfire joins a fresh Hypercharge; a late-running downtime no longer reads as none
 
 - When the burst gate accepts just after a Hypercharge started, Wildfire is weaved into it (no shot spent, or one with
