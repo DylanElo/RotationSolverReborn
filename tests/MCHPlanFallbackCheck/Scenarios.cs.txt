@@ -63,9 +63,9 @@ static class Scenarios {
    p.Heat=100; p.HasFullMetalMachinist=true; return p;
   }
   Check("P4 prepared capped Heat waits briefly for the opened burst",!P4().HyperchargeAllowed());
-  Check("P4 preparation also covers the next two seconds",!P4(1).HyperchargeAllowed());
+  Check("a capped Heat use before the window opens remains legal",P4(1).HyperchargeAllowed());
   Check("never hold capped Heat for a distant burst",P4(8).HyperchargeAllowed());
-  Check("missing buffs release capped Heat after bounded window",P4(-5.5f).HyperchargeAllowed());
+  Check("missing buffs release capped Heat after bounded window",P4(-4.5f).HyperchargeAllowed());
   Check("other FRU phases retain capped Heat behavior",P4(-2.2f,0x45AF).HyperchargeAllowed());
   var fmfGone=P4(); fmfGone.HasFullMetalMachinist=false;
   Check("no prepared FMF means no new hold",fmfGone.HyperchargeAllowed());

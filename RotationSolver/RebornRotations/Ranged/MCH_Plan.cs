@@ -138,7 +138,7 @@ public sealed class MCH_Plan : MCH_SyncPlus
 	// FRU P4, 31 Dec 14:29:54: a paid capped-Heat Hypercharge was selected 2.2s after the
 	// planned window opened, just before the first raid buff. Wildfire joined the running
 	// Hypercharge, Full Metal Field landed halfway through it, and the last Drill missed stack six.
-	// Protect only a prepared, ready Wildfire near this specific planned window. Do not extend
+	// Protect only a prepared, ready Wildfire after this specific planned window opens. Do not extend
 	// the hold when the party never buffs, when a free token is at stake, or after Wildfire starts.
 	protected override bool ShouldUseHypercharge
 	{
@@ -154,7 +154,7 @@ public sealed class MCH_Plan : MCH_SyncPlus
 				|| ShouldCommitPersonalBurst)
 				return true;
 
-			return CurrentWindow is not { StartIn: >= -5f and <= 2f };
+			return CurrentWindow is not { StartIn: >= -4f and <= 0f };
 		}
 	}
 
