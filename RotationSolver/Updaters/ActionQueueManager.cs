@@ -107,6 +107,8 @@ namespace RotationSolver.Updaters
 
 		private static unsafe bool UseActionDetour(ActionManager* actionManager, uint actionType, uint actionID, ulong targetObjectID, uint param, uint useType, int pvp, bool* isGroundTarget)
 		{
+			bool originalEntered = false;
+			bool? originalResult = null;
 			if (Player.Available && Service.Config.InterceptAction3 && DataCenter.State && DataCenter.InCombat && !DataCenter.IsPvP)
 			{
 				try
@@ -119,13 +121,13 @@ namespace RotationSolver.Updaters
 						{
 							if (adjustedActionId == RSCommands.CurrentAction.AdjustedID)
 							{
-								return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget);
+								return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget, ref originalEntered, ref originalResult);
 							}
 						}
 
 						if (adjustedActionId == 7419 && _useActionHook?.Original != null)
 						{
-							return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget);
+							return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget, ref originalEntered, ref originalResult);
 						}
 
 						if (ShouldInterceptAction(adjustedActionId))
@@ -148,14 +150,14 @@ namespace RotationSolver.Updaters
 									{
 										if (Service.Config.InterceptPassing)
 										{
-											return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget);
+											return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget, ref originalEntered, ref originalResult);
 										}
 									}
 									else if (!CanInterceptAction(matchingAction))
 									{
 										if (Service.Config.InterceptPassing)
 										{
-											return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget);
+											return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget, ref originalEntered, ref originalResult);
 										}
 									}
 									else if (matchingAction is IBaseAction baseMovAction && baseMovAction.Setting.SpecialType == SpecialActionType.ObjectBasedMovement && Service.Config.BmrSafetyCheckIntercept)
@@ -175,7 +177,7 @@ namespace RotationSolver.Updaters
 										HandleInterceptedAction(matchingAction, actionID, macroTarget);
 										if (Service.Config.InterceptPassing)
 										{
-											return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget);
+											return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget, ref originalEntered, ref originalResult);
 										}
 										return false;
 									}
@@ -184,7 +186,7 @@ namespace RotationSolver.Updaters
 								{
 									if (_useActionHook?.Original != null)
 									{
-										return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget);
+										return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget, ref originalEntered, ref originalResult);
 									}
 								}
 							}
@@ -193,34 +195,69 @@ namespace RotationSolver.Updaters
 				}
 				catch (Exception ex)
 				{
-					PluginLog.Error($"[ActionQueueManager] Error in UseActionDetour: {ex}");
+					LogNativeInvocationFailure("UseActionDetour", ex, error: true);
+					if (originalEntered) return originalResult ?? false; // never fall through after native entry.
 				}
 			}
 
 			if (_useActionHook?.Original != null)
 			{
-				return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget);
+				return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget, ref originalEntered, ref originalResult);
 			}
 
 			return true;
 		}
 
 		private static unsafe bool UseOriginal(ActionManager* actionManager, uint actionType, uint actionID,
-			ulong targetObjectID, uint param, uint useType, int pvp, bool* isGroundTarget)
+			ulong targetObjectID, uint param, uint useType, int pvp, bool* isGroundTarget,
+			ref bool originalEntered, ref bool? originalResult)
 		{
 			var before = actionManager->LastUsedActionSequence;
-			var used = _useActionHook!.Original(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget);
-			ObserveAccepted(actionManager, actionType, actionID, targetObjectID, before, used);
-			return used;
+			var original = _useActionHook!.Original;
+			originalEntered = true;
+			try
+			{
+				var used = original(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget);
+				originalResult = used; // retain the actual native bool even if later bookkeeping throws.
+				ObserveAccepted(actionManager, actionType, actionID, targetObjectID, before, used);
+				return used;
+			}
+			catch (Exception ex)
+			{
+				LogNativeInvocationFailure("UseOriginal", ex);
+				return originalResult ?? false;
+			}
 		}
 
 		private static unsafe bool UseActionLocationDetour(ActionManager* actionManager, uint actionType, uint actionID,
 			ulong targetObjectID, Vector3* location, uint param, byte a7)
 		{
-			var before = actionManager->LastUsedActionSequence;
-			var used = _useActionLocationHook!.Original(actionManager, actionType, actionID, targetObjectID, location, param, a7);
-			ObserveAccepted(actionManager, actionType, actionID, targetObjectID, before, used);
-			return used;
+			bool? originalResult = null;
+			try
+			{
+				var before = actionManager->LastUsedActionSequence;
+				var used = _useActionLocationHook!.Original(actionManager, actionType, actionID, targetObjectID, location, param, a7);
+				originalResult = used;
+				ObserveAccepted(actionManager, actionType, actionID, targetObjectID, before, used);
+				return used;
+			}
+			catch (Exception ex)
+			{
+				LogNativeInvocationFailure("UseActionLocationDetour", ex);
+				return originalResult ?? false;
+			}
+		}
+
+		private static void LogNativeInvocationFailure(string operation, Exception ex, bool error = false)
+		{
+			// A failed diagnostic must not itself re-enter the native fallback.
+			try
+			{
+				var message = $"[ActionQueueManager] {operation} failed: {ex}";
+				if (error) PluginLog.Error(message);
+				else PluginLog.Warning(message);
+			}
+			catch { }
 		}
 
 		private static unsafe void ObserveAccepted(ActionManager* actionManager, uint actionType, uint actionID, ulong targetObjectID, ushort before, bool used)
