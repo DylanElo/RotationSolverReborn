@@ -189,6 +189,52 @@
   s=ForecastedFree(5);s.Downtime=10;a=s.GCD();actualTiming=(VPRSyncPlusTimingChoice)typeof(Sync).GetProperty("TimingChoice",ordinaryFlags)!.GetValue(s)!;Check("legacy last-full-window release keeps Reawaken ahead of a speculative Fury prefix",actualTiming==default&&a?.ID==ActionID.ReawakenPvE);
   s=ForecastedFree(5);s._burstReadyAt=s.EncounterTime-30;s._burstWasReady=true;a=s.GCD();actualTiming=(VPRSyncPlusTimingChoice)typeof(Sync).GetProperty("TimingChoice",ordinaryFlags)!.GetValue(s)!;Check("legacy hold ceiling remains authoritative over new resource prefixes",actualTiming==default&&a?.ID==ActionID.ReawakenPvE);
   s=ForecastedFree(40);a=s.GCD();Check("out-of-horizon prediction does not invent a hold before a committed free Reawaken",a?.ID==ActionID.ReawakenPvE);target.Statuses.Clear();
+  if(Boundary.HasCadenceContract && typeof(Sync).GetMethod("ObservePartyCadence",ordinaryFlags)!=null){
+   // Observe the actual tracker; candidate execution visits native resolution/policy but cannot re-anchor.
+   Boundary.CurrentTarget=Boundary.HostileTarget=target;target.Statuses.Clear();DataCenter.AllHostileTargets=[target];
+   s=New();s.EncounterTime=10;s.Downtime=100;
+   s.Buffs.Add(new(){JobAbbr="NIN",Type=StatusType.Debuff,Ids=[StatusID.Debuff]});
+   s.Buffs.Add(new(){JobAbbr="DRG",Type=StatusType.Buff,Ids=[StatusID.Buff]});
+   s.Buffs.Add(new(){JobAbbr="SCH",Type=StatusType.Buff,Ids=[StatusID.Buff2]});
+   void Buffs(bool active){target.Statuses[StatusID.Debuff]=active?20:0;StatusHelper.Statuses[StatusID.Buff]=active?20:0;StatusHelper.Statuses[StatusID.Buff2]=active?20:0;}
+   Buffs(true);s.Frame();s.ReadDecision();Check("actual observation latches first cadence",s._partyCadence.StableAt==10&&!s._partyCadence.IsDisputed);
+   s.EncounterTime=20;Buffs(false);s.Frame();s.ReadDecision();
+   s.EncounterTime=25;Buffs(true);s.Frame();s.ReadDecision();
+   Check("duplicate significant-status edge in one cluster does not dispute",s._partyCadence.StableAt==10&&!s._partyCadence.IsDisputed);
+   s.EncounterTime=40;Buffs(false);s.Frame();s.ReadDecision();
+   s.EncounterTime=110;target.Statuses[StatusID.Debuff]=20;s.Frame();s.ReadDecision();
+   Check("solo buff below significance threshold cannot dispute cadence",s._partyCadence.StableAt==10&&!s._partyCadence.IsDisputed);
+   s.EncounterTime=170;Buffs(true);s.Frame();var actual=s.ReadDecision();
+   Check("shifted actual observation disputes, not replaces, anchor",s._partyCadence.StableAt==10&&s._partyCadence.CandidateAt==170);
+   Check("dispute does not disable actual buff commitment",actual.Burst==VPRSyncPlusBurstGate.Commit);
+   var knownWindows=(VPRSyncPlusBuffWindow[])typeof(Sync).GetMethod("LearnedBurstWindows",ordinaryFlags)!.Invoke(s,null)!;
+   Check("disputed cadence disables speculative learned-window path",knownWindows.Length==0);
+   s.EncounterTime=200;Buffs(false);s.Frame();s.ReadDecision();
+   s.EncounterTime=290;Buffs(true);s.SteelFangsPvE.Target.Target=target;
+   var beforePreview=s._partyCadence;_=s.Attack(s.SteelFangsPvE);
+   Check("candidate/preview does not commit a new cadence observation",s._partyCadence==beforePreview);
+   s.ReadDecision();
+   Check("Decision getter alone cannot commit the new cadence edge",s._partyCadence==beforePreview);
+   s.Frame();s.ReadDecision();
+   Check("next authoritative rising edge re-acquires shifted cadence",s._partyCadence.StableAt==290&&!s._partyCadence.IsDisputed);
+   s.EncounterTime=300;Buffs(false);s.Frame();s.ReadDecision();Boundary.CurrentTarget=Boundary.HostileTarget=null;
+   s.EncounterTime=320;s.Frame();s.ReadDecision();Check("same encounter target loss preserves learned anchor",s._partyCadence.StableAt==290);
+   Boundary.CurrentTarget=Boundary.HostileTarget=target;s.EncounterTime=1;s.Frame();s.ReadDecision();
+   Check("encounter timer reset clears disputed and stable cadence",s._partyCadence==VPRSyncPlusCadence.Empty);
+   target.Statuses.Clear();StatusHelper.Statuses.Clear();
+
+   var add=new IBattleChara{GameObjectId=808,Boss=false};add.Statuses[StatusID.Debuff]=20;
+   DataCenter.AllHostileTargets=[target,add];Boundary.CurrentTarget=Boundary.HostileTarget=target;
+   s=New();s.EncounterTime=10;s.Downtime=100;
+   s.Buffs.Add(new(){JobAbbr="NIN",Type=StatusType.Debuff,Ids=[StatusID.Debuff]});
+   s.Frame();s.ReadDecision();
+   Check("known nonboss debuff carrier counted before target selection",s._partyCadence.StableAt==10);
+   var unchanged=s._partyCadence;
+   s.EncounterTime=170;DataCenter.AllHostileTargets=[add,target];Boundary.CurrentTarget=Boundary.HostileTarget=add;s.Frame();s.ReadDecision();
+   Check("actual target change cannot invent an onset from same nonboss status",s._partyCadence==unchanged);
+   s.EncounterTime=190;Boundary.CurrentTarget=Boundary.HostileTarget=target;s.SteelFangsPvE.Target.Target=add;_=s.Attack(s.SteelFangsPvE);
+   Check("candidate order cannot advance neutral cadence observation",s._partyCadence==unchanged);
+  }
   return failures==0?0:1;
  }
 }

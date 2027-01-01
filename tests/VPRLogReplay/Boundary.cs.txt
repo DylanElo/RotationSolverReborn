@@ -61,6 +61,7 @@ class Boundary {
 
  public VPRSyncPlusDecision _decision=VPRSyncPlusDecision.Default; public float _decisionComputedAt=float.MinValue; public bool _decisionComputedInCombat; public ulong _decisionComputedTarget; public bool LogBurstReport; public string _pendingBurstReason="",_lastReportedReasonKey=""; public int _pendingBurstActiveBuffs,_pendingBurstExpectedBuffs,DecisionComputations;
  public void UpdateDungeonTracker(){} public void RecordBurstCasts(){DecisionComputations++;} public void LogRotationState(){}
+ public VPRSyncPlusCadence _partyCadence=VPRSyncPlusCadence.Empty; public float _cadenceLastEncounterTime=-1; public readonly HashSet<StatusInfo> _cadenceObservedBuffs=new(); // HAS CADENCE
  public const float PartyBurstCycle=120; public float _lastEncounterTime=-1,_partyBurstStartedAt=-1,_anchorWorthyStartedAt=-1,_burstReadyAt=-1,_totalHeldSeconds,_lastObservedPartyBurstAt=-1; public int _observedPartyBurstCycle; public string _lastRotationState=""; public bool _partyBurstWasActive,_anchorWasWorthy,_burstWasReady,HasReawakenedActive; public void ReportFight(){}
  public VPRSyncPlusDecision ReadDecision()=>(VPRSyncPlusDecision)GetType().GetProperty("Decision",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(this)!;
  public bool PartyBurstActive=>_activePartyBuffs>0;
@@ -85,8 +86,9 @@ class Boundary {
  public bool IsLastGCD(bool upgraded,params FakeAction[] actions)=>actions.Any(a=>a.ID==LastGcd);
  public bool CanHitPositional(EnemyPositional p,IBattleChara t)=>true;
  public float BasicGcd=2.1f; public float GCDTime(int n)=>n*BasicGcd;
+ protected virtual void UpdateInfo(){} public void Frame()=>UpdateInfo();
  protected virtual bool GeneralGCD(out IAction? a){a=null;return false;}
- public IAction? GCD(){GeneralGCD(out var a);return a;}
+ public IAction? GCD(){Frame();GeneralGCD(out var a);return a;}
  public void Scan()=>GetType().GetMethod("UpdateExpectedPartyBuffs",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.Invoke(this,null);
- public bool Anchor()=> (bool)GetType().GetMethod("IsAnchorWorthy",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.Invoke(this,null)!;
+ public bool Anchor(){var m=GetType().GetMethod("IsAnchorWorthy",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;return (bool)m.Invoke(this,m.GetParameters().Length==0?null:new object[]{_anchorJobActive,_activeAnchorJobs,_expectedAnchorJobs})!;}
 }
