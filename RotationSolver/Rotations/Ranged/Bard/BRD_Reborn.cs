@@ -267,7 +267,7 @@ public partial class BRD_Reborn : BardRotation
 			// waiting for Stormbite+Caustic put it 8s behind Arcane Circle and Battle Litany.
 			if (!HoldBurst && ((!RadiantFinalePvE.EnoughLevel && !RagingStrikesPvE.Cooldown.IsCoolingDown)
 					|| (RadiantFinalePvE.EnoughLevel && !RadiantFinalePvE.Cooldown.IsCoolingDown && RagingStrikesPvE.EnoughLevel && (!RagingStrikesPvE.Cooldown.IsCoolingDown || RagingStrikesPvE.Cooldown.WillHaveOneCharge(BuffAlignment))))
-					&& (PartyRaidBuffUp || DotsReadyForBurst) && BattleVoicePvE.CanUse(out act, skipTTKCheck: BurstSkipsTTK))
+					&& (DotsReadyForBurst || PartyRaidBuffUp) && BattleVoicePvE.CanUse(out act, skipTTKCheck: BurstSkipsTTK))
 			{
 				return true;
 			}
@@ -577,13 +577,10 @@ public partial class BRD_Reborn : BardRotation
 	#endregion
 
 	#region Extra Methods
-	// No DoT prerequisite when the player deliberately skips nonboss DoTs, or a native AoE is usable.
-	// A missing current target is not itself evidence that the boss-only policy applies.
-	private bool DotsReadyForBurst => DOTBarrage
-		|| (DOTBoss && CurrentTarget is { } target && !target.IsBossFromIcon())
-		|| (CurrentTarget?.HasStatus(true, StatusID.Windbite, StatusID.Stormbite) == true && CurrentTarget?.HasStatus(true, StatusID.VenomousBite, StatusID.CausticBite) == true)
-		|| QuickNockPvE.CanUse(out _, skipStatusProvideCheck: true)
-		|| LadonsbitePvE.CanUse(out _, skipStatusProvideCheck: true);
+	// Preserve the established burst admission. DOTBoss controls application, not Battle Voice timing;
+	// a speculative AoE probe can advance the burst while the selected weaponskill is single-target.
+	private bool DotsReadyForBurst => (CurrentTarget?.HasStatus(true, StatusID.Windbite, StatusID.Stormbite) == true && CurrentTarget?.HasStatus(true, StatusID.VenomousBite, StatusID.CausticBite) == true)
+		|| DOTBarrage;
 
 	private bool TryApplyDoT(out IAction? act)
 	{
