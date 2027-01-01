@@ -1,5 +1,12 @@
 # MCH changelog (this fork)
 
+## 2027-01-02 — An accepted Wildfire counts before its buff or effect arrives
+
+- M9S, 2 January: Full Metal Field, Wildfire, then Reassemble took the weave and Wildfire ended on five hits, on a build
+  with the 31 December fix. That fix reads the buff, or the last processed effect; the selector only takes Reassemble
+  there when it has neither. The game's accepted request now counts too, for up to 2s, and a server rejection withdraws
+  it at once. Not seen in game yet.
+
 ## 2026-12-31 — Hypercharge takes the weave behind Wildfire
 
 - The Wildfire buff arrives about 0.6s after the press, after the next weave is chosen. With Full Metal Field already

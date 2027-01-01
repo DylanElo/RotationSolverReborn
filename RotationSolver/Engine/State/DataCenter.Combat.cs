@@ -385,6 +385,7 @@ internal static partial class DataCenter
 	internal static void AddActionRejected(uint actionId)
 	{
 		_actionRejectedTicks[actionId] = Environment.TickCount64;
+		Requests.Cancel(actionId);
 	}
 
 	internal static bool WasActionRejectedRecently(uint actionId, long withinMs)
@@ -430,6 +431,7 @@ internal static partial class DataCenter
 			_damages.Clear();
 		}
 		_actionRejectedTicks.Clear();
+		Requests.Clear();
 
 		lock (_attackedTargetsLock)
 		{

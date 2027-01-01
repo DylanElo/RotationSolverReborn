@@ -47,6 +47,51 @@ internal static class MchWildfireHandoffCheck
 				$"{mode}: Hypercharge takes the weave after Full Metal Field and Wildfire, not {(selected == null ? "nothing" : ((ActionID)selected.ID).ToString())}");
 			checks++;
 		}
+		// M9S, 2 Jan: the game had accepted Wildfire, but neither its buff nor its effect was there to read when the
+		// weave behind it was chosen, and Reassemble took it. Each case starts from that state.
+		foreach (var (name, requested, rejected, wait, hypercharge) in new[]
+		{
+			("accepted request, nothing back yet", true, false, 0f, true),
+			("no accepted request", false, false, 0f, false),
+			("request the server rejected", true, true, 0f, false),
+			("accepted request that never lands", true, false, 1.5f, false),
+		})
+		{
+			var rotation = (MCH_Plan)typeof(MchQueenDecisionCheck).GetMethod("Reset", BindingFlags.NonPublic | BindingFlags.Static)!
+				.Invoke(null, [0x45A3u, 100f, true, 1f, null])!;
+			RotationSolver.Engine.State.DataCenter.Requests.Clear();
+			var plan = typeof(MCH_Plan).GetProperty("SyncPlusBurstPlan", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+			plan!.SetValue(rotation, Enum.Parse(plan.PropertyType, "Personal"));
+			Game.TtkOverride = 250;
+			Machinist.Gauge.Heat = 0;
+			Machinist.Gauge.Battery = 60;
+			Game.Player.Statuses[StatusID.FullMetalMachinist] = 25;
+			Game.Cooldown(ReassemblePvE).FullAt = 0;
+			Game.Cooldown(DrillPvE).FullAt = 0;
+			Game.Cooldown(WildfirePvE).FullAt = 0;
+			Require(MCH_Reborn.FullMetalFieldPvE.CanUse(out var field, skipTTKCheck: true), "Full Metal Field setup unavailable");
+			Game.Execute(field);
+			Game.Step(.7f);
+			Game.Player.Statuses[StatusID.Hypercharged] = 25;
+			var lastAction = typeof(Game).GetProperty("LastAction")!;
+			var beforeWildfire = lastAction.GetValue(null);
+			Require(MCH_Reborn.WildfirePvE.CanUse(out var wildfire, skipTTKCheck: true), "Wildfire setup unavailable");
+			Game.Execute(wildfire);
+			var id = MCH_Reborn.WildfirePvE.ID;
+			if (requested) RotationSolver.Engine.State.DataCenter.Requests.Record(id, (long)(Game.Now * 1000));
+			if (rejected) RotationSolver.Engine.State.DataCenter.Requests.Cancel(id);
+			Game.Step(.7f + wait);
+			Game.Player.Statuses.Remove(StatusID.Wildfire_1946);
+			Game.Target.Statuses.Remove(StatusID.Wildfire);
+			lastAction.SetValue(null, beforeWildfire);
+			Require(MCH_Reborn.DrillPvE.CanUse(out var drill, skipTTKCheck: true, usedUp: true), "Drill setup unavailable");
+			var selected = rotation.NextAbility(drill);
+			Require((selected?.ID == (uint)HyperchargePvE) == hypercharge,
+				$"{name}: got {(selected == null ? "nothing" : ((ActionID)selected.ID).ToString())}");
+			if (!hypercharge) Require(rotation.NextGcd() != null, name + ": the GCD must not wait for Hypercharge");
+			RotationSolver.Engine.State.DataCenter.Requests.Clear();
+			checks++;
+		}
 		// Wildfire up, Hypercharge ready: the GCD waits for it only while a weave is left to put it in.
 		foreach (var spent in new[] { false, true })
 		{

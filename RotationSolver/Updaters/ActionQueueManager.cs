@@ -240,7 +240,10 @@ namespace RotationSolver.Updaters
 				}
 				else return;
 				if (DataCenter.Weaves.RecordRequest(id, sequence, Environment.TickCount64 / 1000d))
+				{
+					DataCenter.Requests.Record(id, Environment.TickCount64);
 					ActionTracer.ActionRequested(id, sequence, DataCenter.Weaves.IsRsrRequest, DataCenter.Weaves.Used);
+				}
 			}
 			catch (Exception ex) { PluginLog.Warning($"[WeaveBudget] Failed to observe accepted request: {ex.Message}"); }
 		}

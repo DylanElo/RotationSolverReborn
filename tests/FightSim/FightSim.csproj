@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="../../RotationSolver/Rotations/Ranged/Bard/BardRotation.cs" Link="Prod/BardRotation.cs" />
     <Compile Include="../../RotationSolver/Engine/Helpers/WeaveBudget.cs" Link="Prod/WeaveBudget.cs" />
+    <Compile Include="../../RotationSolver/Engine/Helpers/ActionRequestLog.cs" Link="Prod/ActionRequestLog.cs" />
     <Compile Include="../../RotationSolver/Engine/Helpers/TargetAvailability.cs" Link="Prod/TargetAvailability.cs" />
     <Compile Include="../../RotationSolver/Updaters/PlannedMchUtilityWeave.cs" Link="Prod/PlannedMchUtilityWeave.cs" />
     <Compile Include="$(BrdRotationSource)" Link="Prod/BRD_Reborn.cs" />

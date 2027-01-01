@@ -538,6 +538,8 @@ namespace RotationSolver.Engine.State
 		public static RotationSolver.Engine.Helpers.WeaveBudget? Weaves;
 		public static bool WeaveSlotsSpent;
 		public static bool IsBlockedByWeaveLimit(IAction action) => WeaveSlotsSpent || Weaves?.Exhausted == true;
+		public static RotationSolver.Engine.Helpers.ActionRequestLog Requests { get; } = new();
+		public static bool RequestedWithin(uint actionId, long windowMs) => Requests.Within(actionId, (long)(Game.Now * 1000), windowMs);
 		public static bool IsInFRU => Game.IsInFRU;
 		public static float CombatTimeRaw => Game.Now;
 		public static float DefaultGCDTotal => Game.GcdTotal;

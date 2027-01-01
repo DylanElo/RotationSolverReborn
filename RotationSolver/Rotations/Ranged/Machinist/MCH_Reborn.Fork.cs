@@ -158,9 +158,14 @@ public partial class MCH_Reborn
 			? Math.Max(0f, veil.TotalCastTime - veil.CurrentCastTime)
 			: float.MaxValue;
 
-	// The buff arrives about 0.6s after the Wildfire press, by which time the weave behind it has been chosen:
-	// read from the buff alone, Reassemble took that weave and Hypercharge lost its sixth hit (M10S, 31 Dec).
-	protected bool WildfireUpOrJustPressed => HasWildfire || IsLastAction(false, WildfirePvE);
+	/// <summary>How long an accepted Wildfire request counts without its buff or effect. M9S: the buff took 0.9s.</summary>
+	private const long WildfireRequestWindowMs = 2000;
+
+	// The buff arrives after the weave behind Wildfire has been chosen: read from the buff alone, Reassemble took that
+	// weave and Hypercharge lost its sixth hit (M10S, 31 Dec). The processed effect can be missing too, or no longer
+	// be the last action (M9S, 2 Jan), so the accepted request counts on its own.
+	protected bool WildfireUpOrJustPressed => HasWildfire || IsLastAction(false, WildfirePvE)
+		|| DataCenter.RequestedWithin(WildfirePvE.ID, WildfireRequestWindowMs);
 
 	private bool TryUseDismantle(out IAction? act)
 	{

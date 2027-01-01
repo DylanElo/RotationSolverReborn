@@ -133,6 +133,9 @@ if (args.Length == 1)
     Check("UseAction observer reaches native accepted-request recorder", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "UseOriginal")).Any(m => m.Name == "ObserveAccepted"));
     Check("native BMR UseActionLocation path reaches same observer", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "UseActionLocationDetour")).Any(m => m.Name == "ObserveAccepted"));
     Check("native accepted-request observer records budget before effects", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "ObserveAccepted")).Any(m => m.Name == "RecordRequest" && m.DeclaringType?.Name == "WeaveBudget"));
+    Check("accepted request is remembered for the job rotations", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "ObserveAccepted")).Any(m => m.Name == "Record" && m.DeclaringType?.Name == "ActionRequestLog"));
+    foreach (var (method, call) in new[] { ("AddActionRejected", "Cancel"), ("ResetCombatRecords", "Clear") })
+        Check($"{method} withdraws remembered requests", Calls(Method("RotationSolver.Engine.State.DataCenter", method)).Any(m => m.Name == call && m.DeclaringType?.Name == "ActionRequestLog"));
     Check("effect handler settles actual native sequence", Calls(Method("RotationSolver.Engine.Watcher", "ActionFromSelf")).Any(m => m.Name == "Record" && m.DeclaringType?.Name == "WeaveBudget"));
     var idleGuard = data.GetType("RotationSolver.Engine.State.DataCenter", true)!.GetMethod("RefreshWeaveBudget", BindingFlags.Static | BindingFlags.NonPublic)!;
     Check("native idle boundary checks both casting and animation lock", Calls(idleGuard).Any(m => m.Name == "get_IsCasting") && Calls(idleGuard).Any(m => m.Name == "get_AnimationLock"));
