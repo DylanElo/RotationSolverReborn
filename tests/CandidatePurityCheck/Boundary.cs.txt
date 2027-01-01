@@ -1,0 +1,54 @@
+
+interface IAction{ActionID ID{get;}}
+interface IBaseAction:IAction{FakeTarget Target{get;}}
+class FakeAction:IBaseAction{
+    public ActionID ID{get;}public FakeTarget Target{get;}=new();public FakeConfig Config=new();public FakeCooldown Cooldown=new();
+    public bool EnoughLevel=true,IsEnabled=true;
+    public FakeAction(ActionID id)=>ID=id;
+    // A candidate admitted by the fixture's native boundary: no actual native dispatch takes place.
+    public bool CanUse(IBattleChara target){if(!EnoughLevel||!IsEnabled||!target.Enemy)return false;Target.Target=target;return true;}
+}
+class FakeTarget{public IBattleChara? Target; public IBattleChara[] AffectedTargets=[];}
+class FakeConfig{public float TimeToKill;}
+class FakeCooldown{
+    public int CurrentCharges=1;public float RecastTimeRemainOneCharge=100,RecastTimeOneChargeRaw=2.14f,Elapsed;
+    public bool HasOneCharge=>CurrentCharges>0;
+    public bool WillHaveOneCharge(float t)=>RecastTimeRemainOneCharge<=t;
+    public bool ElapsedAfter(float t)=>Elapsed>=t;
+}
+class Trait{public bool EnoughLevel=true;}
+class IBattleChara{
+    public ulong GameObjectId;public bool Boss,Enemy=true;public uint BaseId=0x43AE;public float TTK=100;
+    public Dictionary<StatusID,float> Statuses=new();
+    public bool IsEnemy()=>Enemy;public bool IsBossFromIcon()=>Boss;public float GetTTK()=>TTK;
+    public bool HasStatus(bool own,params StatusID[] ids)=>ids.Any(i=>Statuses.GetValueOrDefault(i)>0);
+    public float StatusTime(bool own,params StatusID[] ids)=>ids.Select(i=>Statuses.GetValueOrDefault(i)).DefaultIfEmpty(0).Max();
+}
+enum StatusType {Buff,Debuff}
+class StatusInfo{public string JobAbbr="NIN",Name="Debuff";public StatusType Type=StatusType.Debuff;public StatusID[] Ids=[StatusID.Debuff];}
+static class StatusHelper{
+    public static Dictionary<StatusID,float> Statuses=new();
+    public static bool PlayerHasStatus(bool own,params StatusID[] ids)=>ids.Any(i=>Statuses.GetValueOrDefault(i)>0);
+    public static float PlayerStatusTime(bool own,params StatusID[] ids)=>ids.Select(i=>Statuses.GetValueOrDefault(i)).DefaultIfEmpty(0).Max();
+}
+enum TerritoryContentType{Dungeons,Raids}
+class FakeTerritory{public TerritoryContentType ContentType=TerritoryContentType.Dungeons;}
+static class DataCenter{
+    public static float CombatTimeRaw;public static uint TerritoryID=1232;public static FakeTerritory Territory=new();
+    public static List<IBattleChara> AllHostileTargets=[];
+}
+static class Svc{public static Logger Log=new();public class Logger{public void Info(string s){}}}
+class Boundary{
+    // ACTIONS
+    public static IBattleChara? Player=new(){GameObjectId=99,Enemy=false},CurrentTarget,HostileTarget;
+    public bool IsBurst=true,InCombat=true,BMRActive=false,HasReadyToReawaken,NoAbilityReady=true,NODREAD=true,HasReawakenedActive,WillSwiftEnd,WillHunterEnd;
+    public int PartyBuffsVersion,AnguineTributeStacks,SerpentOffering,RattlingCoilStacks,MaxRattling=3;
+    public float BMRDowntimeIn=float.MaxValue,BMRVulnerableIn=float.MaxValue,BMRVulnerableEndIn=float.MaxValue,FinalKillIn=float.NaN;
+    public float SwiftTime=50,HuntersTime=50,SwiftTimer=8,HuntersTimer=8,ReawakenDelayTimer=75,LiveComboTime=28;
+    public Trait SerpentsLineageTrait=new();
+    public List<StatusInfo> Buffs=[];
+    public ActionID LastComboAction;
+    public bool IsLastComboAction(params ActionID[] ids)=>ids.Contains(LastComboAction);
+    public float GCDTime(int n)=>2.14f*n;
+    public void StatusList(){} // fixed caller-provided roster/status facts only
+}

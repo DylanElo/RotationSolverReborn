@@ -1,0 +1,111 @@
+
+public static class Scenarios{
+public static int Run(){
+    int count=0,failed=0;
+    void Check(string name,Func<bool> test){
+        count++;
+        try{if(test())Console.WriteLine("PASS "+name);else{failed++;Console.WriteLine("FAIL "+name);}}
+        catch(Exception e){failed++;Console.WriteLine("FAIL "+name+" "+e.GetBaseException().Message);}
+    }
+    // Boundary assumptions are explicit: stable synthetic actor observations plus a hypothetical
+    // native-approved candidate. No in-game action, effect receipt or timing model.
+    (IBattleChara A,IBattleChara B) World(bool bBoss,bool dungeon=true){
+        var a=new IBattleChara{GameObjectId=1,Boss=false};
+        var b=new IBattleChara{GameObjectId=2,Boss=bBoss};
+        Boundary.CurrentTarget=Boundary.HostileTarget=a;
+        DataCenter.AllHostileTargets=[a,b];
+        DataCenter.Territory=new(){ContentType=dungeon?TerritoryContentType.Dungeons:TerritoryContentType.Raids};
+        DataCenter.CombatTimeRaw=0;
+        StatusHelper.Statuses.Clear();
+        return (a,b);
+    }
+    void PrepareTrash(Boundary r,Action observe){
+        r.InCombat=true;DataCenter.CombatTimeRaw=4;observe();
+        r.InCombat=false;DataCenter.CombatTimeRaw=0;observe();
+        r.InCombat=true;DataCenter.CombatTimeRaw=5;observe();
+    }
+    FakeAction Admitted(IBattleChara t){
+        var a=new FakeAction(ActionID.None);
+        if(!a.CanUse(t))throw new Exception("fixture candidate did not resolve");
+        return a;
+    }
+    foreach(var kind in new[]{"SAM","VPR"}){
+        foreach(var mode in new[]{"control","same","reject","throw","observed-boss","not-auto"}){
+            Check($"{kind} dungeon {mode}",()=>{
+                var (a,b)=World(bBoss:true);
+                var sam=kind=="SAM"?new SAMSyncPlusFixture():null;
+                var vpr=kind=="VPR"?new VPRSyncPlusFixture():null;
+                Boundary r=sam!=null?sam:vpr!;
+                Action observe=()=>{if(sam!=null)sam.Observe();else vpr!.Observe();};
+                Func<bool> reserve=()=>sam!=null?sam.ReadReserve():vpr!.ReadReserve();
+                Func<(bool Boss,bool Bank,bool Completed)> state=()=>sam!=null?sam.DungeonState:vpr!.DungeonState;
+                Func<ulong> target=()=>sam!=null?sam.TargetId:vpr!.TargetId;
+                Func<bool> restored=()=>sam!=null?sam.ContextRestored:vpr!.ContextRestored;
+                Func<IBaseAction,Func<bool>,bool> probe=(act,fn)=>sam!=null?sam.Probe(act,fn):vpr!.Probe(act,fn);
+                Func<string> gate=()=>sam!=null?sam.ReadGate():vpr!.ReadGate();
+                if(sam!=null)sam.Mode(mode!="not-auto");else vpr!.Mode(mode!="not-auto");
+                PrepareTrash(r,observe);
+                var before=state();var reserved=reserve();var oldGate=gate();
+                if(mode=="not-auto"){
+                    var nonAutoDenied=!probe(Admitted(b),()=>false);
+                    return nonAutoDenied&&state()==before&&!reserved&&!reserve()&&restored();
+                }
+                if(before!=(false,true,false)||!reserved||oldGate!="Hold")throw new Exception($"invalid setup {before} reserve={reserved} gate={oldGate}");
+                if(mode=="control")return reserve()&&state()==before&&gate()=="Hold";
+                if(mode=="observed-boss"){
+                    Boundary.CurrentTarget=Boundary.HostileTarget=b;observe();
+                    return state().Boss&&!reserve()&&gate()=="Commit";
+                }
+                bool entered=false,denied=false;var probeTarget=mode=="same"?a:b;
+                try{
+                    denied=!probe(Admitted(probeTarget),()=>{
+                        entered=target()==probeTarget.GameObjectId;
+                        if(mode=="throw")throw new InvalidOperationException("fixture callback rejected");
+                        return false;
+                    });
+                }catch(InvalidOperationException e) when(mode=="throw"&&e.Message=="fixture callback rejected"){denied=true;}
+                var after=state();var restoredTarget=target()==a.GameObjectId&&restored();
+                DataCenter.CombatTimeRaw=6;observe(); // explicit new observation of same trash, not boss
+                var afterReserve=reserve();var newGate=gate();
+                Console.WriteLine($"  {kind} {mode}: before boss={before.Boss} bank={before.Bank} reserve={reserved} gate={oldGate}; after probe boss={after.Boss} bank={after.Bank} targetRestored={restoredTarget}; next trash reserve={afterReserve} gate={newGate}");
+                return entered&&denied&&restoredTarget&&after==before&&state()==before&&afterReserve&&newGate==oldGate;
+            });
+        }
+    }
+    foreach(var mode in new[]{"control","same","unmarked","reject","throw","auto-control","auto-reject"}){
+        Check("VPR learned window "+mode,()=>{
+            var (a,b)=World(bBoss:true,dungeon:false);
+            a.Boss=true;
+            var r=new VPRSyncPlusFixture();r.Mode(automatic:mode.StartsWith("auto-")); // TrustParty isolates forecast; Automatic raid repeats it with real TimingChoice.
+            var buff=new StatusInfo();r.Buffs.Add(buff);
+            DataCenter.CombatTimeRaw=80;a.Statuses[StatusID.Debuff]=25;r.Scan();
+            DataCenter.CombatTimeRaw=100;a.Statuses[StatusID.Debuff]=5;
+            b.Statuses[StatusID.Debuff]=mode=="unmarked"?0:10;
+            r.Scan();
+            var before=r.Learned(buff);
+            if(before!=new VPRSyncPlusObservedWindow(80,25,a.GameObjectId))throw new Exception("invalid learned fixture "+before);
+            var current=r.Forecast().Single();
+            if(current!=new VPRSyncPlusBuffWindow(0,5))throw new Exception("wrong observed live window "+current);
+            bool noProbe=mode.EndsWith("control");bool entered=noProbe,denied=noProbe,candidateLive=true;
+            if(!noProbe){
+                var probeTarget=mode=="same"?a:b;
+                try{
+                    denied=!r.Probe(Admitted(probeTarget),()=>{
+                        entered=r.TargetId==probeTarget.GameObjectId;
+                        if(mode!="unmarked")candidateLive=r.Forecast().Single()==new VPRSyncPlusBuffWindow(0,mode=="same"?5:10);
+                        if(mode=="throw")throw new InvalidOperationException("fixture callback rejected");
+                        return false;
+                    });
+                }catch(InvalidOperationException e) when(mode=="throw"&&e.Message=="fixture callback rejected"){denied=true;}
+            }
+            var after=r.Learned(buff);var restored=r.TargetId==a.GameObjectId&&r.ContextRestored;
+            // Apply the identical next authoritative actor observation in all cases.
+            DataCenter.CombatTimeRaw=106;a.Statuses[StatusID.Debuff]=0;b.Statuses[StatusID.Debuff]=0;
+            r.Scan();var next=r.Forecast().Single();
+            Console.WriteLine($"  learned {mode}: before={before}; after={after}; forecast=[{next.Start},{next.End}] expected=[94,119]; targetRestored={restored}");
+            return entered&&denied&&candidateLive&&restored&&after==before&&next==new VPRSyncPlusBuffWindow(94,119);
+        });
+    }
+    Console.WriteLine($"Candidate purity: {count-failed}/{count} passed");
+    return failed==0?0:1;
+}}

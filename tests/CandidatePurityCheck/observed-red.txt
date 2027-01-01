@@ -1,0 +1,36 @@
+RotationSolver/RebornRotations/Shared/SyncTracking.cs SHA256 0328E8ED465FC7F8FCF65C70AA71A012DEDBA959D01F53ED0949A19D9AF941CD
+RotationSolver/RebornRotations/Melee/SAM_SyncPlus.cs SHA256 6E8C7ECA2735487BCF092A8DFB7B59D9A2AB3FB14C40B766D5C8212DD9781A8A
+RotationSolver/RebornRotations/Melee/VPR_SyncPlus.cs SHA256 3CC8A988ECF0D49C43F224FD0087CB477FC9A2B1D07D8A447E4AEBDA2E241387
+PASS SAM dungeon control
+  SAM same: before boss=False bank=True reserve=True gate=Hold; after probe boss=False bank=True targetRestored=True; next trash reserve=True gate=Hold
+PASS SAM dungeon same
+  SAM reject: before boss=False bank=True reserve=True gate=Hold; after probe boss=True bank=True targetRestored=True; next trash reserve=False gate=Commit
+FAIL SAM dungeon reject
+  SAM throw: before boss=False bank=True reserve=True gate=Hold; after probe boss=True bank=True targetRestored=True; next trash reserve=False gate=Commit
+FAIL SAM dungeon throw
+PASS SAM dungeon observed-boss
+PASS SAM dungeon not-auto
+PASS VPR dungeon control
+  VPR same: before boss=False bank=True reserve=True gate=Hold; after probe boss=False bank=True targetRestored=True; next trash reserve=True gate=Hold
+PASS VPR dungeon same
+  VPR reject: before boss=False bank=True reserve=True gate=Hold; after probe boss=True bank=True targetRestored=True; next trash reserve=False gate=Commit
+FAIL VPR dungeon reject
+  VPR throw: before boss=False bank=True reserve=True gate=Hold; after probe boss=True bank=True targetRestored=True; next trash reserve=False gate=Commit
+FAIL VPR dungeon throw
+PASS VPR dungeon observed-boss
+PASS VPR dungeon not-auto
+  learned control: before=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; after=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; forecast=[94,119] expected=[94,119]; targetRestored=True
+PASS VPR learned window control
+  learned same: before=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; after=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; forecast=[94,119] expected=[94,119]; targetRestored=True
+PASS VPR learned window same
+  learned unmarked: before=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; after=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; forecast=[94,119] expected=[94,119]; targetRestored=True
+PASS VPR learned window unmarked
+  learned reject: before=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; after=VPRSyncPlusObservedWindow { Start = 100, Duration = 5, Target = 1 }; forecast=[114,119] expected=[94,119]; targetRestored=True
+FAIL VPR learned window reject
+  learned throw: before=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; after=VPRSyncPlusObservedWindow { Start = 100, Duration = 5, Target = 1 }; forecast=[114,119] expected=[94,119]; targetRestored=True
+FAIL VPR learned window throw
+  learned auto-control: before=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; after=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; forecast=[94,119] expected=[94,119]; targetRestored=True
+PASS VPR learned window auto-control
+  learned auto-reject: before=VPRSyncPlusObservedWindow { Start = 80, Duration = 25, Target = 1 }; after=VPRSyncPlusObservedWindow { Start = 100, Duration = 5, Target = 1 }; forecast=[114,119] expected=[94,119]; targetRestored=True
+FAIL VPR learned window auto-reject
+Candidate purity: 12/19 passed
