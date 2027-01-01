@@ -231,6 +231,8 @@ internal static partial class DataCenter
 	internal static bool InEffectTime => Environment.TickCount64 <= _effectEndTick;
 	internal static Dictionary<ulong, uint> HealHP { get; set; } = [];
 	internal static Dictionary<ulong, uint> ApplyStatus { get; set; } = [];
+	// Additive effect observations, independent of the existing pending-status checks.
+	internal static StatusEffectObservationLedger ObservedStatusEffects { get; } = new();
 	internal static uint MPGain { get; set; }
 
 	public static AutoStatus MergedStatus => AutoStatus | CommandStatus;

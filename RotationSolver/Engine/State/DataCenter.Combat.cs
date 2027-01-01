@@ -421,6 +421,7 @@ internal static partial class DataCenter
 		_lastHp.Clear();
 		HealHP.Clear();
 		ApplyStatus.Clear();
+		ObservedStatusEffects.Reset();
 		MPGain = 0;
 		_effectEndTick = long.MinValue;
 		_timeLastActionUsed = DateTime.Now;

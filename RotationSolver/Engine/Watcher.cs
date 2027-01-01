@@ -189,6 +189,7 @@ public static class Watcher
 
 	private static void ActionFromSelf(ActionEffectSet set)
 	{
+		(long Generation, long Tick, uint Territory, bool InCombat, ulong Source)? observation = null;
 		try
 		{
 			var playerObject = Player.Object;
@@ -200,6 +201,18 @@ public static class Watcher
 			if (set.Source.GameObjectId != playerObject.GameObjectId)
 			{
 				return;
+			}
+
+			// Record arrival context before existing action handling; enumerate/copy native effect
+			// entries only after the original watcher has processed receipt and status state.
+			try
+			{
+				observation = (DataCenter.ObservedStatusEffects.Generation, Environment.TickCount64,
+					DataCenter.TerritoryID, DataCenter.InCombat, set.Source.GameObjectId);
+			}
+			catch (Exception ex)
+			{
+				PluginLog.Error($"Error capturing status effect context: {ex.Message}");
 			}
 
 			// Count confirmed player actions, including manual/BMR actions and items without an Action row.
@@ -359,6 +372,24 @@ public static class Watcher
 		catch (Exception ex)
 		{
 			PluginLog.Error($"Error in ActionFromSelf: {ex}");
+		}
+		finally
+		{
+			if (observation is { } o)
+			{
+				// ECommons pointers are still valid inside this callback, including its early-return
+				// paths. This callback precedes ECommons' native Original: copy values only,
+				// no trace I/O here and no claim the resulting status is already visible.
+				try
+				{
+					StatusEffectObservationProducer.Observe(DataCenter.ObservedStatusEffects, o.Generation,
+						o.Tick, o.Territory, o.InCombat, o.Source, set);
+				}
+				catch (Exception ex)
+				{
+					PluginLog.Error($"Error observing status effects: {ex.Message}");
+				}
+			}
 		}
 	}
 }
