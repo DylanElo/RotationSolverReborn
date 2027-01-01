@@ -220,6 +220,8 @@ Check("expired candidate cannot supply a forecast", null, Expected(expired, 340f
 Check("older observations cannot rewind cadence state", adopted, Observe(adopted, 250f));
 var cadenceField = rotation.GetField("_partyCadence", cadenceInstance)!;
 cadenceField.SetValue(instance, disputed);
+var cadenceObserved = rotation.GetField("_cadenceObservedBuffs", cadenceInstance)!;
+cadenceObserved.SetValue(instance, Activator.CreateInstance(cadenceObserved.FieldType));
 rotation.GetMethod("ResetPartyBurstAnchor", cadenceInstance)!.Invoke(instance, null);
 Check("actual tracker clears both stable and unconfirmed anchor on reset", empty, cadenceField.GetValue(instance));
 Check("next opener after reset establishes new anchor", 10f, CadenceValue(Observe(cadenceField.GetValue(instance)!, 10f), "StableAt"));
@@ -230,9 +232,15 @@ Check("learned-window scorer consults disputed cadence", true,
 Check("territory reset clears cadence immediately", true,
     Calls(rotation.GetMethod("OnTerritoryChanged", BindingFlags.Instance | BindingFlags.Public)!).Contains("ResetPartyBurstAnchor"));
 var trackerCalls = Calls(rotation.GetMethod("UpdateBurstTracker", BindingFlags.Instance | BindingFlags.NonPublic)!);
-Check("live tracker invokes the tested reset", true, trackerCalls.Contains("ResetPartyBurstAnchor"));
+Check("target-based Decision tracker does not mutate cadence", false, trackerCalls.Contains("Observe") || trackerCalls.Contains("ResetPartyBurstAnchor"));
 Check("live tracker invokes the clock-reset predicate", true, trackerCalls.Contains("ShouldResetEncounter"));
-Check("actual tracker invokes tested significant-onset contract", true, trackerCalls.Contains("Observe"));
+var observationCalls = Calls(rotation.GetMethod("ObservePartyCadence", cadenceInstance)!);
+Check("actual invocation observation invokes significant-onset contract", true, observationCalls.Contains("Observe"));
+Check("cadence observation owns clock-reset and independent scan", true, observationCalls.Contains("ShouldResetEncounter") && observationCalls.Contains("ResetPartyBurstAnchor") && observationCalls.Contains("Scan"));
+Check("UpdateInfo invokes actual cadence observation", true, Calls(rotation.GetMethod("UpdateInfo", cadenceInstance)!).Contains("ObservePartyCadence"));
+var invocation = rotation.BaseType!.GetMethod("TryInvoke", BindingFlags.Instance | BindingFlags.Public)!;
+var invocationCalls = Calls(invocation).ToList();
+Check("native invocation observes before preview", true, invocationCalls.IndexOf("UpdateInfo") >= 0 && invocationCalls.IndexOf("UpdateInfo") < invocationCalls.IndexOf("UpdatePreview"));
 var baseRotation = rotation.BaseType!;
 var gcdCalls = Calls(baseRotation.GetMethod("GeneralGCD", BindingFlags.Instance | BindingFlags.NonPublic)!);
 

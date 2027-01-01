@@ -35,7 +35,7 @@ var failed = 0;
 string[] fightNames = ["fru-964FmTBDCyp21Qw3-2.json", "fru-XJpcY8aNzDnKkhL6-7.json", "fru-blm-BbK-1.json", "fru-blm-qf3-260.json", "fru-blm-vNG-2.json", "fru-jD6z47YVBXrCbK9F-5.json", "fru-mch-2aRDctPvxh6j9WLk-19.json", "fru-mch-AWXjPmH98Vqhzya4-10.json", "fru-mch-AWXjPmH98Vqhzya4-7.json", "fru-mch-AWXjPmH98Vqhzya4-8.json", "fru-mch-KVcL9FTGx2bMH83C-5.json", "fru-mch-gNfDjbmTPvGK16dx-3.json", "fru-mch-jJXkAtKaFQPyH4Wn-27.json", "fru-mch-jJXkAtKaFQPyH4Wn-5.json", "m11s-brd-4Px8VdBcQwFznCkr-1.json", "m11s-mch-YrdPJbcCy6aWxGkH-8.json", "zX9LjrWh3v1F8AMQ-12.json"];
 var fights = fightNames.Select(n => Path.Combine(project, "../FightSim/timelines", n)).ToArray();
 var rb = Path.Combine(repo, "RotationSolver/RebornRotations");
-var fieldPattern = new Regex(@"^_(activePartyBuffs|expectedPartyBuffs\w*|expected\w*Jobs|anchorJobActive|activeAnchorJobs|shortestActivePartyBuffRemaining|observedPartyBuffs|lastPartyBuffScan\w*|dungeon\w*|bankDungeonBurst|lastDungeonLogState|learnedBuffWindows|burstCandidateTarget|timingComputedAt|lastObservedPartyBurstAt|observedPartyBurstCycle)$");
+var fieldPattern = new Regex(@"^_(activePartyBuffs|expectedPartyBuffs\w*|expected\w*Jobs|anchorJobActive|activeAnchorJobs|shortestActivePartyBuffRemaining|observedPartyBuffs|lastPartyBuffScan\w*|dungeon\w*|bankDungeonBurst|lastDungeonLogState|learnedBuffWindows|burstCandidateTarget|timingComputedAt|lastObservedPartyBurstAt|observedPartyBurstCycle|partyCadence|cadenceLastEncounterTime|cadenceObservedBuffs|anchorWasWorthy)$");
 string[] memberNames = ["UpdateExpectedPartyBuffs", "FindDebuffCarrier", "IsPartyBuffActive", "PartyBuffRemaining", "IsAnchorWorthy", "UpdateDungeonTracker", "LogDungeonState", "AutomaticDungeon", "SchedulerTarget", "IsCurrentTargetBoss", "EncounterTime", "ResetPartyBurstAnchor"];
 var shared = Directory.Exists(Path.Combine(rb, "Shared")) ? Directory.GetFiles(Path.Combine(rb, "Shared"), "*.cs") : [];
 foreach (var (tag, rel) in new[] { ("MCH", "Ranged/MCH_SyncPlus.cs"), ("VPR", "Melee/VPR_SyncPlus.cs"), ("SAM", "Melee/SAM_SyncPlus.cs"), ("BLM", "Magical/BLM_SyncPlus.cs") })
@@ -53,9 +53,9 @@ foreach (var (tag, rel) in new[] { ("MCH", "Ranged/MCH_SyncPlus.cs"), ("VPR", "M
 	foreach (var t in tree.DescendantNodes().OfType<MemberDeclarationSyntax>())
 	{
 		if (t is EnumDeclarationSyntax e && (e.Identifier.Text == $"{tag}SyncPlusPlan" || e.Identifier.Text == $"{tag}SyncPlusAnchorJob")) types.Add(e.ToString());
-		if (t is RecordDeclarationSyntax r && r.Identifier.Text == "VPRSyncPlusObservedWindow") types.Add(r.ToString());
+		if (t is RecordDeclarationSyntax r && r.Identifier.Text is "VPRSyncPlusObservedWindow" or "VPRSyncPlusCadence") types.Add(r.ToString());
 		if (t is ClassDeclarationSyntax pc && pc.Identifier.Text == $"{tag}SyncPlusPolicy")
-			types.Add($"static class {tag}SyncPlusPolicy {{\n" + string.Join('\n', pc.Members.Where(x => x is FieldDeclarationSyntax || x is MethodDeclarationSyntax md && md.Identifier.Text is "ShouldExpectPartyBuff" or "IsSignificantPartyBurst").Select(x => x.ToString())) + "\n}");
+			types.Add($"static class {tag}SyncPlusPolicy {{\n" + string.Join('\n', pc.Members.Where(x => x is FieldDeclarationSyntax || x is MethodDeclarationSyntax md && md.Identifier.Text is "ShouldExpectPartyBuff" or "IsSignificantPartyBurst" or "ShouldObservePartyBurst" or "AdvancePartyBurstCycle").Select(x => x.ToString())) + "\n}");
 	}
 	var source = File.ReadAllText(Path.Combine(here, "Boundary.cs.txt"))
 		.Replace("__TAG__", tag).Replace("// MEMBERS", string.Join('\n', members)).Replace("// TYPES", string.Join('\n', types));

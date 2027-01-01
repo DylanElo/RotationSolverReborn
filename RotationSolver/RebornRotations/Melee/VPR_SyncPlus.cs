@@ -79,6 +79,8 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 
 	#region State
 	private VPRSyncPlusCadence _partyCadence = VPRSyncPlusCadence.Empty;
+	private float _cadenceLastEncounterTime = -1f;
+	private readonly HashSet<StatusInfo> _cadenceObservedBuffs = [];
 	private float _partyBurstStartedAt = -1f;
 	private float _burstReadyAt = -1f;
 	private float _lastEncounterTime = -1f;
@@ -645,6 +647,9 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	{
 		_timingComputedAt = float.MinValue;
 		_partyCadence = VPRSyncPlusCadence.Empty;
+		_cadenceLastEncounterTime = -1f;
+		_cadenceObservedBuffs.Clear();
+		_anchorWasWorthy = false;
 		_lastPartyBuffScanAt = -1f;
 		_lastPartyBuffScanVersion = -1;
 	}
@@ -657,6 +662,42 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		_decisionComputedAt = float.MinValue;
 	}
 
+	protected override void UpdateInfo()
+	{
+		base.UpdateInfo();
+		ObservePartyCadence();
+	}
+
+	// TryInvoke calls UpdateInfo before UpdatePreview or action selection. Keep this
+	// observation independent of the Decision getter and speculative target evaluation.
+	private void ObservePartyCadence()
+	{
+		var encounterTime = EncounterTime;
+		if (VPRSyncPlusPolicy.ShouldResetEncounter(_cadenceLastEncounterTime, encounterTime, InCombat))
+			ResetPartyBurstAnchor();
+		_cadenceLastEncounterTime = InCombat ? encounterTime : 0f;
+		if (!InCombat) return;
+
+		StatusList();
+		// Separate observation set: target-specific previews cannot alter how many jobs
+		// are expected for the authoritative cadence edge observation.
+		var scan = SyncPartyBuffs.Scan(Buffs, null, null, null, Player != null, true,
+			AnchorJob == VPRSyncPlusAnchorJob.Automatic ? null : AnchorJob.ToString(), _cadenceObservedBuffs,
+			observed => VPRSyncPlusPolicy.ShouldExpectPartyBuff(encounterTime, observed), scanAllObservedHostiles: true);
+		var anchorWorthy = IsAnchorWorthy(scan.AnchorJobActive, scan.ActiveAnchorJobs, scan.ExpectedAnchorJobs);
+		if (anchorWorthy && !_anchorWasWorthy)
+		{
+			var next = _partyCadence.Observe(encounterTime, true, PartyBurstCycle);
+			if (next != _partyCadence)
+			{
+				_partyCadence = next;
+				_timingComputedAt = float.MinValue;
+				_decisionComputedAt = float.MinValue;
+			}
+		}
+		_anchorWasWorthy = anchorWorthy;
+	}
+
 	private void UpdateBurstTracker()
 	{
 		var encounterTime = EncounterTime;
@@ -664,13 +705,15 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		if (VPRSyncPlusPolicy.ShouldResetEncounter(_lastEncounterTime, encounterTime, InCombat))
 		{
 			ReportFight();
-			ResetPartyBurstAnchor();
+			// Cadence has its own observation-clock reset in UpdateInfo. Do not erase a new opener edge here.
+			_timingComputedAt = float.MinValue;
+			_lastPartyBuffScanAt = -1f;
+			_lastPartyBuffScanVersion = -1;
 			_lastEncounterTime = -1f;
 			_partyBurstStartedAt = -1f;
 			_burstReadyAt = -1f;
 			_lastRotationState = string.Empty;
 			_partyBurstWasActive = false;
-			_anchorWasWorthy = false;
 			_burstWasReady = false;
 			_pendingBurstReason = string.Empty;
 			_pendingBurstActiveBuffs = 0;
@@ -701,18 +744,6 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		}
 		_partyBurstWasActive = partyBurstActive;
 
-		var anchorWorthy = IsAnchorWorthy();
-		// Commit only actual significant observed rising edges here. Candidate policies read the value.
-		if (anchorWorthy && !_anchorWasWorthy)
-		{
-			var next = _partyCadence.Observe(encounterTime, true, PartyBurstCycle);
-			if (next != _partyCadence)
-			{
-				_partyCadence = next;
-				_timingComputedAt = float.MinValue;
-			}
-		}
-		_anchorWasWorthy = anchorWorthy;
 
 		var burstReady = ReawakenReady && !HasReawakenedActive;
 		// A recommendation is not a cast. Retain the budget until entry consumes it.
@@ -813,10 +844,10 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	/// True when the live buffs look like a raid burst rather than one job using a cooldown off cycle; only such a
 	/// window may move the anchor. Reads what <see cref="UpdateExpectedPartyBuffs"/> last found.
 	/// </summary>
-	private bool IsAnchorWorthy()
+	private bool IsAnchorWorthy(bool anchorJobActive, int activeJobs, int expectedJobs)
 		=> AnchorJob != VPRSyncPlusAnchorJob.Automatic
-			? _anchorJobActive
-			: VPRSyncPlusPolicy.IsSignificantPartyBurst(_activeAnchorJobs, _expectedAnchorJobs);
+			? anchorJobActive
+			: VPRSyncPlusPolicy.IsSignificantPartyBurst(activeJobs, expectedJobs);
 
 	private void UpdateDungeonTracker()
 		=> _dungeon.Update(AutomaticDungeon, DataCenter.TerritoryID, InCombat, IsCurrentTargetBoss, EncounterTime);

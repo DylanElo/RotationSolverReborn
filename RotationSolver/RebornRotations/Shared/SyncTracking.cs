@@ -38,6 +38,7 @@ internal static class SyncPartyBuffs
 	/// <param name="observed">Buffs seen this fight; the scan adds to it in combat.</param>
 	/// <param name="shouldExpect">Whether a buff is expected, given that it has or has not been seen.</param>
 	/// <param name="onActive">Called for each buff that is up, with its seconds left.</param>
+	/// <param name="scanAllObservedHostiles">For an independent cadence observation, ignore selected targets and consider all sampled hostile debuff carriers.</param>
 	internal static SyncPartyBuffScan Scan(
 		IReadOnlyList<StatusInfo> buffs,
 		IBattleChara? target,
@@ -48,7 +49,8 @@ internal static class SyncPartyBuffs
 		string? anchorJob,
 		HashSet<StatusInfo> observed,
 		Func<bool, bool> shouldExpect,
-		Action<StatusInfo, float>? onActive = null)
+		Action<StatusInfo, float>? onActive = null,
+		bool scanAllObservedHostiles = false)
 	{
 		var anchorJobActive = false;
 		var active = 0;
@@ -67,7 +69,7 @@ internal static class SyncPartyBuffs
 		{
 			var buff = buffs[index];
 			// A raid debuff on another boss still marks the burst, but only one on our target raises our damage.
-			var anchorActive = IsUp(buff, current, hostile, hasPlayer);
+			var anchorActive = IsUp(buff, current, hostile, hasPlayer, scanAllObservedHostiles);
 			var isActive = buff.Type == StatusType.Buff ? anchorActive
 				: target?.HasStatus(false, buff.Ids) == true;
 			if (inCombat && anchorActive) _ = observed.Add(buff);
@@ -118,21 +120,26 @@ internal static class SyncPartyBuffs
 	/// On the player, or on any enemy that could carry the raid's debuff: raid cadence is observed across bosses,
 	/// even when the party debuffs a different enemy from ours.
 	/// </summary>
-	private static bool IsUp(StatusInfo buff, IBattleChara? current, IBattleChara? hostile, bool hasPlayer)
+	private static bool IsUp(StatusInfo buff, IBattleChara? current, IBattleChara? hostile, bool hasPlayer, bool scanAllObservedHostiles)
 	{
 		if (buff.Type == StatusType.Buff)
 		{
 			return hasPlayer && StatusHelper.PlayerHasStatus(false, buff.Ids);
 		}
 
-		if (current?.HasStatus(false, buff.Ids) == true) return true;
-		if (hostile?.HasStatus(false, buff.Ids) == true) return true;
+		// Opt-in neutral cadence observation: do not let selecting a non-boss actor
+		// or evaluating an action target create a new debuff carrier.
+		if (!scanAllObservedHostiles)
+		{
+			if (current?.HasStatus(false, buff.Ids) == true) return true;
+			if (hostile?.HasStatus(false, buff.Ids) == true) return true;
+		}
 
 		var hostiles = DataCenter.AllHostileTargets;
 		for (var index = 0; index < hostiles.Count; index++)
 		{
 			var other = hostiles[index];
-			if (other.IsBossFromIcon() && other.HasStatus(false, buff.Ids)) return true;
+			if ((scanAllObservedHostiles || other.IsBossFromIcon()) && other.HasStatus(false, buff.Ids)) return true;
 		}
 
 		return false;

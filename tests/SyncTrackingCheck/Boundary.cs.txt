@@ -62,7 +62,10 @@ public static class Scenarios
 	static object Call(Rot r, string name)
 	{
 		var m = typeof(Rot).GetMethod(name, F);
-		return m?.Invoke(m.IsStatic ? null : r, null);
+		// VPR cadence now calls the same pure classification using a separately observed
+		// target-neutral scan; preserve the historical shared scan trace here.
+		return m?.Invoke(m.IsStatic ? null : r, name == "IsAnchorWorthy" && m.GetParameters().Length == 3
+			? new object[] { Get(r,"_anchorJobActive"), Get(r,"_activeAnchorJobs"), Get(r,"_expectedAnchorJobs") } : null);
 	}
 	static object Get(Rot r, string name)
 	{
