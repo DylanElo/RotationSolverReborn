@@ -207,7 +207,9 @@ public sealed class BlackMage : IJob
 				Gauge.Paradox = true;
 			if (before == 0) Gauge.PolyglotIn = Math.Min(Gauge.PolyglotIn, 30f);
 		}
-		// Astral Soul retention across element switches remains a model assumption; see README.
+		// An element switch removes Astral Fire. Its Soul cannot be carried through Umbral Ice.
+		// Verified by an isolated observed AF III/Soul 3 -> UI I/Soul 0 Transpose.
+		if (before > 0 && to <= 0) Gauge.AstralSoul = 0;
 		Gauge.Element = to;
 	}
 

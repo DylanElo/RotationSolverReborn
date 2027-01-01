@@ -1,0 +1,202 @@
+{
+  "Schema": 1,
+  "Source": "Anonymized level-100 Mistwake action effects and job gauge packets, December 2026. Same-timestamp single-action groups only; times relative to first selected observation. Gauge fields decoded from FFXIVClientStructs BlackMageGauge layout.",
+  "Observations": [
+    {
+      "OffsetMs": 0,
+      "Action": "TransposePvE",
+      "Before": {
+        "Element": -3,
+        "Hearts": 3,
+        "Polyglot": 1,
+        "Paradox": false,
+        "Soul": 0
+      },
+      "After": {
+        "Element": 1,
+        "Hearts": 3,
+        "Polyglot": 1,
+        "Paradox": true,
+        "Soul": 0
+      },
+      "GrantedStatuses": [
+        "Thunderhead"
+      ]
+    },
+    {
+      "OffsetMs": 7110,
+      "Action": "FlareStarPvE",
+      "Before": {
+        "Element": 3,
+        "Hearts": 0,
+        "Polyglot": 1,
+        "Paradox": true,
+        "Soul": 6
+      },
+      "After": {
+        "Element": 3,
+        "Hearts": 0,
+        "Polyglot": 1,
+        "Paradox": true,
+        "Soul": 0
+      },
+      "GrantedStatuses": []
+    },
+    {
+      "OffsetMs": 8628,
+      "Action": "TransposePvE",
+      "Before": {
+        "Element": 3,
+        "Hearts": 0,
+        "Polyglot": 0,
+        "Paradox": true,
+        "Soul": 0
+      },
+      "After": {
+        "Element": -1,
+        "Hearts": 0,
+        "Polyglot": 0,
+        "Paradox": true,
+        "Soul": 0
+      },
+      "GrantedStatuses": []
+    },
+    {
+      "OffsetMs": 14488,
+      "Action": "ParadoxPvE",
+      "Before": {
+        "Element": -1,
+        "Hearts": 3,
+        "Polyglot": 0,
+        "Paradox": true,
+        "Soul": 0
+      },
+      "After": {
+        "Element": -1,
+        "Hearts": 3,
+        "Polyglot": 0,
+        "Paradox": false,
+        "Soul": 0
+      },
+      "GrantedStatuses": []
+    },
+    {
+      "OffsetMs": 15024,
+      "Action": "TransposePvE",
+      "Before": {
+        "Element": -1,
+        "Hearts": 3,
+        "Polyglot": 0,
+        "Paradox": false,
+        "Soul": 0
+      },
+      "After": {
+        "Element": 1,
+        "Hearts": 3,
+        "Polyglot": 0,
+        "Paradox": false,
+        "Soul": 0
+      },
+      "GrantedStatuses": []
+    },
+    {
+      "OffsetMs": 40948,
+      "Action": "ParadoxPvE",
+      "Before": {
+        "Element": 1,
+        "Hearts": 3,
+        "Polyglot": 1,
+        "Paradox": true,
+        "Soul": 0
+      },
+      "After": {
+        "Element": 1,
+        "Hearts": 3,
+        "Polyglot": 1,
+        "Paradox": false,
+        "Soul": 0
+      },
+      "GrantedStatuses": [
+        "Firestarter"
+      ]
+    },
+    {
+      "OffsetMs": 53286,
+      "Action": "ManafontPvE",
+      "Before": {
+        "Element": 3,
+        "Hearts": 0,
+        "Polyglot": 1,
+        "Paradox": false,
+        "Soul": 0
+      },
+      "After": {
+        "Element": 3,
+        "Hearts": 3,
+        "Polyglot": 1,
+        "Paradox": true,
+        "Soul": 0
+      },
+      "GrantedStatuses": [
+        "Thunderhead"
+      ]
+    },
+    {
+      "OffsetMs": 76375,
+      "Action": "TransposePvE",
+      "Before": {
+        "Element": 3,
+        "Hearts": 0,
+        "Polyglot": 0,
+        "Paradox": false,
+        "Soul": 3
+      },
+      "After": {
+        "Element": -1,
+        "Hearts": 0,
+        "Polyglot": 0,
+        "Paradox": true,
+        "Soul": 0
+      },
+      "GrantedStatuses": []
+    },
+    {
+      "OffsetMs": 93205,
+      "Action": "FireIvPvE",
+      "Before": {
+        "Element": 3,
+        "Hearts": 3,
+        "Polyglot": 1,
+        "Paradox": true,
+        "Soul": 0
+      },
+      "After": {
+        "Element": 3,
+        "Hearts": 2,
+        "Polyglot": 1,
+        "Paradox": true,
+        "Soul": 1
+      },
+      "GrantedStatuses": []
+    },
+    {
+      "OffsetMs": 113951,
+      "Action": "DespairPvE",
+      "Before": {
+        "Element": 3,
+        "Hearts": 0,
+        "Polyglot": 3,
+        "Paradox": false,
+        "Soul": 0
+      },
+      "After": {
+        "Element": 3,
+        "Hearts": 0,
+        "Polyglot": 3,
+        "Paradox": false,
+        "Soul": 0
+      },
+      "GrantedStatuses": []
+    }
+  ]
+}

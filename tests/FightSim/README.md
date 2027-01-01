@@ -338,7 +338,10 @@ and [7.2 action adjustments](https://na.finalfantasyxiv.com/lodestone/topics/det
 not reverse-engineered from a cast ratio. Among other things, the check distinguishes a completed Fire IV from Despair for Astral Soul,
 checks the elemental conditions to create Paradox, tests positive and negative sources for Thunderhead, checks Manafont in each stance,
 separates ice and fire Paradox effects, and verifies Scathe preserves an instant-cast charge and Ley Lines lasts 20s. It is 31 assertions
-on the model's legality, execution and clock. The original implementation failed 18 of them before the corrections.
+on the model's legality, execution and clock. The original implementation failed 18 of them before the corrections. A later narrow calibration
+adds ten anonymized actual gauge transitions, plus independent stance-boundary cases. The initial corrected model failed
+three of the expanded 56 assertions because it retained Astral Soul across a stance switch. The expanded check now covers
+the observed AF III/Soul 3 to UI I/Soul 0 Transpose explicitly. No historical damage baseline has been replaced.
 
 **The three historical BLM outputs are no longer a correctness oracle.** Their old baseline is intentionally preserved as an immutable
 record of the prior model. A historical replay difference is expected and must be reviewed, not silently normalized or promoted. BRD and
@@ -346,7 +349,7 @@ MCH should retain their historical outputs; a BLM model change is not a producti
 
 The model is not a full/native BLM simulation. Its movement stays stationary, position inside Ley Lines is assumed, vulnerability
 forecasts are not modeled, it covers only level 100 and selected single-target spells, and damage is fitted to the input log.
-The amount/timing of server MP restoration, retention/reset of Astral Soul across stance switches, Firestarter chance from Fire,
+The amount/timing of server MP restoration, Firestarter chance from Fire,
 DoT tick synchronization, and status/gauge behavior on phase target replacement need independent game rules and held-out traces.
 The success of the focused checks does not validate these assumptions; do not use the model to certify raid performance or rank small
 DPS differences until it is independently calibrated against per-phase cast and effect sequences.
