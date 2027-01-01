@@ -28,10 +28,10 @@ public sealed class BlackMageGauge
 
 /// <summary>
 /// Level 100 Black Mage (7.5x), ST only (AoE spells are refused). Rules are the 7.x kit as BossMod's BLM module and the top FRU logs
-/// show them: Fire costs 800/1600 (hearts spend the doubling), Fire III is free from Firestarter or Umbral Ice, ice spells restore
+/// describe them, with simplifications (see README): Fire costs 800/1600 (hearts spend the doubling), Fire III is free from Firestarter or Umbral Ice, ice spells restore
 /// 2500/5000/10000 MP at Umbral Ice 1/2/3 (by the stack when cast), Astral Fire stops the MP tick, Manafont refills MP and gives
-/// Astral Fire III, 3 hearts and Paradox (user-confirmed 7.x: the top logs cast Fire IV right after Transpose to AF1 + Manafont), Transpose flips AF3 -> UI1 / UI -> AF1, an element flip gives Paradox, six Astral Soul (Fire IV, Despair)
-/// open Flare Star, Polyglot every 30s of Enochian, Ley Lines haste 0.85. Fire IV/Flare Star cast 2.0, Fire III 3.5 (x spell speed),
+/// Astral Fire III, 3 hearts, Thunderhead and Paradox. Transpose flips to one stack of the opposite element. Paradox requires AF3 -> ice, or UI3 + three hearts -> fire. Six Astral Soul (Fire IV; Flare is not modeled)
+/// open Flare Star, Polyglot every 30s of Enochian, Ley Lines haste 0.85 for 20s. Fire IV/Flare Star cast 2.0, Fire III 3.5 (x spell speed),
 /// halved for fire in UI3 / ice in AF3.
 /// Damage is not tooltip potency: each action's unit is the median of the logged hits on that action with luck and party buffs
 /// divided out, so the sim and the log share one scale and differ only in what was cast, when, and under which buffs.
@@ -45,7 +45,7 @@ public sealed class BlackMage : IJob
 	public static float Mp { get; private set; } = 10000f;
 	private readonly float _critRate, _critDamage, _dhRate;
 	private readonly Dictionary<string, double> _unit = [];
-	private float _tickIn = 3f, _nextThunderhead;
+	private float _tickIn = 3f;
 	private readonly Dictionary<IBattleChara, (float End, float Snapshot, float Next)> _dots = [];
 
 	public BlackMage(float critRate, float dhRate, Timeline timeline)
@@ -117,6 +117,8 @@ public sealed class BlackMage : IJob
 			BlizzardIvPvE => Ice > 0,
 			UmbralSoulPvE => Ice > 0,
 			TransposePvE => Gauge.Element != 0,
+			ManafontPvE => Fire > 0,
+			LeyLinesPvE => !Has(StatusID.LeyLines),
 			AmplifierPvE => Gauge.Element != 0,
 			XenoglossyPvE or FoulPvE => Gauge.Polyglot > 0,
 			HighThunderPvE => Has(StatusID.Thunderhead),
@@ -130,7 +132,7 @@ public sealed class BlackMage : IJob
 	private static float BaseCast(ActionID id) => id switch
 	{
 		FirePvE => 2.0f, FireIiiPvE => 3.5f, FireIvPvE => 2.0f, FlareStarPvE => 2.0f,
-		BlizzardPvE => 2.0f, BlizzardIiiPvE => 3.5f, BlizzardIvPvE => 2.0f, ScathePvE => 1.0f,
+		BlizzardPvE => 2.0f, BlizzardIiiPvE => 3.5f, BlizzardIvPvE => 2.0f,
 		_ => 0f,
 	};
 
@@ -166,8 +168,6 @@ public sealed class BlackMage : IJob
 	{
 		var p = Game.Player;
 		if (p.Statuses.ContainsKey(StatusID.Triplecast)) { } else p.Stacks.Remove(StatusID.Triplecast);
-		// Measured on the top log: Thunderhead is held until Thunder spends it, then comes back ~5s later (Manafont grants it too).
-		if (!p.Statuses.ContainsKey(StatusID.Thunderhead) && Game.Now >= _nextThunderhead && Game.InCombat) p.Statuses[StatusID.Thunderhead] = 999f;
 		_tickIn -= dt;
 		while (_tickIn <= 0f)
 		{
@@ -195,8 +195,19 @@ public sealed class BlackMage : IJob
 
 	private void Flip(int to)
 	{
-		if (Math.Sign(Gauge.Element) != Math.Sign(to) && Gauge.Element != 0) { Gauge.Paradox = true; } // Astral Soul survives a flip (the top log's 5.6 soul per Flare Star leaves no room for resets)
-		else if (Gauge.Element == 0) Gauge.PolyglotIn = Math.Min(Gauge.PolyglotIn, 30f);
+		var before = Gauge.Element;
+		if (Math.Sign(before) != Math.Sign(to))
+		{
+			if (to != 0)
+			{
+				// 7.2+ Thunderhead does not expire by time and comes from elemental entry/switch or Manafont.
+				Game.Player.Statuses[StatusID.Thunderhead] = float.MaxValue;
+			}
+			if ((before == 3 && to < 0) || (before == -3 && to > 0 && Hearts == 3))
+				Gauge.Paradox = true;
+			if (before == 0) Gauge.PolyglotIn = Math.Min(Gauge.PolyglotIn, 30f);
+		}
+		// Astral Soul retention across element switches remains a model assumption; see README.
 		Gauge.Element = to;
 	}
 
@@ -231,13 +242,18 @@ public sealed class BlackMage : IJob
 				Mp -= MpNeed(FireIvPvE); if (Hearts > 0) Gauge.UmbralHearts--;
 				Gauge.AstralSoul = Math.Min(6, Gauge.AstralSoul + 1); Hit(target, spec.Id); break;
 			case DespairPvE:
-				Mp = 0f; Gauge.AstralSoul = Math.Min(6, Gauge.AstralSoul + 1); Hit(target, spec.Id); break;
+				Mp = 0f; Flip(3); Hit(target, spec.Id); break;
 			case FlareStarPvE:
 				Gauge.AstralSoul = 0; Hit(target, spec.Id); break;
 			case ScathePvE: Mp -= 800f; Hit(target, spec.Id); break;
 			case ParadoxPvE:
-				if (Fire > 0) Mp -= 1600f;
-				Gauge.Paradox = false; p.Statuses[StatusID.Firestarter] = 30f; Hit(target, spec.Id); break;
+				if (Fire > 0)
+				{
+					Mp -= 1600f;
+					// Firestarter stopped expiring by time in 7.2.
+					p.Statuses[StatusID.Firestarter] = float.MaxValue;
+				}
+				Gauge.Paradox = false; Hit(target, spec.Id); break;
 			case BlizzardPvE or BlizzardIiiPvE:
 				Restore(); Flip(spec.Id == BlizzardIiiPvE ? -3 : Gauge.Element < 0 ? Math.Max(-3, Gauge.Element - 1) : -1); Hit(target, spec.Id); break;
 			case BlizzardIvPvE: Restore(); Gauge.UmbralHearts = 3; Hit(target, spec.Id); break;
@@ -246,7 +262,6 @@ public sealed class BlackMage : IJob
 			case XenoglossyPvE or FoulPvE: Gauge.Polyglot--; Hit(target, spec.Id); break;
 			case HighThunderPvE:
 				p.Statuses.Remove(StatusID.Thunderhead);
-				_nextThunderhead = Game.Now + 5f;
 				Hit(target, spec.Id);
 				if (target != null)
 				{
@@ -257,9 +272,9 @@ public sealed class BlackMage : IJob
 				break;
 			case TransposePvE: Flip(Gauge.Element > 0 ? -1 : 1); break;
 			case ManafontPvE:
-				Mp = 10000f; Gauge.Element = 3; Gauge.UmbralHearts = 3; Gauge.Paradox = true; p.Statuses[StatusID.Thunderhead] = 999f; break;
+				Mp = 10000f; Gauge.Element = 3; Gauge.UmbralHearts = 3; Gauge.Paradox = true; p.Statuses[StatusID.Thunderhead] = float.MaxValue; break;
 			case AmplifierPvE: Gauge.Polyglot = (byte)Math.Min(3, Gauge.Polyglot + 1); break;
-			case LeyLinesPvE: p.Statuses[StatusID.LeyLines] = 30f; p.Statuses[StatusID.CircleOfPower] = 30f; break;
+			case LeyLinesPvE: p.Statuses[StatusID.LeyLines] = 20f; p.Statuses[StatusID.CircleOfPower] = 20f; break;
 			case TriplecastPvE: p.Statuses[StatusID.Triplecast] = 15f; p.Stacks[StatusID.Triplecast] = 3; break;
 			case SwiftcastPvE: p.Statuses[StatusID.Swiftcast] = 10f; break;
 			case LucidDreamingPvE: p.Statuses[StatusID.LucidDreaming] = 21f; break;
