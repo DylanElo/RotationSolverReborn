@@ -55,6 +55,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Check offline outcome evidence scorer
+        run: python -m unittest discover -s tools/mch_score -p 'test_*.py' -v
+
       - name: Run offline historical replay regression gate
         shell: pwsh
         run: |

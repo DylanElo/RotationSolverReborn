@@ -16,7 +16,7 @@ Use `--player-name` for IINACT (or set the `MCH_SCORE_PLAYER` environment variab
 
 ## What is measured
 
-- **Wildfire:** actual carrier identity and instance; six status stacks when recorded, otherwise distinct landed direct weaponskill hits. Window timing comes from status application/removal when available. Detonation damage is separate from hit count. Death/pull-end interruptions and missing evidence are separate outcomes.
+- **Wildfire:** actual carrier identity and instance; terminal status credit, observed maximum credit, or distinct landed direct weaponskill hits (a reconstruction, not verified server credit). Intermediate stacks are lower bounds and do not override a full reconstruction. Conflicting terminal status observations remain unknown. Window timing comes from status application/removal when available. Detonation damage is separate from hit count. Death/pull-end interruptions and missing evidence are separate outcomes.
 - **Hypercharge:** qualifying casts (Blazing Shot, Heat Blast, Auto Crossbow) within Overheated. Five is the target; this is explicitly a cast count, not a damage count.
 - **Queen:** confirmed owned-pet damage and Crowned Collider, with death/pull-end interruption and unknown ownership separated. Attribution currently uses a 20-second summon window; delayed results outside that bound require manual review.
 - **Reassemble:** consumption associated with a GCD within 100 ms of status removal. Tools include Excavator. Expiration is not credited as consumption. Scattergun requires target-count context.

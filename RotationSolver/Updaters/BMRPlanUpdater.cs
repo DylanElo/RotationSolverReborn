@@ -10,6 +10,7 @@ internal static class BMRPlanUpdater
 	private static volatile bool _dirty = true;
 	private static volatile bool _clearQueued;
 	private static long _lastPollTimestamp;
+	private static long _snapshotGeneration = -1;
 
 	private static readonly HashSet<uint> _queuedActionIds = [];
 
@@ -36,6 +37,8 @@ internal static class BMRPlanUpdater
 
 	public static void Reset()
 	{
+		DataCenter.InvalidateBmrCommands();
+		_snapshotGeneration = -1;
 		_queuedActionIds.Clear();
 		_activeActionIds.Clear();
 		_dirty = true;
@@ -70,6 +73,7 @@ internal static class BMRPlanUpdater
 
 	private static void OnActionsChanged()
 	{
+		DataCenter.InvalidateBmrCommands();
 		_dirty = true;
 		_clearQueued = true;
 	}
@@ -108,26 +112,36 @@ internal static class BMRPlanUpdater
 		var now = Stopwatch.GetTimestamp();
 		var pollInterval = DataCenter.InCombat && DataCenter.Job is ECommons.ExcelServices.Job.BRD or ECommons.ExcelServices.Job.MCH
 			? .25 : FallbackPollIntervalSeconds;
-		if (_dirty || _lastPollTimestamp == 0 || Stopwatch.GetElapsedTime(_lastPollTimestamp, now).TotalSeconds >= pollInterval)
+		var generation = DataCenter.BmrCommandGeneration;
+		if (_snapshotGeneration != generation) _queuedActionIds.Clear();
+		if (_dirty || _snapshotGeneration != generation || _lastPollTimestamp == 0 || Stopwatch.GetElapsedTime(_lastPollTimestamp, now).TotalSeconds >= pollInterval)
 		{
 			try
 			{
 				DataCenter.BMRPlannedActions = BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(Service.Config.BMRPlanLookAheadSeconds) ?? [];
 				_lastPollTimestamp = now;
+				_snapshotGeneration = generation;
 				_dirty = false;
 			}
 			catch (Exception ex)
 			{
 				PluginLog.Error($"[BMRPlanUpdater] Failed to poll Plan.GetUpcomingActions: {ex}");
 				DataCenter.ResetBmrPlanData();
+				Reset();
 				return;
 			}
 		}
 
-		QueueActiveActions(now);
+		if (_snapshotGeneration != DataCenter.BmrCommandGeneration)
+		{
+			DataCenter.ResetBmrPlanData();
+			Reset();
+			return;
+		}
+		QueueActiveActions(now, generation);
 	}
 
-	private static void QueueActiveActions(long now)
+	private static void QueueActiveActions(long now, long generation)
 	{
 		var actions = DataCenter.BMRPlannedActions;
 		var elapsedSincePoll = _lastPollTimestamp == 0 ? 0f : (float)Stopwatch.GetElapsedTime(_lastPollTimestamp, now).TotalSeconds;
@@ -177,8 +191,10 @@ internal static class BMRPlanUpdater
 
 		_queuedActionIds.IntersectWith(_activeActionIds);
 
+		var delegatedDeadlines = new Dictionary<uint, double>();
 		if (_activeActionIds.Count == 0)
 		{
+			DataCenter.RetainBmrCommands(generation, delegatedDeadlines);
 			return;
 		}
 
@@ -211,6 +227,9 @@ internal static class BMRPlanUpdater
 				continue;
 			}
 
+			var deadline = Environment.TickCount64 / 1000d + windowEndIn;
+			delegatedDeadlines[planned.ActionId] = delegatedDeadlines.TryGetValue(planned.ActionId, out var priorDeadline)
+				? Math.Min(priorDeadline, deadline) : deadline;
 			if (_queuedActionIds.Contains(planned.ActionId))
 			{
 				continue;
@@ -231,10 +250,11 @@ internal static class BMRPlanUpdater
 				continue;
 			}
 
+			if (!DataCenter.AddBmrCommandAction(generation, planned.ActionId, matchingAction, deadline)) continue;
 			_ = _queuedActionIds.Add(planned.ActionId);
-			DataCenter.AddCommandAction(matchingAction, windowEndIn);
 			PluginLog.Debug($"[BMRPlanUpdater] Queued BMR planned action: {matchingAction.Name} (ActionId: {planned.ActionId}) for {windowEndIn:F1}s");
 		}
+		DataCenter.RetainBmrCommands(generation, delegatedDeadlines);
 	}
 
 	private static bool IsActive(in BMRPlannedAction planned, float elapsedSincePoll, out float windowEndIn)

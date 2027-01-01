@@ -114,6 +114,118 @@ Check("same-counter GCD callback within 1s stays a duplicate", budget.Exhausted)
 budget.Record(true, 100, 50, 0, 1002.5);
 Check("stale-counter GCD a full GCD later still reopens the budget", budget.Used == 0);
 
+
+ // Causal receipt regressions (from 2 January architecture audit).
+budget.Reset();
+budget.Record(true, 100, 10000, 400, 0);
+budget.RecordRequest(2878, 401, 1.80);
+budget.Record(true, 101, 10002, 402, 2.50);
+budget.Record(false, 2878, 10001, 401, 2.52);
+Check("late old-epoch receipt cannot debit new GCD", budget.Used == 0);
+budget.RecordRequest(17209, 403, 3.16);
+Check("one actual new-epoch weave leaves a slot", budget.Used == 1 && !budget.Exhausted);
+budget.Record(false, 2878, 10003, 401, 3.17);
+Check("duplicate old receipt with another effect counter cannot debit new GCD", budget.Used == 1);
+
+budget.Reset();
+budget.Record(true, 100, 11000, 500, 0);
+budget.RecordRequest(2878, 501, .5);
+budget.Record(false, 12345, 11001, 501, .8);
+Check("transformed action receipt settles by native sequence, not guessed action ID", budget.Used == 1);
+budget.Record(false, 12345, 11002, 501, .9);
+Check("same receipt cannot spend twice even with another effect counter", budget.Used == 1);
+
+budget.Reset();
+budget.Record(true, 100, 12000, 65534, 0);
+budget.RecordRequest(2878, 65535, 1);
+budget.Record(true, 101, 12002, 1, 2.5);
+budget.Record(false, 2878, 12001, 65535, 2.6);
+Check("sequence wrap does not make an old acknowledgement current", budget.Used == 0);
+budget.Record(false, 2876, 12003, 2, 2.8);
+Check("effect-only observation after wrapped GCD accounts normally", budget.Used == 1);
+budget.Record(false, 2878, 12004, 65533, 2.9);
+Check("unmatched but provably older effect does not consume current slots", budget.Used == 1);
+budget.Record(true, 100, 12005, 65534, 3.0);
+Check("out-of-order old GCD cannot reopen current budget", budget.Used == 1);
+
+budget.Reset();
+budget.Record(true, 100, 13000, 600, 0);
+budget.RecordRequest(2878, 599, .1);
+Check("late request observation from before GCD does not charge current slots", budget.Used == 0);
+budget.Record(false, 2878, 13001, 599, .2);
+Check("late callback after late request still cannot charge current slots", budget.Used == 0);
+
+budget.Reset();
+budget.Record(true, 100, 14000, 700, 0);
+Check("unsequenced native return is provisional", budget.TryUse(true, false, false, 2878, () => true, now: 1) && budget.Used == 1);
+Check("provisional request stays reserved during native queue opportunity", !budget.RefreshIdleWindow(false, 2.5f, 1.1));
+Check("sustained idle without native receipt releases provisional reservation", budget.RefreshIdleWindow(false, 2.5f, 4) && budget.Used == 0);
+Check("release does not fabricate an accepted request", budget.TryUse(true, false, false, 2878, () => false, now: 4.1) == false && budget.Used == 0);
+
+
+budget.Reset();
+budget.Record(true, 100, 15000, 800, 0);
+budget.RecordRequest(2878, 802, 2.51);
+budget.Record(false, 2878, 15002, 802, 2.52);
+budget.RecordRequest(2876, 803, 2.53);
+budget.Record(true, 101, 15001, 801, 2.54);
+Check("delayed GCD effect retains already observed later native weaves", budget.Used == 2);
+budget.Record(false, 2876, 15003, 803, 2.6);
+Check("retained later pending receipt settles once", budget.Used == 2);
+
+
+budget.Reset();
+budget.Record(true, 100, 16000, 900, 0);
+budget.TryUse(true, false, false, 2878, () => true, now: 1);
+Check("idle evidence must be continuous", !budget.RefreshIdleWindow(false, 2.5f, 1.1, nativeIdle: true));
+Check("queued or casting native state interrupts idle evidence", !budget.RefreshIdleWindow(false, 2.5f, 3.5, nativeIdle: false));
+Check("post-queue idle timer begins anew", !budget.RefreshIdleWindow(false, 2.5f, 4, nativeIdle: true));
+Check("provisional release requires full observed idle interval", budget.RefreshIdleWindow(false, 2.5f, 6.5, nativeIdle: true));
+
+
+budget.Reset();
+budget.Record(true, 100, 17000, 1000, 0);
+budget.RecordRequest(2878, 1001, 1);
+budget.Record(false, 2878, 17001, 1001, 1.1);
+budget.Record(true, 101, 17000, 1002, 2.5);
+Check("new native GCD sequence wins over stale global effect counter", budget.Used == 0);
+
+
+budget.Reset();
+budget.Record(true, 100, 18000, 1100, 0);
+budget.RecordRequest(2878, 1101, .5, 123);
+budget.Record(false, 12345, 18001, 1101, .8, 123);
+Check("receipt preserves original and observed identity and target",
+    budget.TryGetReceipt(1101, out var evidence) && evidence.RequestedId == 2878 &&
+    evidence.ObservedId == 12345 && evidence.RequestedTarget == 123 &&
+    evidence.ObservedTarget == 123 && evidence.RequestObservedAt == .5 && evidence.EffectObservedAt == .8);
+budget.Record(true, 100, 18002, 1102, 2.5);
+Check("old receipt identity survives later GCD", budget.TryGetReceipt(1101, out var old) && old.Epoch != budget.Epoch);
+budget.Record(false, 111, 18003, 1103, 2.8, 456);
+budget.RecordRequest(111, 1103, 2.9, 456);
+Check("effect-first receipt can be enriched without double-counting",
+    budget.TryGetReceipt(1103, out var enriched) && enriched.RequestedId == 111 &&
+    enriched.RequestObservedAt == 2.9 && enriched.EffectObservedAt == 2.8 && budget.Used == 1);
+
+
+budget.Reset();
+budget.Record(true, 100, 19000, 1200, 0);
+budget.RecordRequest(2878, 1201, .5);
+budget.RecordRequest(2876, 1202, 1);
+Check("GCD request itself does not open next budget", budget.ObserveGcdRequest(100, 1203, 2.5, 123) && budget.Exhausted);
+budget.Record(true, 100, 19001, 1203, 2.7, 123);
+Check("GCD effect opens budget and preserves request evidence", budget.Used == 0 &&
+    budget.TryGetReceipt(1203, out var gcdReceipt) && gcdReceipt.RequestObservedAt == 2.5 &&
+    gcdReceipt.EffectObservedAt == 2.7 && gcdReceipt.IsGcd);
+
+
+budget.Reset();
+budget.Record(true, 100, 20000, 1300, 0);
+budget.ObserveGcdRequest(100, 1301, .2, 123);
+budget.Record(false, 101, 20001, 1301, .4, 123);
+Check("effect category mismatch is counted on observed ability and retained as evidence",
+    budget.Used == 1 && budget.TryGetReceipt(1301, out var corrected) && !corrected.IsGcd && corrected.RequestedId == 100);
+
 if (args.Length == 1)
 {
     var path = Path.GetFullPath(args[0]);

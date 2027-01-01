@@ -213,6 +213,7 @@ internal static partial class DataCenter
 	/// </summary>
 	public static void ResetBmrPlanData()
 	{
+		InvalidateBmrCommands();
 		BMRPlannedActions = [];
 		BMRReservedUtilityActions.Clear();
 		BMRUtilityGcdHold = false;
