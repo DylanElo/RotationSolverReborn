@@ -267,6 +267,7 @@ public partial class CustomRotation
 
 		try
 		{
+			BeginGcdSelection();
 			var countDown = Service.CountDownTime;
 			if (countDown > 0 && !DataCenter.InCombat)
 			{
@@ -291,13 +292,13 @@ public partial class CustomRotation
 			else
 			{
 				IBaseAction.IgnoreClipping = true;
-				if (Ability(AddlePvE, out var ability))
+				var selectedAbility = Ability(AddlePvE, out var ability) ? ability : null;
+				if (TryRecoverVoluntaryGcdHold(selectedAbility, out var recovery))
 				{
-					return ability;
+					gcdAction = recovery;
+					return recovery;
 				}
-				IBaseAction.IgnoreClipping = false;
-
-				return null;
+				return selectedAbility;
 			}
 		}
 		catch (Exception ex)
@@ -309,6 +310,14 @@ public partial class CustomRotation
 		{
 			IBaseAction.ResetOverrides();
 		}
+	}
+
+	// Defaults leave other jobs and their deliberate GCD holds unchanged.
+	protected virtual void BeginGcdSelection() { }
+	protected virtual bool TryRecoverVoluntaryGcdHold(IAction? selectedAbility, out IAction? gcd)
+	{
+		gcd = null;
+		return false;
 	}
 
 	/// <summary>

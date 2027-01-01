@@ -329,6 +329,51 @@ Check("transformed adjusted ID never associates an incompatible concrete target"
     budget.Used == 2 && budget.TryGetReceipt(2401, out var adjustedMismatch)
     && !adjustedMismatch.UnsequencedEffectAt.HasValue);
 
+// Observation-only recovery metadata must not alter accounting or shorten native-request lifetimes.
+budget.Reset();
+budget.Record(true, 100, 32000, 2500, 0);
+var actualGcd = budget.GcdReceiptBoundary;
+budget.RecordRequest(34645, 2501, .5);
+Check("external same-ID followup is pending, not confirmed", budget.IsAwaitingReceipt(34645) && !budget.HasConfirmedAfterCurrentGcd(34645));
+Check("duplicate receipt query neither spends nor changes GCD identity", budget.Used == 1 && budget.GcdReceiptBoundary == actualGcd && !budget.LastUseObservation.HasValue);
+Check("duplicate external same-ID does not invoke a new native delegate", !budget.TryUse(true, false, false, 34645, () => throw new Exception("duplicate executed")));
+budget.Record(false, 34645, 32001, 2501, .8);
+Check("same-window external confirmation beats stale raw readiness", !budget.IsAwaitingReceipt(34645) && budget.HasConfirmedAfterCurrentGcd(34645));
+var idleEpoch = budget.Epoch;
+Check("first idle frame does not reopen", !budget.RefreshIdleWindow(false, 2.5f, 1));
+Check("idle epoch does not reopen a followup episode identity", budget.RefreshIdleWindow(false, 2.5f, 4) && budget.Epoch > idleEpoch && budget.GcdReceiptBoundary == actualGcd && budget.HasConfirmedAfterCurrentGcd(34645));
+budget.ObserveGcdRequest(34631, 2502, 4.1, 123);
+Check("GCD request is not effect boundary", budget.GcdReceiptBoundary == actualGcd && budget.HasConfirmedAfterCurrentGcd(34645));
+budget.Record(true, 34631, 32002, 2502, 4.3);
+Check("confirmed GCD changes recovery boundary and old followup proof", budget.GcdReceiptBoundary == actualGcd + 1 && !budget.HasConfirmedAfterCurrentGcd(34645));
+budget.Record(false, 34645, 32003, 2501, 4.5);
+Check("duplicate late old proc cannot revalidate in new window", budget.Used == 0 && !budget.HasConfirmedAfterCurrentGcd(34645));
+Check("actual RSR false return is observed without accepted receipt", !budget.TryUse(true, false, false, 34645, () => false, now:4.6)
+    && budget.LastUseObservation is { ActionId: 34645, Accepted: false } refused && refused.GcdBoundary == budget.GcdReceiptBoundary
+    && !budget.IsAwaitingReceipt(34645) && budget.Used == 0);
+Check("actual provisional true return is not confirmation", budget.TryUse(true, false, false, 34645, () => true, now:4.7)
+    && budget.LastUseObservation is { ActionId: 34645, Accepted: true } accepted && accepted.GcdBoundary == budget.GcdReceiptBoundary
+    && budget.IsAwaitingReceipt(34645) && !budget.HasConfirmedAfterCurrentGcd(34645) && budget.Used == 1);
+var prior = budget.GcdReceiptBoundary;
+budget.Reset();
+Check("explicit reset changes identity and purges observation", budget.GcdReceiptBoundary == prior + 1 && budget.LastUseObservation == null && budget.Used == 0);
+budget.Record(true, 100, 33000, 0, 0);
+budget.Record(false, 34645, 33001, 2510, 1);
+Check("unsequenced GCD does not invent current-serial confirmation", !budget.HasConfirmedAfterCurrentGcd(34645));
+budget.Reset();
+budget.Record(true, 100, 34000, 65534, 0);
+budget.RecordRequest(34645, 65535, .5);
+budget.Record(false, 34645, 34001, 65535, .8);
+Check("valid followup after wrapped-serial predecessor", budget.HasConfirmedAfterCurrentGcd(34645));
+budget.Record(true, 34631, 34002, 1, 2.5);
+Check("actual wrapped new GCD invalidates old proof", !budget.HasConfirmedAfterCurrentGcd(34645));
+budget.RecordRequest(34645, 2, 2.6);
+budget.Record(false, 34645, 34003, 2, 2.7);
+Check("source serial current-window proof exists before next unsequenced GCD", budget.HasConfirmedAfterCurrentGcd(34645));
+budget.Record(true, 100, 34004, 0, 5);
+Check("unsequenced new GCD cannot reuse prior sequenced anchor as current proof", !budget.HasConfirmedAfterCurrentGcd(34645));
+
+
 if (args.Length == 1)
 {
     var path = Path.GetFullPath(args[0]);

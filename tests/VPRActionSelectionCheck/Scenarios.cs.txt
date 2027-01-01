@@ -12,6 +12,16 @@
   s=New();s.FinishNormalCombo=true;a=s.GCD();Check("downtime dump preserves endangered normal combo",a?.ID==ActionID.SteelFangsPvE);
   s=New();s.WillSwiftEnd=true;a=s.GCD();Check("downtime dump preserves personal buff upkeep priority",a?.ID==ActionID.SteelFangsPvE);
   s=New();s.NoAbilityReady=false;a=s.GCD();Check("pending mandatory followup blocks melee Fury overwrite",a==null);
+  s=New();s.NoAbilityReady=false;s.HasReawakenedActive=true;s.AnguineTributeStacks=1;s.OuroborosPvE.Available=true;DataCenter.Budget.Record(true,34633,100,2093,0);DataCenter.Budget.RecordRequest(34646,2094,.35);DataCenter.Budget.Record(false,34646,101,2094,.72);DataCenter.Budget.RecordRequest(34644,2095,1.15);DataCenter.Budget.Record(false,34644,102,2095,1.35);a=s.GCD();Check("M7N exhausted weave budget allows legal Ouroboros instead of null",a?.ID==ActionID.OuroborosPvE);
+  s=New();s.NoAbilityReady=false;s.Downtime=100;s.UncoiledFuryPvE.Available=false;a=s.GCD();Check("exhausted budget allows legal normal GCD instead of null",a?.ID==ActionID.SteelFangsPvE);
+  s=New();s.NoAbilityReady=false;s.SteelFangsPvE.Available=false;s.UncoiledFuryPvE.Available=false;a=s.GCD();Check("exhaustion does not invent a legal GCD",a==null);
+  Check("manual Slither and Twinfang charge exactly two slots",DataCenter.Budget.Used==2&&DataCenter.NonUtilityWeaveBlocked);
+  DataCenter.Budget.Record(true,34631,103,2098,8.42);Check("new confirmed GCD reopens shared weave budget",DataCenter.Budget.Used==0&&!DataCenter.NonUtilityWeaveBlocked);
+  s=New();s.NoAbilityReady=false;s.HasReawakenedActive=true;s.AnguineTributeStacks=1;s.OuroborosPvE.Available=true;DataCenter.Budget.RecordRequest(34646,2099,9);DataCenter.Budget.Record(false,34646,104,2099,9.1);a=s.GCD();Check("one remaining slot still protects pending followup",a==null);
+  DataCenter.ReservedSlots=1;a=s.GCD();Check("utility reservation must not deadlock pending followup",a?.ID==ActionID.OuroborosPvE);
+  DataCenter.WeaveCapActive=false;a=s.GCD();Check("disabled cap preserves original follow-up protection",a==null);
+  DataCenter.WeaveCapActive=true;
+  DataCenter.ReservedSlots=0;DataCenter.Budget.Reset();
   s=New();s.HasHostilesInRange=false;a=s.GCD();Check("ranged Fury preserves resolved-target uptime",a?.ID==ActionID.UncoiledFuryPvE&&s.UncoiledFuryPvE.Target.Target==target);
   s=New();s.ReawakenPvE.Available=true;a=s.GCD();Check("native-ready Reawaken still respects imminent downtime veto",a?.ID==ActionID.UncoiledFuryPvE);
   var boss=new IBattleChara{GameObjectId=2};boss.Statuses[StatusID.Debuff]=15;Boundary.HostileTarget=boss;DataCenter.AllHostileTargets=[target,boss];
