@@ -33,7 +33,7 @@
     <Using Include="RotationSolver.Engine" /><Using Include="RotationSolver.Engine.State" /><Using Include="RotationSolver.Engine.Actions" /><Using Include="RotationSolver.Engine.Attributes" />
     <Using Include="RotationSolver.Configuration.RotationConfig" /><Using Include="RotationSolver.Engine.Data" /><Using Include="RotationSolver.Engine.Helpers" />
     <Using Include="RotationSolver.Rotations" /><Using Include="RotationSolver.Rotations.Magical.BlackMage" /><Using Include="RotationSolver.Rotations.Ranged.Bard" /><Using Include="RotationSolver.Rotations.Ranged.Machinist" /><Using Include="Dalamud.Game.ClientState.Objects.Types" />
-    <Using Include="System.ComponentModel" /><Using Include="RotationSolver.Configuration" /><Using Include="Dalamud.Game.ClientState.JobGauge.Enums" /><Using Include="Dalamud.Interface" /><Using Include="Dalamud.Bindings.ImGui" />
+    <Using Include="System.Numerics" /><Using Include="System.ComponentModel" /><Using Include="RotationSolver.Configuration" /><Using Include="Dalamud.Game.ClientState.JobGauge.Enums" /><Using Include="Dalamud.Interface" /><Using Include="Dalamud.Bindings.ImGui" />
   </ItemGroup>
   <Target Name="MchDecisionSourceFingerprint" BeforeTargets="GetAssemblyAttributes">
     <ItemGroup>

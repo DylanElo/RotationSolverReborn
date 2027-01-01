@@ -63,6 +63,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build tests/FightSim/FightSim.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet tests/FightSim/bin/Release/net10.0/FightSim.dll --check-blm-model
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python "$gate/replay_gate.py" --dll tests/FightSim/bin/Release/net10.0/FightSim.dll --source-commit $env:GITHUB_SHA --report replay-regression-report.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

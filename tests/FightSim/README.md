@@ -325,8 +325,31 @@ dotnet run --project tests/FightSim -c Release -- tests/FightSim/timelines/fru-b
 
 `--gcd` is the log's measured GCD (2.407 / 2.454 / 2.447). `NAME=value` sets a rotation property; `FIGHTSIM_LOG=1` prints the Sync scheduler log.
 Not modelled: movement (sim never moves), AoE, Retrace. P4 is dominated by add AoE in the logs, so compare phases other than P4.
-Measured from the top log: Thunderhead is held until Thunder spends it and returns ~5s later; ice spells restore 2500/5000/10000 MP by the UI stack
-before the cast; Transpose AF -> UI1 and UI -> AF1.
+### Level-100 rule integrity (2027-01-02)
+
+The focused model check runs independently of historical fitted damage output:
+
+```powershell
+dotnet run --project tests/FightSim -c Release -- --check-blm-model
+```
+
+Rules are derived from the PvE sections of the [official BLM job guide (7.5)](https://na.finalfantasyxiv.com/jobguide/blackmage/)
+and [7.2 action adjustments](https://na.finalfantasyxiv.com/lodestone/topics/detail/e8dc09ebc782c9c57de6489532ed55804541e0c7),
+not reverse-engineered from a cast ratio. Among other things, the check distinguishes a completed Fire IV from Despair for Astral Soul,
+checks the elemental conditions to create Paradox, tests positive and negative sources for Thunderhead, checks Manafont in each stance,
+separates ice and fire Paradox effects, and verifies Scathe preserves an instant-cast charge and Ley Lines lasts 20s. It is 31 assertions
+on the model's legality, execution and clock. The original implementation failed 18 of them before the corrections.
+
+**The three historical BLM outputs are no longer a correctness oracle.** Their old baseline is intentionally preserved as an immutable
+record of the prior model. A historical replay difference is expected and must be reviewed, not silently normalized or promoted. BRD and
+MCH should retain their historical outputs; a BLM model change is not a production rotation improvement or a live deployment.
+
+The model is not a full/native BLM simulation. Its movement stays stationary, position inside Ley Lines is assumed, vulnerability
+forecasts are not modeled, it covers only level 100 and selected single-target spells, and damage is fitted to the input log.
+The amount/timing of server MP restoration, retention/reset of Astral Soul across stance switches, Firestarter chance from Fire,
+DoT tick synchronization, and status/gauge behavior on phase target replacement need independent game rules and held-out traces.
+The success of the focused checks does not validate these assumptions; do not use the model to certify raid performance or rank small
+DPS differences until it is independently calibrated against per-phase cast and effect sequences.
 
 
 ### MCH phase-transition sensitivity
