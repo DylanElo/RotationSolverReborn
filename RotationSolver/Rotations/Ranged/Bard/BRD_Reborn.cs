@@ -590,11 +590,21 @@ public partial class BRD_Reborn : BardRotation
 
 	private bool CanUseApexArrow(out IAction act)
 	{
-		if (!ApexArrowPvE.CanUse(out act))
+		if (!ApexArrowPvE.CanUse(out act) || !WantsApexArrow())
 		{
 			return false;
 		}
 
+		// Native adjusted action is evidence of an existing Blast entitlement, not a prediction
+		// from a chosen Apex. Do not select Apex again while that entitlement exists.
+		var target = ApexArrowPvE.Target.Target;
+		return ApexPayloadAdmits(BlastArrowPvEReady, BlastArrowPvE.EnoughLevel, SoulVoice,
+			DataCenter.IsInDMU && target is { BaseId: 0x4C30 }, BMRActive, BMRDowntimeIn,
+			BMRDowntimeEndIn, DataCenter.DefaultGCDRemain, DataCenter.DefaultGCDTotal);
+	}
+
+	private bool WantsApexArrow()
+	{
 		// Final kill: Apex out-hits a Burst Shot from ~40 Soul Voice; at 80+ fire it while Blast Arrow still fits. Two GCDs, not one:
 		// the next GCD is picked ahead of time, so a last-GCD-only window was never hit.
 		if (SoulVoice >= 40 && FinalKillIn <= (SoulVoice >= 80 ? GCDTime(3) : GCDTime(2)) + 0.5f)

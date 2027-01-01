@@ -44,7 +44,7 @@ class FakeAction : IBaseAction {
  }
 }
 static class Actions { public static bool IsTheSameTo(this IAction a,bool upgraded,params IAction[] b)=>b.Any(x=>x.ID==a.ID); }
-static class DataCenter { public static bool IsInFRU; public static float DefaultGCDRemain=0,CalculatedActionAhead=.5f,AverageTTK=1000; public static float GCDTime(uint n=0,float o=0)=>n*2.5f+o; public static bool IsBlockedByWeaveLimit(object action)=>false; }
+static class DataCenter { public static bool IsInFRU,IsInDMU; public static float DefaultGCDTotal=2.5f,DefaultGCDRemain=0,CalculatedActionAhead=.5f,AverageTTK=1000; public static float GCDTime(uint n=0,float o=0)=>n*2.5f+o; public static bool IsBlockedByWeaveLimit(object action)=>false; }
 enum Song {None,WanderersMinuet,MagesBallad,ArmysPaeon}
 enum StatusType {Buff,Debuff}
 class StatusInfo {public string Name="",JobAbbr="";public StatusType Type;public StatusID[] Ids=[];}
@@ -67,7 +67,7 @@ class Boundary {
  public byte OverheatedStacks;
  public float FinalKillIn=float.NaN,CombatTime=60,SoulVoice,SoulVoiceConfig=100,BMRDowntimeIn=1000,WeaponRemain=1,WildfireLateWeaveWindow=.8f,WildfirePayloadWindow=10,LiveComboTime,Heat;
  public float _hyperchargeStallStartedAt=-1,MaximumHyperchargeStall=2;
- public bool InBurstStatus;
+ public bool InBurstStatus,BMRActive,BlastArrowPvEReady;
  public bool HoldBurst,PartyRaidBuffUp,BurstSkipsTTK,DOTBarrage,PotionNow,PotionBeforeBurst,ReserveCtCodaWeave,ReserveCtPaeon;
  public bool DefaultCtSongOrder=true; public float BMRDowntimeEndIn=1000;
  public float PlannedBurstIn;

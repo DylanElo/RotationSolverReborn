@@ -542,6 +542,7 @@ namespace RotationSolver.Engine.State
 		public static bool WeaveSlotsSpent;
 		public static bool IsBlockedByWeaveLimit(IAction action) => WeaveSlotsSpent || Weaves?.Exhausted == true;
 		public static bool IsInFRU => Game.IsInFRU;
+		public static bool IsInDMU => Game.Profile == FightProfile.Dmu;
 		public static float CombatTimeRaw => Game.Now;
 		public static float DefaultGCDTotal => Game.GcdTotal;
 		public static uint CurrentMp => (uint)Math.Floor(FightSim.BlackMage.Mp + 0.5f);

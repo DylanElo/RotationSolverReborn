@@ -673,6 +673,40 @@ public partial class BRD_Reborn
 			|| (HasBattleVoice && StatusHelper.PlayerWillStatusEnd(seconds, false, StatusID.BattleVoice))
 			|| (HasRadiantFinale && StatusHelper.PlayerWillStatusEnd(seconds, false, StatusID.RadiantFinale));
 
+	/// <summary>Blast Arrow Ready duration, per the enhanced Apex Arrow trait.</summary>
+	internal const float BlastEntitlementSeconds = 10f;
+
+	// A conservative *estimate*, not a server guarantee: actual BRD Blast application medians
+	// in the historical P4 timing model are 1.64s. Use only 0.5s to reject the clear-cut P1
+	// cases, and leave uncertain/outside-boundary forecasts to the existing policy.
+	internal const float BlastApplicationLeadEstimate = 0.5f;
+
+	/// <summary>
+	/// One admission decision after ordinary Apex desire and native eligibility. The only supported
+	/// long forced absence is DMU P1's observed P1->P2 transition; no forecast alone starts a pair.
+	/// No state changes on inspection. Already-observed Blast belongs to its native selector.
+	/// </summary>
+	internal static bool ApexPayloadAdmits(bool existingBlast, bool blastLearned, float soulVoice,
+		bool dmuP1, bool timelineActive, float downtimeIn, float returnIn, float gcdRemain, float gcdTotal)
+	{
+		if (existingBlast) return false;
+		if (!blastLearned || soulVoice < 80f || !dmuP1 || !timelineActive) return true;
+		if (!float.IsFinite(downtimeIn) || downtimeIn < 0f || downtimeIn == float.MaxValue
+			|| !float.IsFinite(gcdRemain) || gcdRemain < 0f || !float.IsFinite(gcdTotal) || gcdTotal <= 0f)
+			return true;
+
+		// A forecast which leaves room for the next GCD and an effect is not grounds to hold.
+		var earliestBlastEffect = gcdRemain + gcdTotal + BlastApplicationLeadEstimate;
+		if (downtimeIn > earliestBlastEffect) return true;
+
+		// If a credible return is within the entitlement, preserve the ordinary policy. A missing
+		// return ETA in this specific phase is normal: the next phase is kill-gated and the sampled
+		// P1->P2 losses had >10s without a target. This is a phase-specific risk decision, not
+		// proof of future targetability. Re-evaluate on every new observation, never latch a hold.
+		return float.IsFinite(returnIn) && returnIn > downtimeIn
+			&& returnIn <= gcdRemain + BlastEntitlementSeconds - BlastApplicationLeadEstimate;
+	}
+
 	/// <summary>Downtime starts within three GCDs and the charges would reach the cap before it ends.</summary>
 	private bool ChargesCapInDowntime => BMRDowntimeIn is > 0f and < float.MaxValue && BMRDowntimeIn <= GCDTime(3)
 		&& BMRDowntimeEndIn is > 0f and < float.MaxValue
