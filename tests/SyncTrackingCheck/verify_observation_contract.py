@@ -30,6 +30,19 @@ HISTORY_REFERENCE = {
     "SAM":"B7F588D3D4C2A23641A40E7795590CF150E740455B965C75C0F71F6660D815D8",
     "BLM":"FF07A0DB44F2CDA8F9C2D55C2696F2C9D57F8E83F6D33D404BBC3E1D4E1AC864",
 }
+OLD_RANDOM_REFERENCE = {
+    "VPR":"3FBB5EEEA85D6CD0F9646AFB90C4F66F0404808CC812269F88C38501728C690F",
+    "SAM":"1E53709CD0ADD8AACCF80DE81370E15540C69891E29FCDA0E69B7BD2BF36267F",
+}
+C3_RANDOM_REFERENCE = {
+    "VPR":"B2A1CF692A91DF9CB0E25CFD846F07E1CD7BDB7FAE113C4A09FAEF264BDABB22",
+    "SAM":"5162C6001687D76AC9F5BEE36A99481A37220EE7BB2C8E5750CD86378F66ED36",
+}
+INTENTIONAL_FULL_DIAGNOSTIC = {
+    "VPR":"663EA6736467F8072B28B0AC53124F34EBA81551B3EFDF7441D9F2DDA63D61B8",
+    "SAM":"64E1EC89B16E926A1E19DA0F478E668677E0A01A80F86BEFC059657F43539C2C",
+}
+INTENTIONAL_OLD_RANDOM_DIFF = {"VPR":302_717,"SAM":140_233}
 def sha(data):
     return hashlib.sha256(data).hexdigest().upper()
 
@@ -74,18 +87,21 @@ def parse_output(log, jobs, random_rows, history_rows, verdict):
             f"{job} incomplete row coverage {counts[job]}")
     return {j:{"sha256":results[j],**counts[j]} for j in jobs}
 
-def compare_trace(a,b,expected_n=RANDOM_ROWS,steps=150):
-    old=hashlib.sha256();new=hashlib.sha256();n=0
+def compare_trace(a,b,expected_n=RANDOM_ROWS,steps=150,expected_differences=0):
+    old=hashlib.sha256();new=hashlib.sha256();n=0;differences=0
     with a.open("rb") as fa,b.open("rb") as fb:
         for i,(x,y) in enumerate(itertools.zip_longest(fa,fb)):
             require(x is not None and y is not None,f"Unequal trace lengths at row {i}")
             require(i<expected_n,f"Extra trace row {i}")
             expected_id=f"r{i//steps}.{i%steps}".encode()+b" "
             require(x.startswith(expected_id) and y.startswith(expected_id),f"Wrong/missing row identity at {i}")
-            require(x==y,f"Unexplained C3->candidate delta at {expected_id.decode().strip()}")
+            if x!=y:
+                differences+=1
+                require(differences<=expected_differences,f"Unexplained delta at {expected_id.decode().strip()}")
             old.update(x);new.update(y);n+=1
     require(n==expected_n,f"Missing rows: {n}/{expected_n}")
-    return {"rows":n,"c3Sha256":old.hexdigest().upper(),"candidateSha256":new.hexdigest().upper(),"differences":0}
+    require(differences==expected_differences,f"Expected {expected_differences} intentional old deltas, found {differences}")
+    return {"rows":n,"c3Sha256":old.hexdigest().upper(),"candidateSha256":new.hexdigest().upper(),"differences":differences}
 
 def verify_inventory(folder,jobs):
     require({p.name for p in folder.iterdir()}=={j+".trace" for j in jobs},
@@ -150,12 +166,12 @@ def run_contract(repo,dll,dotnet,source_commit,report):
     with tempfile.TemporaryDirectory(prefix="rsr-observation-contract-") as scratch:
         scratch=Path(scratch)
         materialize(c0,scratch/"c0-source");materialize(c3,scratch/"c3-source")
-        def execute(label,arguments,jobs,n,m,verdict,expected=None):
+        def execute(label,arguments,jobs,n,m,verdict,expected=None,expected_exit=0):
             print("== "+label,flush=True)
             process=subprocess.run([dotnet,str(dll),*map(str,arguments)],cwd=repo,
                 text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=600)
             print(process.stdout,flush=True)
-            require(process.returncode==0,f"{label} failed: exit {process.returncode}")
+            require(process.returncode==expected_exit,f"{label} unexpected exit {process.returncode}, required {expected_exit}")
             actual=parse_output(process.stdout,jobs,n,m,verdict)
             if expected is not None:
                 require({j:r["sha256"] for j,r in actual.items()}=={j:expected[j] for j in jobs},
@@ -170,19 +186,31 @@ def run_contract(repo,dll,dotnet,source_commit,report):
         execute("current-unchanged-full",["--jobs",",".join(UNCHANGED)],
             UNCHANGED,RANDOM_ROWS,HISTORY_ROWS,"PASS",old_hashes)
         execute("current-all-historical",["--historical-only"],JOBS,0,HISTORY_ROWS,"PASS",HISTORY_REFERENCE)
+        # The original full changed-job diagnostic MUST remain exactly red in
+        # the reviewed way, not absent, green or failing for another reason.
+        execute("current-original-full-diagnostic",["--jobs",",".join(CHANGED)],
+            CHANGED,RANDOM_ROWS,HISTORY_ROWS,"FAIL",INTENTIONAL_FULL_DIAGNOSTIC,expected_exit=1)
         # Fixed changed-job set; no CLI can omit one. Compare raw exact rows, not just hash totals.
-        c3_dir=scratch/"c3-traces";current_dir=scratch/"current-traces"
+        c0_dir=scratch/"c0-traces";c3_dir=scratch/"c3-traces";current_dir=scratch/"current-traces"
+        old_result=execute("C0-changed-random",["--repo",scratch/"c0-source","--jobs",",".join(CHANGED),"--random-only","--dump",c0_dir],
+            CHANGED,RANDOM_ROWS,0,"DIAG",OLD_RANDOM_REFERENCE)
         c3_result=execute("C3-random",["--repo",scratch/"c3-source","--jobs",",".join(CHANGED),"--random-only","--dump",c3_dir],
-            CHANGED,RANDOM_ROWS,0,"DIAG")
+            CHANGED,RANDOM_ROWS,0,"DIAG",C3_RANDOM_REFERENCE)
         candidate_result=execute("current-changed-random",["--jobs",",".join(CHANGED),"--random-only","--dump",current_dir],
-            CHANGED,RANDOM_ROWS,0,"DIAG")
-        verify_inventory(c3_dir,CHANGED);verify_inventory(current_dir,CHANGED)
+            CHANGED,RANDOM_ROWS,0,"DIAG",C3_RANDOM_REFERENCE)
+        verify_inventory(c0_dir,CHANGED);verify_inventory(c3_dir,CHANGED);verify_inventory(current_dir,CHANGED)
         result["rowComparisons"]={}
+        result["intentionalOldDivergence"]={}
         for job in CHANGED:
             row=compare_trace(c3_dir/(job+".trace"),current_dir/(job+".trace"))
             require(row["c3Sha256"]==c3_result[job]["sha256"] and row["candidateSha256"]==candidate_result[job]["sha256"],
                 f"{job} trace data does not match emitted hash")
             result["rowComparisons"][job]=row
+            old=compare_trace(c0_dir/(job+".trace"),current_dir/(job+".trace"),expected_differences=INTENTIONAL_OLD_RANDOM_DIFF[job])
+            require(old["c3Sha256"]==old_result[job]["sha256"] and old["candidateSha256"]==candidate_result[job]["sha256"],
+                f"{job} old divergence trace does not match emitted hashes")
+            old["oldSha256"]=old.pop("c3Sha256")
+            result["intentionalOldDivergence"][job]=old
     report.parent.mkdir(parents=True,exist_ok=True)
     require(git(repo,"rev-parse","HEAD").decode().strip()==source_commit.lower(),"Source checkout changed during observation gate")
     for rel,expected in {**current,**harness_hashes}.items():

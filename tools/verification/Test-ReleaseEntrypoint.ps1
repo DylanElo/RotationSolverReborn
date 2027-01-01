@@ -38,6 +38,7 @@ function dotnet {
     }
     if($a[0] -eq 'build'){
         if($a[1] -like '*FightSim*'){$out=Join-Path $global:__ReleaseIntegritySmoke.repo 'tests/FightSim/bin/Release/net10.0/FightSim.dll'}
+        elseif($a[1] -like '*SyncTrackingCheck*'){$out=Join-Path $global:__ReleaseIntegritySmoke.repo 'tests/SyncTrackingCheck/bin/Release/net10.0/SyncTrackingCheck.dll'}
         else{$out=Join-Path $global:__ReleaseIntegritySmoke.repo 'tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll'}
         $null=New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out)
         [IO.File]::WriteAllText($out,'synthetic compiled replay runner')
@@ -55,7 +56,46 @@ function python {
     if($ri -ge 0 -and $si -ge 0){
         $sha=$a[$si+1]
         if($global:__ReleaseIntegritySmoke.failureMode -eq 'wrong-source'){$sha='0'*40}
-        Write-ReleaseJson $a[$ri+1] ([ordered]@{sourceCommit=$sha;differences=@()})
+        if($a[0] -like '*verify_observation_contract.py*'){
+            # Synthetic fixture independent of the actual Python runner; all expected
+            # groups and correlated hashes must still be checked by the entry point.
+            $all=@('MCH','VPR','SAM','BLM');$changed=@('VPR','SAM');$same=@('MCH','BLM')
+            $spec=@{
+                'pinned-C0-full'=@{jobs=$all;r=600000;h=174496;value='A'}
+                'pinned-C0-historical'=@{jobs=$all;r=0;h=174496;value='B'}
+                'current-unchanged-full'=@{jobs=$same;r=600000;h=174496;value='A'}
+                'current-all-historical'=@{jobs=$all;r=0;h=174496;value='B'}
+                'current-original-full-diagnostic'=@{jobs=$changed;r=600000;h=174496;value='C'}
+                'C0-changed-random'=@{jobs=$changed;r=600000;h=0;value='D'}
+                'C3-random'=@{jobs=$changed;r=600000;h=0;value='E'}
+                'current-changed-random'=@{jobs=$changed;r=600000;h=0;value='E'}
+            }
+            $groups=@{};foreach($group in $spec.Keys){
+                $groups[$group]=@{};foreach($job in $spec[$group].jobs){
+                    $groups[$group][$job]=@{random=$spec[$group].r;historical=$spec[$group].h;sha256=$spec[$group].value*64}
+                }
+            }
+            $groups['current-original-full-diagnostic'].SAM.sha256='64E1EC89B16E926A1E19DA0F478E668677E0A01A80F86BEFC059657F43539C2C'
+            $groups['current-original-full-diagnostic'].VPR.sha256='663EA6736467F8072B28B0AC53124F34EBA81551B3EFDF7441D9F2DDA63D61B8'
+            $rows=@{SAM=@{rows=600000;differences=0;c3Sha256='E'*64;candidateSha256='E'*64};VPR=@{rows=600000;differences=0;c3Sha256='E'*64;candidateSha256='E'*64}}
+            $old=@{SAM=@{rows=600000;differences=140233;oldSha256='D'*64;candidateSha256='E'*64};VPR=@{rows=600000;differences=302717;oldSha256='D'*64;candidateSha256='E'*64}}
+            $srcPaths=@('RotationSolver/RebornRotations/Magical/BLM_SyncPlus.cs','RotationSolver/RebornRotations/Melee/SAM_SyncPlus.cs','RotationSolver/RebornRotations/Melee/VPR_SyncPlus.cs','RotationSolver/RebornRotations/Ranged/MCH_SyncPlus.cs','RotationSolver/RebornRotations/Shared/SyncTracking.cs')
+            $harnessPaths=@('tests/SyncTrackingCheck/Program.cs','tests/SyncTrackingCheck/Boundary.cs.txt','tests/SyncTrackingCheck/SyncTrackingCheck.csproj','tests/SyncTrackingCheck/verify_observation_contract.py','tests/SyncTrackingCheck/make_observation_oracle.py','tests/SyncTrackingCheck/observation-oracle/canonical-source-sha256.json','tests/SyncTrackingCheck/expected.txt','tests/SyncTrackingCheck/expected-historical-only.txt')
+            $sources=@{C0=@{};C3=@{};candidate=@{};harness=@{}}
+            foreach($group in 'C0','C3','candidate'){foreach($path in $srcPaths){$sources[$group][$path]='F'*64}}
+            foreach($path in $harnessPaths){$sources.harness[$path]='F'*64}
+            $tracking=Join-Path $global:__ReleaseIntegritySmoke.repo 'tests/SyncTrackingCheck/bin/Release/net10.0/SyncTrackingCheck.dll'
+            $m=[ordered]@{schema=1;sourceCommit=$sha;pinnedCommit='a7918b8a5d9bc2e04e7bbee3b721648ade198df0';differences=@();dllSha256=(Get-ReleaseFileRecord $tracking).sha256;
+                generatorSha256='F'*64;runnerSha256='F'*64;sourceHashes=$sources;groups=$groups;rowComparisons=$rows;intentionalOldDivergence=$old}
+            if($global:__ReleaseIntegritySmoke.failureMode -eq 'observation-wrong-dll'){$m.dllSha256='0'*64}
+            if($global:__ReleaseIntegritySmoke.failureMode -eq 'observation-wrong-source-hash'){$sources.harness['tests/SyncTrackingCheck/make_observation_oracle.py']='0'*64}
+            if($global:__ReleaseIntegritySmoke.failureMode -eq 'observation-missing-group'){$groups.Remove('C3-random')}
+            if($global:__ReleaseIntegritySmoke.failureMode -eq 'observation-unexpected-delta'){$rows.SAM.differences=1}
+            if($global:__ReleaseIntegritySmoke.failureMode -eq 'observation-old-count'){$old.SAM.differences=140232}
+            Write-ReleaseJson $a[$ri+1] $m
+        }else{
+            Write-ReleaseJson $a[$ri+1] ([ordered]@{sourceCommit=$sha;differences=@()})
+        }
     }
     Write-Output 'synthetic model CLI response'
 }
@@ -81,6 +121,11 @@ function Run-Entrypoint {
     Assert-Smoke "$Plugin $Case $Profile expected success=$ShouldPass" ($failed -ne $ShouldPass)
     $expectedErrors=@{
        'wrong-source'='Model report missing or not a green exact-source result'
+       'observation-wrong-dll'='Observation contract report identity mismatch'
+       'observation-wrong-source-hash'='Observation contract report source identity mismatch'
+       'observation-missing-group'='Observation contract report group inventory mismatch'
+       'observation-unexpected-delta'='Observation contract report exact comparison mismatch'
+       'observation-old-count'='Observation contract report exact comparison mismatch'
        'failed-test'='Gate failed: ActionExecutionTimingCheck'
        'changed-dll'='Tested artifact changed: RotationSolver.dll'
        'missing-inventory'='Rotation check inventory changed'
@@ -109,7 +154,18 @@ function Run-Entrypoint {
             Assert-Smoke "$Plugin publication rejects tampered staged ZIP" $rejected
         }
         if($Plugin -eq 'RSR'){
-            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 40 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 3)
+            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 42 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 4 -and
+                @($m.gates|Where-Object {$_.name -ceq 'CandidatePurityCheck'}).Count -eq 1 -and
+                @($m.gates|Where-Object {$_.name -ceq 'SyncTrackingCheck-compile'}).Count -eq 1 -and
+                @($script:toolCalls|Where-Object {$_ -like '*verify_observation_contract.py*'}).Count -eq 1 -and
+                @($script:toolCalls|Where-Object {$_ -like 'dotnet run*tests/SyncTrackingCheck*'}).Count -eq 0 -and
+                $m.observationContractReport.sha256 -ceq (Get-ReleaseFileRecord (Join-Path $ev 'observation-contract-report.json')).sha256)
+            $op=Join-Path $ev 'observation-contract-report.json'
+            $savedObs=[IO.File]::ReadAllBytes($op);[IO.File]::WriteAllText($op,'tampered observation report')
+            $obsRejected=$false
+            try{ & "$repo/tools/verification/Assert-ReleasePromotion.ps1" -EvidenceDirectory $ev -ExpectedProfile 'offline-native-policy-and-replay-model' }catch{$obsRejected=$true}
+            finally{[IO.File]::WriteAllBytes($op,$savedObs)}
+            Assert-Smoke 'RSR publication rejects tampered observation report' $obsRejected
         }else{
             Assert-Smoke "BMR explicit $Profile and exact copy gate" ($m.profile -ceq $Profile -and $m.gates.Count -eq 3)
         }
@@ -122,7 +178,7 @@ try{
     if($Plugin -eq 'RSR'){
         Copy-Item -LiteralPath "$PSScriptRoot/Invoke-RotationReleaseChecks.ps1" -Destination $tools
         # Independent inventory intentionally matches pending repository test folders.
-        $suiteDirs=@('ActionExecutionTimingCheck','BLMSyncPlusPolicyCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck','CommandHandlerCheck',
+        $suiteDirs=@('ActionExecutionTimingCheck','BLMSyncPlusPolicyCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck','CandidatePurityCheck','CommandHandlerCheck',
           'ConfigIpcThreadCheck','CountdownEndCheck','FinalKillCheck','MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
           'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck','OwnedCommandQueueCheck',
           'PartyBuffListCheck','PhysicalShadowObservationCheck','PlannedMchUtilityWeaveCheck','RangedActionSelectionCheck','RotationConfigLifecycleCheck',
@@ -148,6 +204,11 @@ try{
         Compress-Archive -LiteralPath @($names|ForEach-Object {Join-Path $bin $_}) -DestinationPath "$zdir/latest.zip"
         Run-Entrypoint 'intact' $true
         Run-Entrypoint 'wrong-source' $false
+        Run-Entrypoint 'observation-wrong-dll' $false
+        Run-Entrypoint 'observation-wrong-source-hash' $false
+        Run-Entrypoint 'observation-missing-group' $false
+        Run-Entrypoint 'observation-unexpected-delta' $false
+        Run-Entrypoint 'observation-old-count' $false
         Run-Entrypoint 'failed-test' $false
         # Last case mutates input bytes; no further success run on changed files.
         Run-Entrypoint 'changed-dll' $false

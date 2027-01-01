@@ -35,6 +35,10 @@ class TestObservationContract(unittest.TestCase):
                 b.write_bytes(bad)
                 with self.assertRaises(RuntimeError):
                     compare_trace(a,b,2,2)
+            b.write_bytes(b"r0.0 a\nr0.1 x\n")
+            self.assertEqual(compare_trace(a,b,2,2,expected_differences=1)["differences"],1)
+            with self.assertRaises(RuntimeError):
+                compare_trace(a,b,2,2,expected_differences=2)
             a.write_bytes(b"r0.0 a\n");b.write_bytes(b"r0.0 a\n")
             with self.assertRaises(RuntimeError):
                 compare_trace(a,b,2,2)

@@ -99,8 +99,10 @@ the historical-only hash file against its independently captured constants,
 verifies canonical old C0 source and its independently transformed C3 source
 against pinned file/inventory and generator hashes, runs all four original
 full C0 hashes, all four current and pinned historical hashes, the two unchanged
-current full hashes, and compares each of 600,000 ordered random C3/candidate
-rows for VPR and SAM. Missing or extra jobs, counts, rows, source files, or hash
+current full hashes, requires the two original full diagnostics to fail in exactly
+the reviewed way, and compares each of 600,000 ordered random C3/candidate
+rows for VPR and SAM. A separate raw C0/current comparison requires the exact
+intentional old divergence counts (VPR 302,717, SAM 140,233) and reviewed hashes. Missing or extra jobs, counts, rows, source files, or hash
 digests fail. Trace files are temporary, removed after comparison; report
 records the exact source commit, generator, compiled tracker DLL, per-group
 hashes/counts and row comparisons. Python -O cannot disable these checks.

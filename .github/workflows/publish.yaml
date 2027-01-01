@@ -15,6 +15,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: true
+          fetch-depth: 0 # immutable original observation-reference commit required
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6

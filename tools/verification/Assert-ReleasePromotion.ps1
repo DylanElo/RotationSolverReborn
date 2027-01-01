@@ -29,6 +29,12 @@ if(($receipt.gates|ConvertTo-Json -Depth 12 -Compress) -cne ($manifest.gates|Con
 foreach($g in $receipt.gates){
     if($g.Contains('log')){Assert-ReleaseFileSnapshot $EvidenceDirectory @($g.log)}
 }
+if($ExpectedProfile -ceq 'offline-native-policy-and-replay-model'){
+    # The scoped observation receipt is part of the exact evidence, not just
+    # a log that could be discarded or replaced before publication.
+    if(!$manifest.Contains('observationContractReport')){throw 'Missing observation contract report in release manifest'}
+    Assert-ReleaseFileSnapshot $EvidenceDirectory @($manifest.observationContractReport)
+}
 $zip=Assert-ReleaseZip (Join-Path $EvidenceDirectory 'latest.zip') @($manifest.files)
 if($zip.sha256 -cne $manifest.package.sha256 -or $zip.bytes -ne $manifest.package.bytes){
     throw 'Staged package changed since validation'
