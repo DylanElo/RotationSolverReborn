@@ -225,6 +225,16 @@ internal static class ActionTracer
 		if (Enabled) Write($"REQUEST {(rsr ? "RSR" : "external")} action={actionId} sequence={sequence} slots={slots}");
 	}
 
+	internal static void ActionOwnerUnavailable(uint logicalAction, string reason)
+	{
+		if (Enabled) Write($"DISPATCH-OWNER unavailable logical={logicalAction} reason={reason}");
+	}
+
+	internal static void ActionOwnerObserved(in WeaveBudget.DispatchProof proof)
+	{
+		if (Enabled) Write(FormattableString.Invariant($"DISPATCH-OWNER token={proof.Token} session={proof.Session} logical={proof.LogicalActionId} raw={proof.RawActionId} target={proof.WireTarget:X} player={proof.PlayerActor:X} territory={proof.Territory} sequence={proof.Sequence} requestObservedAt={proof.RequestAt} completedAt={proof.ObservedAt}"));
+	}
+
 	internal static void ActionReceipt(ushort sequence, string observation, WeaveBudget budget)
 	{
 		if (!Enabled) return;

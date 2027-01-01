@@ -107,6 +107,7 @@ namespace RotationSolver.Updaters
 
 		private static unsafe bool UseActionDetour(ActionManager* actionManager, uint actionType, uint actionID, ulong targetObjectID, uint param, uint useType, int pvp, bool* isGroundTarget)
 		{
+			using var ownershipObservation = NativeDispatchOwnership.EnterHook((nuint)actionManager, actionType, actionID, targetObjectID, false);
 			if (Player.Available && Service.Config.InterceptAction3 && DataCenter.State && DataCenter.InCombat && !DataCenter.IsPvP)
 			{
 				try
@@ -217,6 +218,7 @@ namespace RotationSolver.Updaters
 		private static unsafe bool UseActionLocationDetour(ActionManager* actionManager, uint actionType, uint actionID,
 			ulong targetObjectID, Vector3* location, uint param, byte a7)
 		{
+			using var ownershipObservation = NativeDispatchOwnership.EnterHook((nuint)actionManager, actionType, actionID, targetObjectID, true);
 			var before = actionManager->LastUsedActionSequence;
 			var used = _useActionLocationHook!.Original(actionManager, actionType, actionID, targetObjectID, location, param, a7);
 			ObserveAccepted(actionManager, actionType, actionID, targetObjectID, before, used);
@@ -246,6 +248,8 @@ namespace RotationSolver.Updaters
 					DataCenter.Weaves.ObserveGcdRequest(id, sequence, now, targetObjectID);
 				else if (DataCenter.Weaves.RecordRequest(id, sequence, now, targetObjectID, actionID))
 					ActionTracer.ActionRequested(id, sequence, DataCenter.Weaves.IsRsrRequest, DataCenter.Weaves.Used);
+				if (!isGcd)
+					NativeDispatchOwnership.ObserveAccepted((nuint)actionManager, actionType, actionID, targetObjectID, before, sequence, now);
 				ActionTracer.ActionReceipt(sequence, "request-observed", DataCenter.Weaves);
 			}
 			catch (Exception ex) { PluginLog.Warning($"[WeaveBudget] Failed to observe accepted request: {ex.Message}"); }

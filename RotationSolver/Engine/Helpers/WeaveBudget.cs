@@ -6,7 +6,11 @@ internal sealed class WeaveBudget
 	// An epoch is a local accounting window, not a prediction of server action completion.
 	internal readonly record struct Receipt(uint RequestedId, uint ObservedId, long Epoch, bool Confirmed, bool IsGcd,
 		double? RequestObservedAt = null, double? EffectObservedAt = null, ulong RequestedTarget = 0, ulong ObservedTarget = 0,
-		double? UnsequencedEffectAt = null, ulong UnsequencedTarget = 0, uint RawRequestedId = 0);
+		double? UnsequencedEffectAt = null, ulong UnsequencedTarget = 0, uint RawRequestedId = 0, DispatchProof? Owner = null);
+	// Ownership observation is not an action effect, and is never consumed by the weave gate.
+	internal readonly record struct DispatchProof(long Token, long Session, ulong PlayerActor, uint Territory,
+		uint LogicalActionId, uint RawActionId, ulong WireTarget, ushort Sequence, double SubmittedAt, double RequestAt, double ObservedAt);
+	internal long SessionGeneration { get; private set; } = 1;
 	private const int ReceiptLimit = 128;
 	private int _used;
 	private long _epoch;
@@ -23,6 +27,22 @@ internal sealed class WeaveBudget
 	internal int Used => _used;
 	internal long Epoch => _epoch;
 	internal bool TryGetReceipt(ushort sequence, out Receipt receipt) => _receipts.TryGetValue(sequence, out receipt);
+
+	internal bool AttachDispatchProof(in DispatchProof proof)
+	{
+		if (proof.Token <= 0 || proof.Session != SessionGeneration || proof.PlayerActor is 0 or 0xE0000000
+			|| proof.Territory == 0 || proof.LogicalActionId == 0 || proof.RawActionId == 0
+			|| proof.WireTarget is 0 or 0xE0000000 || proof.Sequence == 0
+			|| !double.IsFinite(proof.SubmittedAt) || !double.IsFinite(proof.RequestAt) || !double.IsFinite(proof.ObservedAt)
+			|| proof.SubmittedAt > proof.RequestAt || proof.RequestAt > proof.ObservedAt
+			|| !_receipts.TryGetValue(proof.Sequence, out var r) || r.IsGcd || r.Epoch < 0 || r.Owner != null
+			|| r.RawRequestedId != proof.RawActionId || r.RequestedTarget != proof.WireTarget || r.RequestObservedAt != proof.RequestAt)
+			return false;
+		foreach (var receipt in _receipts.Values)
+			if (receipt.Owner?.Token == proof.Token) return false;
+		StoreReceipt(proof.Sequence, r with { Owner = proof });
+		return true;
+	}
 	// Observed identity wins for confirmed actions. Use raw request identity for pending actions:
 	// a native adjusted ID read after UseAction may already have transformed (Wildfire/Detonator).
 	internal bool TryGetLatestReceipt(uint actionId, out ushort sequence, out Receipt receipt)
@@ -310,6 +330,7 @@ internal sealed class WeaveBudget
 
 	internal void Reset()
 	{
+		SessionGeneration++;
 		_used = 0;
 		_epoch++;
 		_gcdSequence = 0;
