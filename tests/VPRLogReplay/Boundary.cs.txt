@@ -8,7 +8,7 @@ class IBattleChara {
  public float StatusTime(bool own,params StatusID[] ids)=>ids.Select(i=>Statuses.GetValueOrDefault(i)).DefaultIfEmpty(0).Max();
  public float GetTTK()=>TTK; public bool IsBossFromIcon()=>Boss; public bool IsBossFromTTK()=>Boss; public bool IsDying()=>Dying;
 }
-interface IBaseAction : IAction { FakeTarget Target {get;} }
+interface IBaseAction : IAction { static bool ActionPreview {get;set;} FakeTarget Target {get;} }
 class FakeTarget { public IBattleChara? Target; public IBattleChara[] AffectedTargets=[]; }
 class FakeCooldown {
  public int CurrentCharges=1; public float RecastTimeRemainOneCharge=100,RecastTimeOneChargeRaw; public bool IsCoolingDown=>CurrentCharges==0;
@@ -60,9 +60,10 @@ class Boundary {
  public IBattleChara? _burstCandidateTarget; public VPRSyncPlusDecision? _candidateDecision; public IBattleChara? SchedulerTarget=>_burstCandidateTarget??CurrentTarget??HostileTarget;
 
  public VPRSyncPlusDecision _decision=VPRSyncPlusDecision.Default; public float _decisionComputedAt=float.MinValue; public bool _decisionComputedInCombat; public ulong _decisionComputedTarget; public bool LogBurstReport; public string _pendingBurstReason="",_lastReportedReasonKey=""; public int _pendingBurstActiveBuffs,_pendingBurstExpectedBuffs,DecisionComputations;
+ public VPRSyncPlusHoldObservation _holdObservation=VPRSyncPlusHoldObservation.Empty;
  public void UpdateDungeonTracker(){} public void RecordBurstCasts(){DecisionComputations++;} public void LogRotationState(){}
  public VPRSyncPlusCadence _partyCadence=VPRSyncPlusCadence.Empty; public float _cadenceLastEncounterTime=-1; public readonly HashSet<StatusInfo> _cadenceObservedBuffs=new(); // HAS CADENCE
- public const float PartyBurstCycle=120; public float _lastEncounterTime=-1,_partyBurstStartedAt=-1,_anchorWorthyStartedAt=-1,_burstReadyAt=-1,_totalHeldSeconds,_lastObservedPartyBurstAt=-1; public int _observedPartyBurstCycle; public string _lastRotationState=""; public bool _partyBurstWasActive,_anchorWasWorthy,_burstWasReady,HasReawakenedActive; public void ReportFight(){}
+ public const float PartyBurstCycle=120; public float _lastEncounterTime=-1,_partyBurstStartedAt=-1,_anchorWorthyStartedAt=-1,_burstReadyAt=-1,_readyLastEncounterTime=-1,_totalHeldSeconds,_lastObservedPartyBurstAt=-1; public int _observedPartyBurstCycle; public string _lastRotationState=""; public bool _partyBurstWasActive,_anchorWasWorthy,_burstWasReady,HasReawakenedActive; public void ReportFight(){}
  public VPRSyncPlusDecision ReadDecision()=>(VPRSyncPlusDecision)GetType().GetProperty("Decision",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(this)!;
  public bool PartyBurstActive=>_activePartyBuffs>0;
  public int _activePartyBuffs,_expectedPartyBuffsCount,_activeAnchorJobs,_expectedAnchorJobs,_lastPartyBuffScanVersion=-1,PartyBuffsVersion;
