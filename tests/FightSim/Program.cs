@@ -138,6 +138,11 @@ var seedStart = int.Parse(Opt("--seed-start") ?? "0");
 var configPath = Opt("--config") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher", "pluginConfigs", "RotationSolver.json");
 
 var timeline = Timeline.Load(path);
+if (args.Contains("--check-target-prefix"))
+{
+	ObservedTargetCheck.Run(timeline);
+	return 0;
+}
 if (args.Contains("--check-target-availability"))
 {
 	TargetAvailabilityCheck.Run(timeline);
@@ -212,9 +217,13 @@ var hpChecks = new (string Name, uint BaseId, double MaxHp)[] { ("P2 Usurper", 0
 var checkWindows = hpChecks.Select(c => (Start: c.Actor!.Spans[0][0], End: c.Actor.Spans[^1][1])).ToList();
 var checkDamage = new List<double[]>();
 var ctFinaleRuns = 0;
+var observedTargetOnly = args.Contains("--observed-target-only");
+Console.WriteLine(observedTargetOnly
+	? "Target selection: reached observations only (other model forecasts unchanged)"
+	: "Target selection: legacy oracle fallback");
 for (var seed = seedStart; seed < seedStart + seeds; seed++)
 {
-	Game.Reset(timeline, NewJob(), seed);
+	Game.Reset(timeline, NewJob(), seed, observedTargetOnly);
 	var rotation = (CustomRotation)Activator.CreateInstance(rotationType)!;
 	ApplyConfig(rotation, jobName, rotationType.FullName!);
 	if (args.Contains("--manafont-unblocked") && jobName == "BLM") BlackMageRotation.ManafontPvE.Setting.StatusProvide = null; // experiment: Manafont no longer refuses while Thunderhead is held

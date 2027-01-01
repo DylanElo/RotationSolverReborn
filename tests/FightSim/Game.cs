@@ -188,7 +188,7 @@ public static class Game
 	private static string _applicationAction = "";
 	private static IBattleChara[] _applicationTargets = [];
 
-	public static void Reset(Timeline timeline, IJob job, int seed)
+	public static void Reset(Timeline timeline, IJob job, int seed, bool observedTargetOnly = false)
 	{
 		Level = 100;
 		Profile = FightProfile.Find(timeline) ?? FightProfile.Fru; // decision checks build logs with stand-in actors
@@ -214,6 +214,7 @@ public static class Game
 		PartyJobs = timeline.PartyJobs ?? timeline.PartyBuffs.Select(b => b.Job).Distinct().Append(job.Abbr).Distinct().ToList();
 		_gcdReadyAt = _gcdTotal = _lockUntil = _potionReadyAt = _nextAuto = _castLandsAt = 0f;
 		_targetCursor = 0;
+		_observedTargetOnly = observedTargetOnly;
 		_lastActionAt = -1e9f;
 		LastAction = LastGcd = LastAbility = null;
 		Cooldowns.Clear();
@@ -407,6 +408,7 @@ public static class Game
 	private static float _ttkCachedAt = -1;
 	private static float _nextAuto;
 	private static int _targetCursor;
+	private static bool _observedTargetOnly;
 	private static Enemy? EnemyByKey(string? key) => key == null ? null : Enemies.Find(e => e.Actor.Key == key);
 
 	private static void AutoAttack()
@@ -422,11 +424,13 @@ public static class Game
 		Hostiles = Enemies.Where(e => e.Targetable).Select(e => e.Chara).ToList();
 		foreach (var gone in wasHostile.Where(h => !Hostiles.Contains(h))) gone.Statuses.Clear(); // a jump or phase change drops our DoTs
 
-		// The logged target if attackable now, else the next one the player picked, else any enemy.
+		// Legacy oracle can borrow a later player target. Observed-target mode can use only a
+		// reached target selection and deterministic fallback among currently attackable actors.
 		var rows = Timeline.PlayerTarget;
 		while (_targetCursor < rows.Count && rows[_targetCursor][0].GetSingle() <= Now) _targetCursor++;
 		Target = null;
-		for (var i = Math.Max(0, _targetCursor - 1); i < rows.Count && Target == null && i < _targetCursor + 40; i++)
+		var targetLimit = _observedTargetOnly ? _targetCursor : Math.Min(rows.Count, _targetCursor + 40);
+		for (var i = Math.Max(0, _targetCursor - 1); i < targetLimit && Target == null; i++)
 		{
 			var e = EnemyByKey(rows[i][1].GetString());
 			if (e != null && Hostiles.Contains(e.Chara)) Target = e.Chara;
