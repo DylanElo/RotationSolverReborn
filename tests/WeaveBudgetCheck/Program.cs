@@ -226,6 +226,60 @@ budget.Record(false, 101, 20001, 1301, .4, 123);
 Check("effect category mismatch is counted on observed ability and retained as evidence",
     budget.Used == 1 && budget.TryGetReceipt(1301, out var corrected) && !corrected.IsGcd && corrected.RequestedId == 100);
 
+
+budget.Reset();
+budget.Record(true, 100, 21000, 1400, 0);
+budget.RecordRequest(2878, 1401, .5, 123);
+budget.Record(false, 2878, 21001, 0, .75, 123);
+Check("unique source-zero acknowledgement settles slots without inventing wire confirmation",
+    budget.Used == 1 && budget.TryGetReceipt(1401, out var fallback) && !fallback.Confirmed &&
+    fallback.UnsequencedEffectAt == .75);
+budget.Record(false, 2878, 21001, 0, .8, 123);
+Check("duplicate source-zero callback does not debit again", budget.Used == 1);
+budget.Record(false, 2878, 21002, 1401, .9, 123);
+Check("later sequenced effect enriches fallback without additional debit",
+    budget.Used == 1 && budget.TryGetReceipt(1401, out var upgraded) && upgraded.Confirmed &&
+    upgraded.EffectObservedAt == .9 && upgraded.UnsequencedEffectAt == .75);
+Check("second weave remains available after fallback", budget.TryUse(true, false, false, 17209, () => true, now: 1));
+
+budget.Reset();
+budget.Record(true, 100, 22000, 1500, 0);
+budget.RecordRequest(2878, 1501, .2, 123);
+budget.RecordRequest(2878, 1502, .3, 123);
+budget.Record(false, 2878, 22001, 0, .4, 123);
+Check("ambiguous same-ID source-zero effect debits no additional slot",
+    budget.Used == 2 && budget.TryGetReceipt(1501, out var a) && !a.Confirmed && !a.UnsequencedEffectAt.HasValue &&
+    budget.TryGetReceipt(1502, out var b) && !b.Confirmed && !b.UnsequencedEffectAt.HasValue);
+
+budget.Reset();
+budget.Record(true, 100, 23000, 1600, 0);
+budget.RecordRequest(2878, 1601, .2, 123);
+budget.Record(false, 2878, 23001, 0, .4, 456);
+Check("different concrete targets cannot be associated",
+    budget.Used == 2 && budget.TryGetReceipt(1601, out var mismatch) && !mismatch.UnsequencedEffectAt.HasValue);
+
+budget.Reset();
+budget.Record(true, 100, 24000, 1700, 0);
+budget.RecordRequest(2878, 1701, .3, 123);
+budget.Record(true, 101, 24002, 1702, 2.5);
+budget.RecordRequest(2878, 1703, 2.9, 123);
+budget.Record(false, 2878, 24003, 0, 3, 123);
+Check("compatible older unresolved receipt prevents claiming a unique current association",
+    budget.Used == 1 && budget.TryGetReceipt(1703, out var uncertain) && !uncertain.UnsequencedEffectAt.HasValue);
+
+budget.Reset();
+budget.Record(true, 100, 25000, 1800, 0);
+Check("effect-first provisional keeps one slot when later native receipt is observed",
+    budget.TryUse(true, false, false, 2878, () => { budget.Record(false, 2878, 25001, 0, .5, 123); budget.RecordRequest(2878, 1801, .51, 123); return true; }, now: .49) &&
+    budget.Used == 1 && budget.TryGetReceipt(1801, out var provisional) && !provisional.Confirmed && provisional.UnsequencedEffectAt == .5);
+Check("settled provisional can be followed by another legal weave", budget.TryUse(true, false, false, 17209, () => true, now: .6));
+
+budget.Reset();
+budget.Record(true, 100, 26000, 1900, 0);
+budget.Record(true, 101, 26002, 0, 2.5);
+budget.Record(false, 2878, 26003, 1899, 2.6);
+Check("unsequenced GCD does not erase earlier proven serial lower bound", budget.Used == 0);
+
 if (args.Length == 1)
 {
     var path = Path.GetFullPath(args[0]);
