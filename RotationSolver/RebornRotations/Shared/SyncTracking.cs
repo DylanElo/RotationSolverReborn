@@ -225,10 +225,23 @@ internal sealed class SyncPartyBuffFrame
     }
 
     internal IEnumerable<(StatusInfo Buff, float Remaining)> ActiveOn(ulong target)
-        => _facts.Where(f => f.On(target).Active).Select(f => (f.Buff, f.On(target).Remaining));
+    {
+        foreach (var fact in _facts)
+        {
+            var sample = fact.On(target);
+            if (sample.Active)
+                yield return (fact.Buff, sample.Remaining);
+        }
+    }
 
     internal IEnumerable<(StatusInfo Buff, SyncPartyBuffActorFact Sample)> ExpectedOn(ulong target)
-        => _facts.Where(f => f.Expected).Select(f => (f.Buff, f.On(target)));
+    {
+        foreach (var fact in _facts)
+        {
+            if (fact.Expected)
+                yield return (fact.Buff, fact.On(target));
+        }
+    }
 
     // This exactly mirrors legacy Scan counting, but has no onActive callback or
     // mutable observed set. MCH/BLM retain legacy Scan until separately verified.
