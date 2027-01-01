@@ -1,0 +1,206 @@
+using System;
+using System.Numerics;
+public enum ActionID : uint { X=100, Y=101 }
+public enum ActionType : uint { Action=1, Item=2 }
+public enum ActionCate { Ability, Spell, Autoattack }
+public enum SpecialActionType { Normal, ObjectBasedMovement }
+internal struct ActionManager
+{
+    internal ushort LastUsedActionSequence;
+    internal enum UseActionMode:uint { Macro=1 }
+}
+internal sealed class FakeConfig
+{
+    internal bool InterceptAction3=true, InterceptMacro=true, InterceptPassing=true, BmrSafetyCheckIntercept=true;
+}
+internal static class Service
+{
+    internal static FakeConfig Config = new();
+    internal static int AdjustmentReads, ThrowAdjustmentAt;
+    internal static uint GetAdjustedActionId(uint id)
+    {
+        if(++AdjustmentReads==ThrowAdjustmentAt) throw new Exception("adjustment failure");
+        return id;
+    }
+}
+internal static class Player { internal static bool Available=true; }
+internal static class StatusHelper
+{
+    internal static uint RotationLockoutStatus=0;
+    internal static bool PlayerHasStatus(bool all,uint status)=>false;
+}
+internal static class DataCenter
+{
+    internal static bool State=true, IsPvP=false;
+    internal static int CombatReads, ThrowCombatAt;
+    internal static bool InCombat
+    {
+        get { if(++CombatReads==ThrowCombatAt)throw new Exception("observer combat read failure"); return true; }
+    }
+    internal static FakeWeaves Weaves=new();
+    internal static bool IsMovementDestinationSafe(Vector3 _) =>true;
+}
+internal sealed class FakeWeaves
+{
+    internal bool IsRsrRequest=false;
+    internal int Used=0, Requests;
+    internal void ObserveGcdRequest(uint id,ushort sequence,double now,ulong target)=>Requests++;
+    internal bool RecordRequest(uint id,ushort sequence,double now,ulong target,uint raw){Requests++;return true;}
+}
+internal static class RSCommands { internal static FakeAction? CurrentAction; }
+internal static class ActionUpdater { internal static FakeAction? NextAction; }
+internal static class RotationUpdater { internal static object CurrentRotationActions=new(), CurrentDutyRotationActions=new(); }
+internal sealed class CommandTarget { internal static CommandTarget FromObject(ulong _)=>new(); }
+internal sealed class FakeSetting { internal SpecialActionType SpecialType; internal uint ObjectBasedMovementObjectOID; }
+internal sealed class FakeTargetInfo { internal bool ShouldCheckMoveSafety()=>false; }
+internal interface IBaseAction { FakeSetting Setting{get;} FakeTargetInfo TargetInfo{get;} }
+internal sealed class FakeAction : IBaseAction
+{
+    internal uint ID=100, AdjustedID=100;
+    internal bool IsIntercepted=true, EnoughLevel=true;
+    public FakeSetting Setting{get;}=new();
+    public FakeTargetInfo TargetInfo{get;}=new();
+}
+internal static class ActionExtensions
+{
+    internal static FakeAction? Match=new();
+    internal static FakeAction? GetActionFromID(this ActionID _,bool __,object a,object b)=>Match;
+}
+internal static class ObjectHelper { internal static bool TryGetOwnedObjectPosition(uint id,out Vector3 position){position=default;return true;} }
+namespace Lumina.Excel.Sheets
+{
+    internal readonly struct Action
+    {
+        internal ActionCate GetActionCate()=>ActionCate.Ability;
+        internal bool IsRealGCD()=>false;
+    }
+}
+internal static class Svc { internal static FakeData Data=new(); }
+internal sealed class FakeData { internal FakeSheet<T>? GetExcelSheet<T>() where T:struct=>new(); }
+internal sealed class FakeSheet<T> where T:struct { internal T? GetRow(uint _)=>new T(); }
+internal static class ActionTracer
+{
+    internal static void ActionRequested(uint id,ushort seq,bool scope,int used){}
+    internal static void ActionReceipt(ushort seq,string label,FakeWeaves weaves){}
+}
+internal static class PluginLog
+{
+    internal static bool ThrowWarnings, ThrowErrors;
+    internal static int Warnings,Errors;
+    internal static void Warning(string _) { Warnings++; if(ThrowWarnings) throw new Exception("warning logger fault"); }
+    internal static void Error(string _) { Errors++; if(ThrowErrors) throw new Exception("error logger fault"); }
+}
+internal static unsafe partial class ActionQueueManager
+{
+    private const ulong InvalidGameObjectId=0xE0000000;
+    private unsafe delegate bool NativeAction(ActionManager* manager,uint kind,uint id,ulong target,uint param,uint type,int pvp,bool* ground);
+    private unsafe delegate bool NativeLocation(ActionManager* manager,uint kind,uint id,ulong target,Vector3* location,uint param,byte a7);
+    private sealed class Hook<T>(T original) where T:Delegate { internal T Original=>original; }
+    private static Hook<NativeAction>? _useActionHook=new(NativeOriginal);
+    private static Hook<NativeLocation>? _useActionLocationHook=new(NativeLocationOriginal);
+    internal static int OriginalCalls, LocationCalls, Queued, ThrowOriginalAt, ThrowLocationAt;
+    internal static bool NativeResult=true, IncrementSequence=true, InterceptAllowed=true, CooldownAllowed=true, Blacklisted=false;
+    internal static (uint kind,uint id,ulong target,uint param,uint mode,int pvp) LastArgs;
+    private static bool NativeOriginal(ActionManager* manager,uint kind,uint id,ulong target,uint param,uint type,int pvp,bool* ground)
+    {
+        OriginalCalls++; LastArgs=(kind,id,target,param,type,pvp);
+        if(IncrementSequence) manager->LastUsedActionSequence++;
+        if(OriginalCalls==ThrowOriginalAt) throw new Exception("uncertain native action");
+        return NativeResult;
+    }
+    private static bool NativeLocationOriginal(ActionManager* manager,uint kind,uint id,ulong target,Vector3* location,uint param,byte a7)
+    {
+        LocationCalls++;
+        if(IncrementSequence) manager->LastUsedActionSequence++;
+        if(LocationCalls==ThrowLocationAt) throw new Exception("uncertain native location");
+        return NativeResult;
+    }
+    private static bool ShouldInterceptAction(uint _) => InterceptAllowed;
+    private static bool CanInterceptAction(FakeAction _) => CooldownAllowed;
+    private static bool BlackListedInterceptActionsContains(ActionID _) => Blacklisted;
+    private static void HandleInterceptedAction(FakeAction a,uint id,CommandTarget? target) => Queued++;
+    internal static bool Invoke() { ActionManager manager=new(){LastUsedActionSequence=123}; return UseActionDetour(&manager,1,100,0xA001,7,0,0,null); }
+    internal static bool InvokeLocation() { ActionManager manager=new(){LastUsedActionSequence=123}; Vector3 loc=default; return UseActionLocationDetour(&manager,1,100,0xA001,&loc,7,0); }
+    internal static void Reset()
+    {
+        OriginalCalls=LocationCalls=Queued=ThrowOriginalAt=ThrowLocationAt=0;
+        NativeResult=IncrementSequence=InterceptAllowed=CooldownAllowed=true;Blacklisted=false;
+        Service.Config=new();Service.AdjustmentReads=Service.ThrowAdjustmentAt=0;
+        DataCenter.CombatReads=DataCenter.ThrowCombatAt=0;DataCenter.Weaves=new();
+        RSCommands.CurrentAction=new();ActionUpdater.NextAction=null;ActionExtensions.Match=new();
+        PluginLog.ThrowWarnings=PluginLog.ThrowErrors=false;PluginLog.Warnings=PluginLog.Errors=0;
+    }
+}
+public static class InvocationScenarios
+{
+    public static int Run()
+    {
+        int pass=0,fail=0;
+        void Req(bool c,string s){if(!c)throw new Exception(s);}
+        void Case(string name,System.Action body)
+        {
+            ActionQueueManager.Reset();
+            try { body();pass++;Console.WriteLine("PASS "+name); }
+            catch(Exception ex){fail++;Console.WriteLine("FAIL "+name+": "+ex.Message);}
+        }
+        Case("normal pass-through returns actual native true, uses unchanged arguments once",()=>{
+            Req(ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1,"normal native true not preserved");
+            Req(ActionQueueManager.LastArgs==(1u,100u,0xA001ul,7u,0u,0),"native args changed");
+            Req(DataCenter.Weaves.Requests==1,"ordinary acceptance accounting changed");
+        });
+        Case("native false is preserved and invokes once",()=>{
+            ActionQueueManager.NativeResult=false; ActionQueueManager.IncrementSequence=false;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1&&DataCenter.Weaves.Requests==0,"false result changed/retried");
+        });
+        Case("pre-original interceptor failure preserves ordinary native fallback",()=>{
+            Service.ThrowAdjustmentAt=1;
+            Req(ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1,"pre-original fault prevented one fallback");
+        });
+        Case("native original throws after possible submission, no retry",()=>{
+            ActionQueueManager.ThrowOriginalAt=1;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1,"uncertain original invoked again or reported success");
+        });
+        Case("post-original observer fault after true and changed seq preserves native true without second call",()=>{
+            DataCenter.ThrowCombatAt=2;
+            Req(ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1,"post-original fault retried or lost native true");
+        });
+        Case("post-original observer fault after true and unchanged seq preserves native true without second call",()=>{
+            ActionQueueManager.IncrementSequence=false;DataCenter.ThrowCombatAt=2;
+            Req(ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1&&DataCenter.Weaves.Requests==0,"unchanged seq true retried or lost");
+        });
+        Case("logging failure during post-original observation cannot escape or retry native action",()=>{
+            Service.ThrowAdjustmentAt=2;PluginLog.ThrowWarnings=true;PluginLog.ThrowErrors=true;
+            Req(ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1,"failed diagnostic changed accepted result/retried");
+        });
+        Case("interception disabled still invokes once and preserves original rejection",()=>{
+            Service.Config.InterceptAction3=false; ActionQueueManager.NativeResult=false;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1,"disabled interception behavior changed");
+        });
+        Case("interception disabled original throw cannot escape or retry",()=>{
+            Service.Config.InterceptAction3=false;ActionQueueManager.ThrowOriginalAt=1;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1,"direct original throw escaped");
+        });
+        Case("ordinary intercepted queue without passing retains existing no-native policy",()=>{
+            RSCommands.CurrentAction=null;Service.Config.InterceptPassing=false;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&ActionQueueManager.Queued==1,"interception policy changed");
+        });
+        Case("intercept passing queues once, original uncertain is never repeated",()=>{
+            RSCommands.CurrentAction=null;ActionQueueManager.ThrowOriginalAt=1;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1&&ActionQueueManager.Queued==1,"passing original repeated after fault");
+        });
+        Case("location native success plus post-original observe fault returns native success",()=>{
+            DataCenter.ThrowCombatAt=1;
+            Req(ActionQueueManager.InvokeLocation()&&ActionQueueManager.LocationCalls==1,"location result lost or repeated");
+        });
+        Case("location native true unchanged seq plus post-original observe fault retains native true",()=>{
+            DataCenter.ThrowCombatAt=1;ActionQueueManager.IncrementSequence=false;
+            Req(ActionQueueManager.InvokeLocation()&&ActionQueueManager.LocationCalls==1&&DataCenter.Weaves.Requests==0,"location unchanged seq result lost or repeated");
+        });
+        Case("location native throw cannot escape or repeat",()=>{
+            ActionQueueManager.ThrowLocationAt=1;
+            Req(!ActionQueueManager.InvokeLocation()&&ActionQueueManager.LocationCalls==1,"location original failure escaped or repeated");
+        });
+        Console.WriteLine($"Native invocation exception boundary: {pass} pass, {fail} fail (actual detour/original/observer source, simulated routes and native delegates)");
+        return fail==0?0:1;
+    }
+}
