@@ -12,7 +12,7 @@ internal static class StatusEffectObservationProducer
 		uint territoryId, bool inCombatAtObservation, ulong observedSourceId, ActionEffectSet set)
 	{
 		if (set.TargetEffects == null) return 0;
-		var count = 0;
+		List<StatusEffectObservation>? batch = null;
 		for (var row = 0; row < set.TargetEffects.Length; row++)
 		{
 			var target = set.TargetEffects[row];
@@ -32,10 +32,9 @@ internal static class StatusEffectObservationProducer
 					observedSourceId, target.TargetID, set.Header.ActionID, set.Header.ActionTypeByte,
 					set.Header.SourceSequence, set.Header.GlobalEffectCounter, row, slot, kind, entry.value,
 					entry.param0, entry.param1, entry.param2, entry.mult, entry.flags);
-				if (!ledger.Observe(e)) continue;
-				count++;
+				(batch ??= []).Add(e);
 			}
 		}
-		return count;
+		return batch == null ? 0 : ledger.ObserveBatch(batch);
 	}
 }

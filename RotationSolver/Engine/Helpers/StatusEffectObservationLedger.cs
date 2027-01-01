@@ -17,10 +17,21 @@ internal readonly record struct StatusEffectObservation(
 	long Generation, long ObservedAtMs, uint TerritoryId, bool InCombatAtObservation,
 	ulong SourceId, ulong TargetRawId, uint ActionId, byte ActionType,
 	ushort SourceSequence, uint EffectCounter, int TargetRow, int EffectSlot,
-	ObservedStatusEffectKind Kind, ushort StatusId, byte Param0, byte Param1, byte Param2, byte Mult, byte Flags)
+	ObservedStatusEffectKind Kind, ushort StatusId, byte Param0, byte Param1, byte Param2, byte Mult, byte Flags,
+	long BatchId = 0, int PacketApplicationEntryCount = 0, int PacketOrdinal = 0)
 {
 	internal bool HasRawTargetIdentity => TargetRawId is not (0 or 0xE0000000);
 	internal bool HasWireMarker => SourceSequence != 0 || EffectCounter != 0;
+}
+
+/// <summary>
+/// A local native-effect packet batch. Retention/dedup can leave only some of its copied application
+/// entries, so Complete refers to retained row coverage, not status visibility or native acceptance.
+/// </summary>
+internal readonly record struct StatusEffectObservationBatch(long Generation, long BatchId,
+	int PacketApplicationEntryCount, StatusEffectObservation[] Entries)
+{
+	internal bool Complete => Entries.Length == PacketApplicationEntryCount;
 }
 
 /// <summary>
@@ -37,6 +48,7 @@ internal sealed class StatusEffectObservationLedger
 	private readonly List<StatusEffectObservation> _observations = [];
 	private readonly HashSet<WireIdentity> _recorded = [];
 	private long _generation;
+	private long _nextBatchId;
 	private long _newestSeenAt;
 
 	private readonly record struct WireIdentity(uint Territory, ulong Source, ulong Target, uint Action, byte ActionType,
@@ -58,33 +70,66 @@ internal sealed class StatusEffectObservationLedger
 
 	internal long Generation { get { lock (_gate) return _generation; } }
 
-	internal bool Observe(StatusEffectObservation observation)
+	/// <summary>
+	/// Atomically publish all observed application entries from one native effect packet. A reader
+	/// can never see the middle of an insertion. Retention may later truncate a prior batch.
+	/// </summary>
+	internal int ObserveBatch(IReadOnlyList<StatusEffectObservation> packet)
 	{
+		if (packet.Count == 0) return 0;
 		lock (_gate)
 		{
-			if (observation.Generation != _generation || observation.ObservedAtMs < 0 || observation.SourceId is 0 or 0xE0000000
-				|| observation.StatusId == 0 || observation.Kind is not (ObservedStatusEffectKind.ApplyTarget or ObservedStatusEffectKind.ApplySource))
-				return false;
+			var first = packet[0];
+			// Reject an interrupted/foreign/malformed batch before publishing any row.
+			foreach (var e in packet)
+			{
+				if (e.Generation != _generation || e.ObservedAtMs < 0 || e.SourceId is 0 or 0xE0000000
+					|| e.StatusId == 0 || e.Kind is not (ObservedStatusEffectKind.ApplyTarget or ObservedStatusEffectKind.ApplySource)
+					|| e.ObservedAtMs != first.ObservedAtMs || e.SourceId != first.SourceId || e.TerritoryId != first.TerritoryId
+					|| e.InCombatAtObservation != first.InCombatAtObservation
+					|| e.ActionId != first.ActionId || e.ActionType != first.ActionType
+					|| e.SourceSequence != first.SourceSequence || e.EffectCounter != first.EffectCounter)
+					return 0;
+			}
+			Prune(first.ObservedAtMs);
+			if (IsExpired(first.ObservedAtMs)) return 0;
 
-			Prune(observation.ObservedAtMs);
-			if (IsExpired(observation.ObservedAtMs)) return false;
-
-			var key = WireIdentity.Of(observation);
-			// No sequence AND no counter: no identity, so retain separate ambiguous observations.
-			if (observation.HasWireMarker && !_recorded.Add(key)) return false;
-			if (_observations.Count >= _capacity) RemoveAt(0);
-			_observations.Add(observation);
-			return true;
+			var count = 0;
+			var batchId = ++_nextBatchId;
+			for (var i = 0; i < packet.Count; i++)
+			{
+				var e = packet[i];
+				var key = WireIdentity.Of(e);
+				// No sequence AND no counter: no identity, so retain separate ambiguous observations.
+				if (e.HasWireMarker && !_recorded.Add(key)) continue;
+				if (_observations.Count >= _capacity) RemoveAt(0);
+				_observations.Add(e with { BatchId = batchId, PacketApplicationEntryCount = packet.Count, PacketOrdinal = i });
+				count++;
+			}
+			return count;
 		}
 	}
 
-	/// <summary>Copy diagnostic history. An entry's presence does not imply an active status.</summary>
-	internal StatusEffectObservation[] Snapshot(long nowMs)
+	/// <summary>
+	/// Copy diagnostic batches; Complete explicitly identifies full retained packet coverage.
+	/// Entries do not imply an active status. Never infer a missing packet row from a partial batch.
+	/// </summary>
+	internal StatusEffectObservationBatch[] Snapshot(long nowMs)
 	{
 		lock (_gate)
 		{
 			Prune(nowMs);
-			return _observations.ToArray();
+			List<StatusEffectObservationBatch> batches = [];
+			for (var start = 0; start < _observations.Count;)
+			{
+				var first = _observations[start];
+				var end = start + 1;
+				while (end < _observations.Count && _observations[end].BatchId == first.BatchId) end++;
+				batches.Add(new(first.Generation, first.BatchId, first.PacketApplicationEntryCount,
+					_observations.GetRange(start, end - start).ToArray()));
+				start = end;
+			}
+			return batches.ToArray();
 		}
 	}
 
