@@ -52,6 +52,8 @@ internal static class MchWildfireHandoffCheck
 		foreach (var (name, requested, rejected, wait, hypercharge) in new[]
 		{
 			("accepted request, nothing back yet", true, false, 0f, true),
+			// 0.7s has passed at wait 0; M9S showed the buff 0.9s after the press, so the request must still count then.
+			("accepted request, as old as the M9S buff delay", true, false, .2f, true),
 			("no accepted request", false, false, 0f, false),
 			("request the server rejected", true, true, 0f, false),
 			("accepted request that never lands", true, false, 1.5f, false),
