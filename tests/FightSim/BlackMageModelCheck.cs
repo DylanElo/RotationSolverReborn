@@ -1,4 +1,4 @@
-using FightSim;
+using System.Text.Json;
 using RotationSolver.Engine.Data;
 using static RotationSolver.Engine.Data.ActionID;
 
@@ -8,6 +8,14 @@ namespace FightSim;
 /// not against the production selector or fitted FFLogs damage numbers.</summary>
 internal static class BlackMageModelCheck
 {
+	private sealed record GaugeState(int Element, byte Hearts, byte Polyglot, bool Paradox, int Soul)
+	{
+		internal static GaugeState Read() => new(BlackMage.Gauge.Element, BlackMage.Gauge.UmbralHearts,
+			BlackMage.Gauge.Polyglot, BlackMage.Gauge.Paradox, BlackMage.Gauge.AstralSoul);
+	}
+	private sealed record NativeObservation(long OffsetMs, string Action, GaugeState Before, GaugeState After, string[] GrantedStatuses);
+	private sealed record NativeFixture(int Schema, NativeObservation[] Observations);
+
 	public static void Run()
 	{
 		var errors = new List<string>();
@@ -113,6 +121,42 @@ internal static class BlackMageModelCheck
 		Game.Step(20.1f);
 		Check("Ley Lines haste does not persist beyond 20 seconds", blm.HasteFactor == 1f);
 		Check("Ley Lines is no longer status-blocked", blm.GameAllows(LeyLinesPvE));
+
+		// Actual saved action effects and gauge packets (anonymized same-timestamp groups).
+		// Seed only the observed PRE-action gauge; run actual model legality and transition.
+		using (var fixtureStream = typeof(BlackMageModelCheck).Assembly.GetManifestResourceStream("FightSim.BlmGaugeObservations")
+			?? throw new InvalidOperationException("Missing BLM native observation fixture."))
+		{
+			var native = JsonSerializer.Deserialize<NativeFixture>(fixtureStream)
+				?? throw new InvalidOperationException("Invalid BLM native observation fixture.");
+			if (native.Schema != 1 || native.Observations.Length < 10)
+				throw new InvalidOperationException("Unexpected BLM native observation schema or missing samples.");
+			foreach (var sample in native.Observations)
+			{
+				var id = Enum.Parse<ActionID>(sample.Action);
+				var before = sample.Before;
+				blm = Fresh(before.Element, before.Hearts, (byte)before.Soul);
+				BlackMage.Gauge.Polyglot = before.Polyglot;
+				BlackMage.Gauge.Paradox = before.Paradox;
+				var prefix = $"Observed +{sample.OffsetMs}ms {sample.Action}";
+				Check($"{prefix}: legal action", blm.GameAllows(id));
+				Land(blm, id);
+				var actual = GaugeState.Read();
+				Check($"{prefix}: gauge expected {sample.After}, got {actual}", actual == sample.After);
+				foreach (var granted in sample.GrantedStatuses)
+					Check($"{prefix}: observed status grant {granted}", Game.Player.Statuses.ContainsKey(Enum.Parse<StatusID>(granted)));
+			}
+		}
+
+		blm = Fresh(3, soul: 5);
+		Land(blm, BlizzardIiiPvE);
+		Check("Direct switch out of Astral Fire clears Astral Soul", BlackMage.Gauge.Element == -3 && BlackMage.Gauge.AstralSoul == 0);
+		blm = Fresh(3, soul: 3);
+		Land(blm, TransposePvE);
+		Land(blm, FireIiiPvE);
+		for (int i = 0; i < 3; i++) Land(blm, FireIvPvE);
+		Check("Returning to AF cannot combine old and new Soul across a stance change",
+			BlackMage.Gauge.AstralSoul == 3 && !blm.GameAllows(FlareStarPvE));
 
 		foreach (var failure in errors) Console.Error.WriteLine($"FAIL: {failure}");
 		if (errors.Count > 0) throw new InvalidOperationException($"BLM model: {errors.Count} of {checks} rule checks failed.");

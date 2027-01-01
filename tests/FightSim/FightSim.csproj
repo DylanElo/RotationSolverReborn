@@ -30,6 +30,7 @@
     <Compile Include="../../RotationSolver/Rotations/Magical/BlackMage/BLM_Reborn.cs" Link="Prod/BLM_Reborn.cs" />
     <Compile Include="../../RotationSolver/RebornRotations/Magical/BLM_SyncPlus.cs" Link="Prod/BLM_SyncPlus.cs" />
     <None Include="timeline.py;gen.py;timelines/*.json;dmu-mch-plan.json" />
+    <EmbeddedResource Include="fixtures/blm-gauge-observations.json" LogicalName="FightSim.BlmGaugeObservations" />
     <Using Include="RotationSolver.Engine" /><Using Include="RotationSolver.Engine.State" /><Using Include="RotationSolver.Engine.Actions" /><Using Include="RotationSolver.Engine.Attributes" />
     <Using Include="RotationSolver.Configuration.RotationConfig" /><Using Include="RotationSolver.Engine.Data" /><Using Include="RotationSolver.Engine.Helpers" />
     <Using Include="RotationSolver.Rotations" /><Using Include="RotationSolver.Rotations.Magical.BlackMage" /><Using Include="RotationSolver.Rotations.Ranged.Bard" /><Using Include="RotationSolver.Rotations.Ranged.Machinist" /><Using Include="Dalamud.Game.ClientState.Objects.Types" />
