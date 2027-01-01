@@ -1177,7 +1177,19 @@ Check("capped Pitch Perfect runs before the buff-alignment wait", true,
 	buffWait > brdAttackCalls.IndexOf("get_PitchPerfectPvE"));
 Check("every Pitch Perfect check runs before Empyreal Arrow", true,
 	brdAttackCalls.LastIndexOf("get_PitchPerfectPvE") < empyreal);
-var apexCalls = CalledMethods(brd.GetMethod("CanUseApexArrow", BindingFlags.Instance | BindingFlags.NonPublic)!).ToList();
+var apexSelector = brd.GetMethod("CanUseApexArrow", BindingFlags.Instance | BindingFlags.NonPublic)!;
+var apexDesire = brd.GetMethod("WantsApexArrow", BindingFlags.Instance | BindingFlags.NonPublic);
+var apexCalls = CalledMethods(apexDesire ?? apexSelector).ToList();
+if (apexDesire != null)
+{
+    // The new selector preserves the historical desire order in its helper, then admits that
+    // desire through the native-observation/deadline predicate. Test both compiled boundaries.
+    var apexSelectorCalls = CalledMethods(apexSelector).ToList();
+    Check("Apex native eligibility precedes extracted desire, then deadline admission", true,
+        apexSelectorCalls.IndexOf("CanUse") >= 0
+        && apexSelectorCalls.IndexOf("CanUse") < apexSelectorCalls.IndexOf("WantsApexArrow")
+        && apexSelectorCalls.IndexOf("WantsApexArrow") < apexSelectorCalls.IndexOf("ApexPayloadAdmits"));
+}
 Check("Auto Burst off releases Apex before the Raging Strikes / Battle Voice waits", true,
 	apexCalls.IndexOf("get_IsBurst") >= 0 && apexCalls.IndexOf("get_IsBurst") < apexCalls.IndexOf("get_RagingStrikesPvE")
 	&& apexCalls.IndexOf("get_IsBurst") < apexCalls.IndexOf("get_BattleVoicePvE"));
