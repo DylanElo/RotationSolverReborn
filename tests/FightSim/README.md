@@ -352,3 +352,17 @@ For same-model counterfactuals, `-p:MchRebornRotationSource=<saved MCH_Reborn.cs
 ### Early FRU Barrel preparation
 
 `--check-mch-early-barrel` exercises known/open planned burst windows, target lifetime through the forecast wait and Wildfire payload, AutoBurst and phase guards, observed Absolute Zero crystal-return preparation, native token expiry, and refusal to consume free Hypercharge during targetless P1/P2 downtime. The no-plan and final-kill fallbacks remain independently authorized; unknown timing must not enable the new preparation predicate. Run the full P1/crystal timing matrix when changing this policy because earlier Barrel can change Heat/Battery carryover even if its own tokens survive.
+
+
+## Observation-only target selection
+
+The original historical replay chooses the next logged player target when the last one is unavailable. It can see a target choice from the suffix of a fight, which live policy could not know. That behavior remains the default for the frozen regression baselines.
+
+`--observed-target-only` changes only the modeled current-target fallback: use the most recent reached log entry when attackable, otherwise choose the first currently attackable actor (or no target). It never borrows a future player choice. Other modeled facts, including targetability spans, positions, party buffs, realized downtime/plan forecasts and application timestamps, remain unchanged; the option is **not** a complete causal replay or a live retargeting test.
+
+```powershell
+dotnet run --project tests/FightSim -c Release -- tests/FightSim/timelines/fru-mch-AWXjPmH98Vqhzya4-7.json --check-target-prefix
+dotnet run --project tests/FightSim -c Release -- tests/FightSim/timelines/fru-mch-AWXjPmH98Vqhzya4-7.json --seeds 2 --config tests/FightSim/replay_gate/config.json --observed-target-only
+```
+
+The first command, also invoked by the existing historical gate, varies a future player target choice under an identical prefix with two live fallback actors. It checks the actual simulated target before and after that switch, with and without an initial observed selection, and requires the legacy oracle negative control to differ before the switch. Frozen historical outcomes continue to compare in the original mode; never replace them with this alternative merely to obtain a passing check.

@@ -122,6 +122,12 @@ def run(args):
         if not timeline.is_relative_to((SIM / 'timelines').resolve()):
             raise ReplayError('timeline escapes fixture folder')
         entry = read(timeline)
+        if not results:
+            target_check = subprocess.run([args.dotnet, str(args.dll.resolve()), str(timeline), '--check-target-prefix'],
+                                          capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
+            if target_check.returncode:
+                raise ReplayError('target prefix check failed: ' + target_check.stderr[-2000:])
+            print(target_check.stdout.strip(), flush=True)
         job = entry.get('job') or 'BRD'
         if job != c['job']: raise ReplayError('unexpected timeline job for '+case)
         cmd = [args.dotnet, str(args.dll.resolve()), str(timeline), '--seeds', str(len(seeds)),
