@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using RotationSolver.Engine.Helpers;
@@ -220,6 +221,96 @@ Check("concurrent arrivals use unique bounded append order, not forced capture o
     &&concurrency.Observations.Length==32&&concurrency.EvictedCount==168&&concurrency.EvictedThroughAppendOrdinal==168
     &&concurrency.Observations.Select(e=>e.AppendOrdinal).SequenceEqual(Enumerable.Range(169,32).Select(i=>(long)i)));
 
+// Future numerical equality after a context fence cannot promote a previously unverified arrival.
+var ahead = new PhysicalShadowObservationRing(4);
+long future = ahead.ActiveContextGeneration + 1;
+ahead.Append(Stamp(future,1,ShadowObservationSource.WatcherSelfEffect,ShadowObservationStage.BeforeEffectNormalization),effect1);
+var preFenceAhead = ahead.Snapshot();
+var advanced = ahead.InvalidateContext(context,ShadowContextReason.ObserverRestart);
+ahead.Append(Stamp(advanced,2,ShadowObservationSource.WatcherSelfEffect,ShadowObservationStage.BeforeEffectNormalization),effect1);
+var afterFenceAhead = ahead.Snapshot();
+Check("ahead-unverified record remains ahead-unverified when numeric generation later equals active",
+    future==advanced && afterFenceAhead.ActiveContextGeneration==future && afterFenceAhead.Observations[0].Capture.LocalContextGeneration==future
+    && preFenceAhead.Observations[0].ContextAtAppend==ShadowContextRelation.AheadUnverified
+    && afterFenceAhead.Observations[0].ContextAtAppend==ShadowContextRelation.AheadUnverified
+    && afterFenceAhead.Observations[^1].ContextAtAppend==ShadowContextRelation.CurrentAtAppend
+    && preFenceAhead.Observations[0]==afterFenceAhead.Observations[0]);
+
+var one = new PhysicalShadowObservationRing(1);
+var oneOld = one.ActiveContextGeneration;
+one.Append(Stamp(oneOld,1,ShadowObservationSource.WatcherSelfEffect,ShadowObservationStage.BeforeEffectNormalization),effect1);
+var oneFirst = one.Snapshot();
+var oneNew = one.InvalidateContext(context,ShadowContextReason.PlayerChanged);
+one.Append(Stamp(oneOld,2,ShadowObservationSource.WatcherSelfEffect,ShadowObservationStage.BeforeEffectNormalization),effect0);
+var oneLate = one.Snapshot();
+Check("capacity one fence eviction retains latest active context and prior-at-append late record",
+    oneLate.ActiveContextGeneration==oneNew && oneLate.ActiveContextReason==ShadowContextReason.PlayerChanged
+    && oneLate.LastAppendOrdinal==3 && oneLate.EvictedThroughAppendOrdinal==2 && oneLate.EvictedCount==2
+    && oneLate.LatestContextFenceOrdinal==2 && oneLate.Observations.Length==1
+    && oneLate.Observations[0].ContextAtAppend==ShadowContextRelation.PriorAtAppend
+    && oneFirst.Observations.Length==1 && oneFirst.ActiveContextGeneration==oneOld);
+one.Append(Stamp(oneNew,1,ShadowObservationSource.SelectorProbe,ShadowObservationStage.PreviewSelection),previewState);
+var oneCurrent=one.Snapshot();
+Check("capacity one retains exactly newest current record and immutable earlier snapshots",oneCurrent.EvictedCount==3
+    &&oneCurrent.EvictedThroughAppendOrdinal==3&&oneCurrent.Observations.Single().AppendOrdinal==4
+    &&oneCurrent.Observations[0].ContextAtAppend==ShadowContextRelation.CurrentAtAppend
+    &&oneLate.Observations[0].AppendOrdinal==3);
+
+// Deterministic capture-before-fence / append-after-fence race. Snapshot taken while writer
+// is blocked shows the whole fence atomically; delayed old capture remains diagnostic.
+var delayedRing = new PhysicalShadowObservationRing(3);
+using var captured = new ManualResetEventSlim(false);
+using var fenced = new ManualResetEventSlim(false);
+var writer=Task.Run(()=>
+{
+    var stamp=Stamp(delayedRing.ActiveContextGeneration,1,ShadowObservationSource.WatcherSelfEffect,
+        ShadowObservationStage.BeforeEffectNormalization);
+    captured.Set();
+    if(!fenced.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("fence signal");
+    delayedRing.Append(stamp,effect1);
+});
+Check("concurrent delayed capture reached fence boundary",captured.Wait(TimeSpan.FromSeconds(5)));
+var delayedNew=delayedRing.InvalidateContext(context,ShadowContextReason.DeathOrRevive);
+var beforeDelayed=delayedRing.Snapshot();
+fenced.Set();writer.GetAwaiter().GetResult();
+var afterDelayed=delayedRing.Snapshot();
+Check("concurrent delayed append cannot promote old capture or split fence snapshot",
+    beforeDelayed.ActiveContextGeneration==delayedNew&&beforeDelayed.Observations.Length==1
+    &&beforeDelayed.Observations[0].Payload is ShadowLocalContextFence
+    &&afterDelayed.Observations.Length==2&&afterDelayed.Observations[1].ContextAtAppend==ShadowContextRelation.PriorAtAppend
+    &&beforeDelayed.Observations[0]==afterDelayed.Observations[0]);
+
+// Stress concurrent independent fence, append and snapshot. No dependence on a particular
+// thread interleaving: verify atomic-prefix/fence invariants on every snapshot.
+var mixed = new PhysicalShadowObservationRing(17);
+int inconsistentSnapshots=0;
+bool Coherent(ShadowObservationSnapshot snap)
+{
+    if(snap.Observations.Length>17||snap.LastAppendOrdinal-snap.EvictedCount!=snap.Observations.Length
+        ||snap.EvictedThroughAppendOrdinal!=snap.EvictedCount) return false;
+    if(snap.Observations.Length>0&&(!snap.Observations.Select(o=>o.AppendOrdinal)
+        .SequenceEqual(Enumerable.Range(0,snap.Observations.Length).Select(i=>snap.EvictedCount+1+i))))return false;
+    if(snap.ActiveContextGeneration==1)return snap.LatestContextFenceOrdinal==0;
+    if(snap.LatestContextFenceOrdinal<=0||snap.LatestContextFenceOrdinal>snap.LastAppendOrdinal
+        ||!Is(snap.ActiveContext.TerritoryId,(uint)(snap.ActiveContextGeneration-1)))return false;
+    if(snap.LatestContextFenceOrdinal<=snap.EvictedThroughAppendOrdinal)return true;
+    var fence=snap.Observations.SingleOrDefault(o=>o.AppendOrdinal==snap.LatestContextFenceOrdinal);
+    return fence?.Payload is ShadowLocalContextFence f&&f.NewGeneration==snap.ActiveContextGeneration
+        &&f.PreviousGeneration==snap.ActiveContextGeneration-1&&f.NewContext==snap.ActiveContext
+        &&fence.ContextAtAppend==ShadowContextRelation.CurrentAtAppend;
+}
+using var startMixed=new Barrier(3);
+void StartMixed() { if(!startMixed.SignalAndWait(TimeSpan.FromSeconds(10))) throw new TimeoutException("concurrent snapshot participants"); }
+Parallel.Invoke(new ParallelOptions { MaxDegreeOfParallelism=3 },
+    ()=>{StartMixed();for(int i=1;i<=160;i++) mixed.Append(Stamp(mixed.ActiveContextGeneration,i,ShadowObservationSource.WatcherSelfEffect,ShadowObservationStage.BeforeEffectNormalization),effect1);},
+    ()=>{StartMixed();for(int i=1;i<=40;i++) mixed.InvalidateContext(context with {TerritoryId=V((uint)i)},ShadowContextReason.TerritoryChanged);},
+    ()=>{StartMixed();for(int i=0;i<240;i++)if(!Coherent(mixed.Snapshot()))Interlocked.Increment(ref inconsistentSnapshots);}
+);
+var mixedFinal=mixed.Snapshot();
+Check("concurrent fence/append/snapshot retains coherent bounded ordinal prefix and whole active context",
+    inconsistentSnapshots==0&&Coherent(mixedFinal)&&mixedFinal.LastAppendOrdinal==200&&mixedFinal.EvictedCount==183
+    &&mixedFinal.ActiveContextGeneration==41&&Is(mixedFinal.ActiveContext.TerritoryId,40u));
+
 // Freeze structural source-boundary constraints; these check actual pinned production methods/
 // field expressions without executing native code. No source assertion is a native timing proof.
 string root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../"));
@@ -306,5 +397,54 @@ Check("no active production caller references new schema at pinned fork",Directo
     .Where(f=>!string.Equals(Path.GetFullPath(f),schemaPath,StringComparison.OrdinalIgnoreCase)&&!f.Contains(Path.DirectorySeparatorChar+"obj"+Path.DirectorySeparatorChar))
     .All(f=>!CSharpSyntaxTree.ParseText(File.ReadAllText(f)).GetRoot().DescendantTokens()
         .Any(t=>names.Contains(t.ValueText))));
+// Exercise the compiled no-caller inspection without a native build. Compile the exact schema
+// into synthetic PE metadata plus deliberate disconnected/connected callers; never load either.
+MemoryStream CompileSynthetic(string extra,bool includeSchema=true)
+{
+    var prefix=includeSchema ? "global using System; global using System.Collections.Generic; global using System.Linq;\n" + schemaSource : "";
+    var trees=new[]{CSharpSyntaxTree.ParseText(prefix),CSharpSyntaxTree.ParseText(extra)};
+    var refs=((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        .Select(p=>MetadataReference.CreateFromFile(p));
+    var compilation=CSharpCompilation.Create("SchemaMetadataFixture",trees,refs,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,optimizationLevel:OptimizationLevel.Release));
+    var stream=new MemoryStream();var emitted=compilation.Emit(stream);
+    if(!emitted.Success)throw new Exception(string.Join("\n",emitted.Diagnostics.Where(d=>d.Severity==DiagnosticSeverity.Error)));
+    stream.Position=0;return stream;
+}
+CompiledShadowSchemaCheck.Result InspectSynthetic(string extra,bool includeSchema=true)
+{
+    using var pe=CompileSynthetic(extra,includeSchema);return CompiledShadowSchemaCheck.Inspect(pe,names);
+}
+var dormant=InspectSynthetic("internal class Unrelated { internal static int X(int x) => x+1; }");
+Check("compiled metadata synthetic exact schema present and no external callers",
+    dormant.MissingTypes.Length==0&&dormant.RootTypes==names.Count&&!dormant.RingStaticInitializer&&dormant.ExternalReferences.Length==0);
+var direct=InspectSynthetic("using RotationSolver.Engine.Helpers; internal class DirectCaller { internal object X()=>new PhysicalShadowObservationRing(1).Snapshot(); }");
+Check("compiled metadata checker rejects direct constructor/call even without schema return signature",
+    direct.ExternalReferences.Any(r=>r.Contains("DirectCaller.X IL reference",StringComparison.Ordinal)));
+var closedGeneric=InspectSynthetic("using RotationSolver.Engine.Helpers; internal class GenericCaller { internal uint? X()=>ShadowValue<uint>.Observed(1u).Raw; }");
+Check("compiled metadata checker rejects closed generic member references (TypeSpec)",
+    closedGeneric.ExternalReferences.Any(r=>r.Contains("GenericCaller.X IL reference",StringComparison.Ordinal)));
+var onlyField=InspectSynthetic("using RotationSolver.Engine.Helpers; internal class FieldOnly { private ShadowValue<uint> field; }");
+Check("compiled metadata checker rejects field-only schema type reference",
+    onlyField.ExternalReferences.Any(r=>r.Contains("FieldOnly.field field signature",StringComparison.Ordinal)));
+var onlyType=InspectSynthetic("using RotationSolver.Engine.Helpers; internal class TypeOnly { internal object X()=>typeof(ShadowObservationSnapshot); }");
+Check("compiled metadata checker rejects type-token reference",
+    onlyType.ExternalReferences.Any(r=>r.Contains("TypeOnly.X IL reference",StringComparison.Ordinal)));
+var missingDll=InspectSynthetic("internal class MissingSchema {}",false);
+Check("compiled metadata checker cannot pass an older assembly missing schema",missingDll.MissingTypes.Length==names.Count&&missingDll.RootTypes==0);
+
+if(args.Length==1)
+{
+    using var dll=File.OpenRead(Path.GetFullPath(args[0]));
+    Console.WriteLine($"COMPILED {Path.GetFullPath(args[0])} {Convert.ToHexString(SHA256.HashData(dll))}");
+    dll.Position=0;
+    var result=CompiledShadowSchemaCheck.Inspect(dll,names);
+    Check("compiled plugin contains exact shadow schema type inventory",
+        result.MissingTypes.Length==0&&result.RootTypes==names.Count);
+    Check("compiled ring has no eager static initializer",!result.RingStaticInitializer);
+    foreach(var reference in result.ExternalReferences.Take(20)) Console.Error.WriteLine("COMPILED EXTERNAL SHADOW REFERENCE "+reference);
+    Check("compiled plugin no external static IL/signature references to dormant schema",result.ExternalReferences.Length==0);
+}
+else if(args.Length!=0)throw new ArgumentException("Usage: PhysicalShadowObservationCheck [RotationSolver.dll]");
 Console.WriteLine($"Physical shadow schema: {pass} passed, {fail} failed (source-linked schema and source constraints, no native execution)");
 return fail==0?0:1;
