@@ -24,6 +24,7 @@
     <Compile Include="$(MchRebornRotationSource)" Link="Prod/MCH_Reborn.cs" />
     <Compile Include="$(MchRebornForkSource)" Link="Prod/MCH_Reborn.Fork.cs" Condition="Exists('$(MchRebornForkSource)')" />
     <Compile Include="$(MchSyncRotationSource)" Link="Prod/MCH_SyncPlus.cs" />
+    <Compile Include="../../RotationSolver/RebornRotations/Ranged/MchWildfireContinuation.cs" Link="Prod/MchWildfireContinuation.cs" />
     <Compile Include="$(MchSyncFruSource)" Link="Prod/MCH_SyncPlus.Fru.cs" Condition="Exists('$(MchSyncFruSource)')" />
     <Compile Include="../../RotationSolver/RebornRotations/Ranged/MCH_Plan.cs" Link="Prod/MCH_Plan.cs" />
     <Compile Include="../../RotationSolver/Rotations/Magical/BlackMage/BlackMageRotation.cs" Link="Prod/BlackMageRotation.cs" />

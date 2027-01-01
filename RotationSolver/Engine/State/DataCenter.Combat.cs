@@ -387,6 +387,9 @@ internal static partial class DataCenter
 		_actionRejectedTicks[actionId] = Environment.TickCount64;
 	}
 
+	internal static bool WasActionRejectedSince(uint actionId, double since)
+		=> _actionRejectedTicks.TryGetValue(actionId, out var tick) && tick / 1000d >= since;
+
 	internal static bool WasActionRejectedRecently(uint actionId, long withinMs)
 	{
 		return _actionRejectedTicks.TryGetValue(actionId, out var tick) && Environment.TickCount64 - tick < withinMs;

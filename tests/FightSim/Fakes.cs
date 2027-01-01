@@ -536,6 +536,9 @@ namespace RotationSolver.Engine.State
 	{
 		/// <summary>The driver's weave budget. A check without a driver sets WeaveSlotsSpent instead.</summary>
 		public static RotationSolver.Engine.Helpers.WeaveBudget? Weaves;
+		public static double WeaveObservationTime => Game.Now;
+		public static readonly Dictionary<uint, double> RejectedActions = new();
+		public static bool WasActionRejectedSince(uint id, double since) => RejectedActions.TryGetValue(id, out var at) && at >= since;
 		public static bool WeaveSlotsSpent;
 		public static bool IsBlockedByWeaveLimit(IAction action) => WeaveSlotsSpent || Weaves?.Exhausted == true;
 		public static bool IsInFRU => Game.IsInFRU;
@@ -788,6 +791,7 @@ namespace RotationSolver.Rotations
 		public virtual void DisplayRotationStatus() { }
 		protected virtual bool GeneralAbility(IAction nextGCD, out IAction? act) { act = null; return false; }
 		protected virtual bool AttackAbility(IAction nextGCD, out IAction? act) { act = null; return false; }
+		protected virtual void OnFrameUpdate() { }
 		protected virtual bool EmergencyGCD(IAction? nextGCD, out IAction? act) { act = null; return false; }
 		protected virtual bool GeneralGCD(out IAction? act) { act = null; return false; }
 

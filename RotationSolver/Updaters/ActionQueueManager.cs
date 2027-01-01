@@ -244,7 +244,7 @@ namespace RotationSolver.Updaters
 				var now = Environment.TickCount64 / 1000d;
 				if (isGcd)
 					DataCenter.Weaves.ObserveGcdRequest(id, sequence, now, targetObjectID);
-				else if (DataCenter.Weaves.RecordRequest(id, sequence, now, targetObjectID))
+				else if (DataCenter.Weaves.RecordRequest(id, sequence, now, targetObjectID, actionID))
 					ActionTracer.ActionRequested(id, sequence, DataCenter.Weaves.IsRsrRequest, DataCenter.Weaves.Used);
 				ActionTracer.ActionReceipt(sequence, "request-observed", DataCenter.Weaves);
 			}

@@ -16,6 +16,7 @@ using RotationSolver.RebornRotations.Ranged;
 
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+Driver.IncludeReceiptTargets = args.Contains("--receipt-targets");
 
 if (args.Contains("--check-dmu-full-replay"))
 {
@@ -41,6 +42,7 @@ if (args.Contains("--check-mch-pandora-buff-queen"))
 	return 0;
 }
 
+if (args.Contains("--check-mch-wildfire-receipt")) { MchWildfireReceiptCheck.Run(); return 0; }
 if (args.Contains("--check-mch-wildfire-handoff"))
 {
 	MchWildfireHandoffCheck.Run();
@@ -356,6 +358,9 @@ static (double Total, Dictionary<string, double> ByAction, Func<float, float, do
 
 internal static class Driver
 {
+	// Opt-in sensitivity run: carry modeled resolved actors in receipts. Still synchronous, not
+	// evidence that the native queue and status propagation behave like FightSim.
+	internal static bool IncludeReceiptTargets { get; set; }
 	// Steps the fight: the GCD when it is ready, otherwise a weave, the way CustomRotation.Invoke picks between them.
 	public static void Run(CustomRotation rotation, int seed, bool replayUtilities, Action? afterStep = null, Func<bool>? scripted = null)
 	{
@@ -369,13 +374,14 @@ internal static class Driver
 		{
 			var isGcd = action is BaseAction a && Game.Job.Spec(Game.Job.Adjusted(a.ActionId)).IsGcd;
 			var sequence = ++sourceSequence;
+			var target = IncludeReceiptTargets && action is IBaseAction targeted ? targeted.Target.Target?.GameObjectId ?? 0UL : 0UL;
 			var accepted = weaves.TryUse(true, isGcd, false, action.ID, () =>
 			{
 				Game.Execute(action);
-				if (!isGcd) weaves.RecordRequest(action.ID, sequence, Game.Now);
+				if (!isGcd) weaves.RecordRequest(action.ID, sequence, Game.Now, target, rawRequestedId: action.ID);
 				return true;
 			}, utility?.Reserved ?? 0, nativeUtility, Game.Now);
-			if (accepted) weaves.Record(isGcd, action.ID, ++effectSequence, sequence, Game.Now);
+			if (accepted) weaves.Record(isGcd, action.ID, ++effectSequence, sequence, Game.Now, target);
 			return accepted;
 		}
 		IAction? queued = null; // ActionHelper.CanUseGCD: within the action-ahead window RSR presses the GCD and the game queues it

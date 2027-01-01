@@ -4,6 +4,7 @@ static class Scenarios {
  static MCH_Plan New(bool personal=false,params BMRPlannedAction[] entries){
   BMRPlan_IPCSubscriber.Entries=entries.ToList();BMRPlan_IPCSubscriber.PlanVersion++;
   DataCenter.IsInFRU=false;
+  DataCenter.Weaves=null; DataCenter.WeaveObservationTime=100; DataCenter.Rejected.Clear();
   return new(){SyncPlusBurstPlan=personal?MCHSyncPlusPlan.Personal:MCHSyncPlusPlan.TrustParty};
  }
  static BMRPlannedAction Burst(float start=0)=>new("Burst","BossMod.Autorotation.ClassMCHUtility",start,start+20,"WindowWithPotion");
@@ -50,6 +51,51 @@ static class Scenarios {
   Check("imminent actual timeline downtime rejects Wildfire",!downtime.SelectWildfire(out _));
   var padding=New(false,Burst());DataCenter.IsInFRU=true;padding.PartyBurstActive=padding.FullPartyBurstActive=true;padding.PaddingFatebreaker=true;
   Check("FRU P1 padding still suppresses actual Wildfire selection with live buffs",!padding.SelectWildfire(out _));
+  // Compile the *actual* receipt-dependent guard, with real WeaveBudget and continuation,
+  // not a fake boolean which might simply mirror the intended assertion.
+  MCH_Plan ReceiptFixture(bool confirmed=false,bool visible=false) {
+   var p=New(false,Burst());p.PartyBurstActive=p.FullPartyBurstActive=true;
+   DataCenter.Weaves=new();
+   DataCenter.WeaveObservationTime=100.511;
+   DataCenter.Weaves.RecordRequest((uint)ActionID.WildfirePvE,3039,100,p.SchedulerTarget!.GameObjectId);
+   if(confirmed)DataCenter.Weaves.Record(false,(uint)ActionID.WildfirePvE,3039,3039,100.271,p.SchedulerTarget.GameObjectId);
+   p.SchedulerTarget.VisibleWildfire=p.HasWildfire=visible;
+   return p;
+  }
+  var noReceipt=New(false,Burst());noReceipt.PartyBurstActive=noReceipt.FullPartyBurstActive=true;
+  Check("no receipt preserves live-buff authored Wildfire selection",!noReceipt.ReceiptReserved()&&noReceipt.SelectWildfire(out _));
+  noReceipt.PaddingFatebreaker=true;
+  Check("old padding path still blocks with no receipt",!noReceipt.SelectWildfire(out _));
+  var pendingReceipt=ReceiptFixture();
+  Check("accepted-only receipt reserves optional attack without fabricating effect",pendingReceipt.ReceiptReserved()&&!pendingReceipt.SelectWildfire(out _));
+  var confirmedReceipt=ReceiptFixture(confirmed:true);
+  Check("confirmed receipt still reserves optional attack while HC/FMF continuation owns it",confirmedReceipt.ReceiptReserved()&&!confirmedReceipt.SelectWildfire(out _));
+  confirmedReceipt.OtherHostile=new(){GameObjectId=2};
+  Check("ambiguous current/selected hostile cannot borrow previous actor's receipt",!confirmedReceipt.ReceiptReserved());
+  confirmedReceipt.OtherHostile=null;
+  Check("temporary ambiguous preview did not latch abandonment",confirmedReceipt.ReceiptReserved());
+  confirmedReceipt.SchedulerTarget=new(){GameObjectId=2};
+  confirmedReceipt.ObserveFrame();
+  confirmedReceipt.SchedulerTarget=new(){GameObjectId=1};
+  Check("actual frame target change permanently closes this receipt",!confirmedReceipt.ReceiptReserved());
+  var missingEffect=ReceiptFixture();
+  DataCenter.Weaves!.Record(false,(uint)ActionID.WildfirePvE,102,0,100.271,1);
+  Check("source-zero callback accounting does not make a confirmed effect",DataCenter.Weaves.TryGetReceipt(3039,out var inferred)&&
+   !inferred.Confirmed&&inferred.UnsequencedEffectAt.HasValue&&missingEffect.ReceiptReserved());
+  DataCenter.Rejected[(uint)ActionID.WildfirePvE]=100.6;
+  DataCenter.WeaveObservationTime=100.7;
+  Check("preview seeing a possibly rejected pending effect suppresses optional reservation",!missingEffect.ReceiptReserved());
+  DataCenter.Weaves.Record(false,(uint)ActionID.WildfirePvE,103,3039,100.75,1);
+  DataCenter.WeaveObservationTime=100.8;
+  Check("confirmed effect after missing callback and rejection preview can still use receipt; preview did not latch",missingEffect.ReceiptReserved());
+  var rejectedFrame=ReceiptFixture();
+  DataCenter.Rejected[(uint)ActionID.WildfirePvE]=100.6;DataCenter.WeaveObservationTime=100.7;
+  rejectedFrame.ObserveFrame();
+  DataCenter.Weaves!.Record(false,(uint)ActionID.WildfirePvE,104,3039,100.75,1);DataCenter.WeaveObservationTime=100.8;
+  Check("explicit frame observation of a rejected pending request does close its reservation",!rejectedFrame.ReceiptReserved());
+  var expiryReceipt=ReceiptFixture();
+  DataCenter.WeaveObservationTime=101.1;
+  Check("expired missing callback does not freeze attack selection",!expiryReceipt.ReceiptReserved()&&expiryReceipt.SelectWildfire(out _));
   foreach(var personal in new[]{false,true}){
    var fru=New(personal,Burst());DataCenter.IsInFRU=true;
    Check($"FRU authored open window still requires live buffs (Personal={personal})",!fru.SelectWildfire(out _));

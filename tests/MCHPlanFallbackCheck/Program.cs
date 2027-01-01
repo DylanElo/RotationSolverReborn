@@ -48,11 +48,26 @@ var selection = attack.Body!.Statements.SkipWhile(s => !s.ToString().StartsWith(
 if (selection.Length != 3 || selection[2] is not IfStatementSyntax branch || branch.Condition.ToString() != "ShouldUseWildfire && !bmrBlockWildfire") throw new Exception("Production Wildfire selector shape changed");
 var syncAttack = sync.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == "MCH_SyncPlus").Members.OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.Text == "AttackAbility");
 var padding = syncAttack.Body!.Statements.First();
-if (padding is not IfStatementSyntax pad || pad.Condition.ToString() != "PaddingFatebreaker") throw new Exception("Production padding gate shape changed");
+// Preserve the actual first guard, including the new receipt reservation. We intentionally fail
+// if its shape changes again: this harness exercises the base Wildfire selector reached after
+// this guard, not all of SyncPlus.AttackAbility's other candidate paths.
+if (padding is not IfStatementSyntax pad || pad.Condition.ToString() != "PaddingFatebreaker || ReserveWildfireReceiptWeave")
+    throw new Exception("Production padding/receipt gate shape changed");
+var receiptMethods = string.Join("\n", new[] {
+    "_wildfireContinuation", "WildfireReceiptTarget", "ReceiptTargetHasWildfire", "WildfireHandoff",
+    "ReserveWildfireReceiptWeave", "ContainsHostileId"
+}.Select(n => Member(sync, "MCH_SyncPlus", n)
+    // The fake boundary has one instance per scenario while the real game actor views are static.
+    // Adapt only declaration scope, not the target identity or receipt predicates.
+    .Replace("private static ", "private ")));
+var observation = Member(sync, "MCH_SyncPlus", "OnFrameUpdate").Replace("protected virtual void OnFrameUpdate()", "protected override void OnFrameUpdate()");
+var receiptType = Type(Read("MchWildfireContinuation"), "MchWildfireContinuation");
+var budgetSource = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "RotationSolver/Engine/Helpers/WeaveBudget.cs"))).GetCompilationUnitRoot();
+var budgetType = Type(budgetSource, "WeaveBudget");
 var selector = "public bool SelectWildfire(out object? act) {act=null;" + padding + string.Join("\n", selection.Select(s => s.ToString())) + "return false;}";
-var source = "using System; using System.Linq; using System.Collections.Generic; using System.ComponentModel;\n"
-    + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Boundary.cs.txt")).Replace("// PRODUCTION MEMBERS", methods + selector)
-    + production + policy + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios.cs.txt"));
+var source = "using System; using System.Linq; using System.Collections.Generic; using System.ComponentModel; using IBattleChara=FakeTarget;\n"
+    + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Boundary.cs.txt")).Replace("// PRODUCTION MEMBERS", methods + selector + receiptMethods + observation)
+    + production + policy + receiptType + budgetType + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios.cs.txt"));
 var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p));
 var compilation = CSharpCompilation.Create("MCHPlanFallbackCompiled", [CSharpSyntaxTree.ParseText(source)], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 using var stream = new MemoryStream();
