@@ -174,7 +174,7 @@ public partial class BRD_Reborn
 	private static readonly Dictionary<string, float> BuffWeights = new()
 	{
 		["Divination"] = 0.06f, ["Battle Voice"] = 0.05f, ["Technical Finish"] = 0.05f,
-		["Battle Litany"] = 0.06f, ["Brotherhood"] = 0.05f, ["Mug"] = 0.05f, ["Dokumori"] = 0.05f, ["Starry Muse"] = 0.05f,
+		["Battle Litany"] = 0.06f, ["Brotherhood"] = 0.05f, ["Starry Muse"] = 0.05f,
 		["Arcane Circle"] = 0.03f, ["Embolden"] = 0.05f, ["Chain Stratagem"] = 0.06f, ["Searing Light"] = 0.05f,
 	};
 
@@ -185,6 +185,10 @@ public partial class BRD_Reborn
 
 	private const float MedicatedWeight = 0.06f;
 
+	// Mug and its upgrade Dokumori grant the same 5% target vulnerability in PvE.
+	// The party registry deliberately groups all three native status IDs under one row.
+	private const float NinjaTargetDebuffWeight = 0.05f;
+
 	/// <summary>
 	/// Damage multiplier a DoT applied on the target now would snapshot: tracked raid buffs (own Battle Voice and Finale included,
 	/// target debuffs read on that target), Raging Strikes, potion.
@@ -192,8 +196,21 @@ public partial class BRD_Reborn
 	private float BuffSnapshotOn(IBattleChara? target)
 	{
 		var multiplier = 1f;
+		var ninjaWeighted = false;
 		foreach (var b in Buffs)
 		{
+			// Match actual status identity on the resolved action target, not a display-name key.
+			// The live party registry has "Mug / Dokumori"; the old independent name keys
+			// silently omitted the debuff. Treat its aliases as one contribution.
+			if (b.JobAbbr == "NIN" && b.Type == StatusType.Debuff)
+			{
+				if (!ninjaWeighted && target?.HasStatus(false, StatusID.Mug, StatusID.Dokumori, StatusID.Dokumori_4303) == true)
+				{
+					multiplier *= 1f + NinjaTargetDebuffWeight;
+					ninjaWeighted = true;
+				}
+				continue;
+			}
 			var active = b.Type == StatusType.Buff ? StatusHelper.PlayerHasStatus(false, b.Ids) : target?.HasStatus(false, b.Ids) == true;
 			if (!active) continue;
 			if (b.Name == "Radiant Finale") multiplier *= 1f + FinaleWeight(_finaleCodas);

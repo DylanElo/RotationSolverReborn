@@ -697,7 +697,7 @@ namespace RotationSolver.Rotations
 			["AST"] = [new("Divination", "AST", StatusType.Buff, StatusID.Divination)],
 			["BRD"] = [new("Battle Voice", "BRD", StatusType.Buff, StatusID.BattleVoice), new("Radiant Finale", "BRD", StatusType.Buff, StatusID.RadiantFinale_2964, StatusID.RadiantFinale)],
 			["MNK"] = [new("Brotherhood", "MNK", StatusType.Buff, StatusID.Brotherhood)],
-			["NIN"] = [new("Mug", "NIN", StatusType.Debuff, StatusID.Mug), new("Dokumori", "NIN", StatusType.Debuff, StatusID.Dokumori, StatusID.Dokumori_4303)],
+			["NIN"] = [new("Mug / Dokumori", "NIN", StatusType.Debuff, StatusID.Mug, StatusID.Dokumori, StatusID.Dokumori_4303)],
 			["SCH"] = [new("Chain Stratagem", "SCH", StatusType.Debuff, StatusID.ChainStratagem, StatusID.ChainStratagem_1406)],
 			["PCT"] = [new("Starry Muse", "PCT", StatusType.Buff, StatusID.StarryMuse)],
 			["DNC"] = [new("Technical Finish", "DNC", StatusType.Buff, StatusID.TechnicalFinish)],
