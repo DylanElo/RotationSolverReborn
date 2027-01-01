@@ -235,9 +235,20 @@ internal sealed class WeaveBudget
 		for (var i = 0; i < _pending.Count; i++)
 		{
 			var pending = _pending[i];
-			if (pending.ActionId != actionId || pending.UnsequencedEffectAt.HasValue) continue;
-			if (pending.Sequence != 0 && (!_receipts.TryGetValue(pending.Sequence, out var r)
-				|| !TargetsCompatible(r.RequestedTarget, target))) continue;
+			if (pending.UnsequencedEffectAt.HasValue) continue;
+			if (pending.Sequence == 0)
+			{
+				if (pending.ActionId != actionId) continue;
+			}
+			else
+			{
+				if (!_receipts.TryGetValue(pending.Sequence, out var r) || !TargetsCompatible(r.RequestedTarget, target)) continue;
+				// A transformed active reservation retains its pre-use ID in Pending. Its
+				// sequenced request records both identities, so either can account for an
+				// otherwise unique source-zero effect. Never promote inferred evidence.
+				if (pending.ActionId != actionId
+					&& !(r.RawRequestedId == pending.ActionId && r.RequestedId == actionId)) continue;
+			}
 			compatible = i;
 			matches++;
 		}

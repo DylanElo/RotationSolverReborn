@@ -310,6 +310,25 @@ Check("source-zero observed raw action stays inferred, not confirmed, after tran
     budget.Used == 1 && budget.TryGetReceipt(2201, out var rawInferred) && !rawInferred.Confirmed
     && rawInferred.UnsequencedEffectAt == .471);
 
+budget.Reset();
+budget.Record(true, 100, 30000, 2300, 0);
+budget.TryUse(true, false, false, 2878, () => {
+    budget.RecordRequest(16766, 2301, .2, 123, rawRequestedId: 2878); return true;
+}, now:.1);
+budget.Record(false, 16766, 30001, 0, .471, 123);
+Check("unique transformed adjusted-ID effect is inferred but not confirmed",
+    budget.Used == 1 && budget.TryGetReceipt(2301, out var adjustedInferred)
+    && adjustedInferred.UnsequencedEffectAt == .471 && !adjustedInferred.Confirmed);
+budget.Reset();
+budget.Record(true, 100, 31000, 2400, 0);
+budget.TryUse(true, false, false, 2878, () => {
+    budget.RecordRequest(16766, 2401, .2, 123, rawRequestedId: 2878); return true;
+}, now:.1);
+budget.Record(false, 16766, 31001, 0, .471, 456);
+Check("transformed adjusted ID never associates an incompatible concrete target",
+    budget.Used == 2 && budget.TryGetReceipt(2401, out var adjustedMismatch)
+    && !adjustedMismatch.UnsequencedEffectAt.HasValue);
+
 if (args.Length == 1)
 {
     var path = Path.GetFullPath(args[0]);
