@@ -61,7 +61,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	[Range(0f, 45f, ConfigUnitType.Seconds, 1f)]
 	[RotationConfig(CombatType.PvE, Name = "Maximum burst hold", Parent = nameof(AdvancedTiming),
 		Section = "Advanced", Order = 430,
-		Tooltip = "Hard ceiling for delaying ready Reawaken while waiting for a better window.")]
+		Tooltip = "Limits optional waiting from the first eligible Reawaken candidate deferred by strategy. Physical infeasibility can still block entry.")]
 	private float MaximumBurstHoldSeconds { get; set; } = 30f;
 
 	[Range(0f, 10f, ConfigUnitType.Seconds, 0.5f)]
@@ -82,7 +82,10 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	private float _cadenceLastEncounterTime = -1f;
 	private readonly HashSet<StatusInfo> _cadenceObservedBuffs = [];
 	private float _partyBurstStartedAt = -1f;
+	// One optional-wait lease. An eligible candidate rejection is decision evidence, not a native dispatch.
 	private float _burstReadyAt = -1f;
+	private float _readyLastEncounterTime = -1f;
+	private VPRSyncPlusHoldObservation _holdObservation = VPRSyncPlusHoldObservation.Empty;
 	private float _lastEncounterTime = -1f;
 	private bool _partyBurstWasActive;
 	private bool _anchorWasWorthy;
@@ -229,9 +232,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		var legacyDecision = VPRSyncPlusScheduler.Evaluate(BuildSnapshot(legacyWindow));
 		if (legacyDecision.ForceRelease || legacyDecision.Downtime != VPRSyncPlusDowntimeAction.None
 			|| VPRSyncPlusPolicy.StableDecisionReason(legacyDecision.Reason) == "vulnerability window") return default;
-		if (!HasReadyToReawaken && VPRSyncPlusPolicy.ShouldPoolGauge(SynchronizePartyBurst, PartyBurstActive,
-			false, SerpentOffering, SerpentsIrePvE.EnoughLevel && SerpentsIrePvE.IsEnabled
-				&& SerpentsIrePvE.Cooldown.ElapsedAfter(ReawakenDelayTimer), SecondsUntilExpectedPartyBurst, legacyDecision.ForceRelease)) return default;
+		if (legacyDecision.PaidGaugePool) return default;
 		var wait = legacyDecision.Burst == VPRSyncPlusBurstGate.Commit || (!HasReadyToReawaken && SerpentOffering == 100)
 			? 0f
 			: PartyBurstActive
@@ -368,7 +369,10 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 					plannedWindow,
 					OverlapWaitSeconds),
 				LookAheadSeconds,
-				HasReadyToReawaken);
+				HasReadyToReawaken,
+				SerpentOffering,
+				SerpentsIrePvE.EnoughLevel && SerpentsIrePvE.IsEnabled && SerpentsIrePvE.Cooldown.ElapsedAfter(ReawakenDelayTimer),
+				HasReadyToReawaken && StatusHelper.PlayerWillStatusEnd(GCDTime(2), true, StatusID.ReadyToReawaken));
 
 	private VPRSyncPlusDecision EvaluateBurstDecision()
 	{
@@ -426,19 +430,18 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	private bool ShouldCommitPersonalBurst => Decision.Burst == VPRSyncPlusBurstGate.Commit;
 	private bool ShouldHoldFlexibleResources => Decision.Resources == VPRSyncPlusResourcePlan.Bank;
 
-	private bool ShouldUseReawaken
+	private bool ShouldUseReawaken => Decision.WantsReawaken && ReawakenEntryFeasible;
+
+	private bool ReawakenEntryFeasible
 		=> VPRSyncPlusPolicy.ShouldUseReawaken(
-			ShouldCommitPersonalBurst || (HasReadyToReawaken
-				&& StatusHelper.PlayerWillStatusEnd(GCDTime(2), true, StatusID.ReadyToReawaken)),
+			true,
 			ReawakenReady,
 			SwiftTime > SwiftTimer,
 			HuntersTime > HuntersTimer,
 			TargetEndsBeforeBurstPayload,
 			!TargetDying || (float.IsFinite(CandidateFinalKillIn) && CandidateFinalKillIn >= ReawakenAdmission),
 			TimelineAvailable,
-			DowntimeWithin(ReawakenExecutionWindow),
-			SerpentOffering == 100,
-			HasReadyToReawaken);
+			DowntimeWithin(ReawakenExecutionWindow));
 
 	private bool ShouldDelayIreToken
 	{
@@ -462,11 +465,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			SerpentsIrePvE.Cooldown.HasOneCharge);
 
 	protected override bool AllowSerpentsIre => ShouldUseSerpentsIre;
-	protected override bool AllowReawaken => IsBurst && !FinishNormalCombo && ShouldUseReawaken
-		&& !VPRSyncPlusPolicy.ShouldPoolGauge(SynchronizePartyBurst, PartyBurstActive,
-			HasReadyToReawaken, SerpentOffering,
-			SerpentsIrePvE.EnoughLevel && SerpentsIrePvE.IsEnabled && SerpentsIrePvE.Cooldown.ElapsedAfter(ReawakenDelayTimer), SecondsUntilExpectedPartyBurst,
-			Decision.ForceRelease);
+	protected override bool AllowReawaken => IsBurst && !FinishNormalCombo && ShouldUseReawaken;
 
 	// Coil and Uncoiled Fury follow-ups fill both weave slots, so hold new ones back when Serpent's Ire is about to come up.
 	private bool IreDueWithin(float window) => IsBurst && !ReserveBurst && !HasReadyToReawaken && !ShouldDelayIreToken
@@ -514,8 +513,22 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 
 	protected override bool TryUseReawaken(out IAction? act)
 	{
-		if (IsBurst && ReawakenPvE.CanUse(out act, skipComboCheck: true)
-			&& CandidateAllowsBurst(ReawakenPvE, () => AllowReawaken)) return true;
+		var deferred = false;
+		var preview = IBaseAction.ActionPreview;
+		if (IsBurst && ReawakenPvE.CanUse(out act, skipComboCheck: true))
+		{
+			var admitted = CandidateAllowsBurst(ReawakenPvE, () =>
+			{
+				var allowed = AllowReawaken;
+				deferred = !allowed && Decision.VoluntaryHold && !FinishNormalCombo && ReawakenEntryFeasible;
+				return allowed;
+			});
+			// Observe after restoring the native candidate scope. A provisional
+			// decision never commits the clock, and alternate admitted candidates
+			// invalidate candidate-only rejection evidence in this invocation.
+			_holdObservation = _holdObservation.Note(EncounterTime, preview, admitted, deferred);
+			if (admitted) return true;
+		}
 		act = null;
 		return false;
 	}
@@ -658,6 +671,8 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	{
 		base.OnTerritoryChanged();
 		ResetPartyBurstAnchor();
+		_burstReadyAt = _readyLastEncounterTime = -1f;
+		_holdObservation = VPRSyncPlusHoldObservation.Empty;
 		_lastEncounterTime = float.MaxValue;
 		_decisionComputedAt = float.MinValue;
 	}
@@ -666,6 +681,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	{
 		base.UpdateInfo();
 		ObservePartyCadence();
+		ObserveReadyEpisode();
 	}
 
 	// TryInvoke calls UpdateInfo before UpdatePreview or action selection. Keep this
@@ -698,6 +714,26 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		_anchorWasWorthy = anchorWorthy;
 	}
 
+	// Before previews: consume prior invocation's selection evidence once. This
+	// preserves candidate-order independence and never treats a recommendation as a cast.
+	private void ObserveReadyEpisode()
+	{
+		var now = EncounterTime;
+		var prior = _burstReadyAt;
+		var reset = VPRSyncPlusPolicy.ShouldResetEncounter(_readyLastEncounterTime, now, InCombat);
+		_readyLastEncounterTime = InCombat ? now : 0f;
+		var ready = InCombat && IsBurst && ReawakenReady && !HasReawakenedActive
+			&& AnguineTributeStacks == 0 && ReawakenPvE.EnoughLevel && ReawakenPvE.IsEnabled;
+		var previous = reset ? VPRSyncPlusHoldObservation.Empty : _holdObservation;
+		_burstReadyAt = previous.AdvanceLease(reset ? -1f : prior, now, ready);
+		_holdObservation = VPRSyncPlusHoldObservation.Empty;
+		if (_burstReadyAt != prior)
+		{
+			_decisionComputedAt = float.MinValue;
+			_timingComputedAt = float.MinValue;
+		}
+	}
+
 	private void UpdateBurstTracker()
 	{
 		var encounterTime = EncounterTime;
@@ -711,7 +747,6 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			_lastPartyBuffScanVersion = -1;
 			_lastEncounterTime = -1f;
 			_partyBurstStartedAt = -1f;
-			_burstReadyAt = -1f;
 			_lastRotationState = string.Empty;
 			_partyBurstWasActive = false;
 			_burstWasReady = false;
@@ -727,7 +762,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		UpdateExpectedPartyBuffs();
 		if (!InCombat) return;
 
-		if (_burstWasReady && _decision.Burst == VPRSyncPlusBurstGate.Hold)
+		if (_burstWasReady && _decision.VoluntaryHold)
 		{
 			_totalHeldSeconds += elapsed;
 		}
@@ -746,9 +781,6 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 
 
 		var burstReady = ReawakenReady && !HasReawakenedActive;
-		// A recommendation is not a cast. Retain the budget until entry consumes it.
-		_burstReadyAt = VPRSyncPlusPolicy.UpdateHoldStartedAt(_burstReadyAt, encounterTime,
-			burstReady, _decision.Burst == VPRSyncPlusBurstGate.Hold);
 		_burstWasReady = burstReady;
 	}
 
@@ -785,7 +817,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			return;
 		}
 
-		Svc.Log.Info($"[VPR Sync] Fight report: {_burstUses.Count} burst uses, {_totalHeldSeconds:F1}s scheduler Hold time.");
+		Svc.Log.Info($"[VPR Sync] Fight report: {_burstUses.Count} burst uses, {_totalHeldSeconds:F1}s sampled strategic defer time (not native executable time).");
 		_burstUses.Clear();
 		_totalHeldSeconds = 0f;
 	}
@@ -862,6 +894,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			+ $"res[bank:{(ShouldHoldFlexibleResources ? 1 : 0)}] "
 			+ $"gauge[serpent:{SerpentOffering} anguine:{AnguineTributeStacks} uncoiled:{RattlingCoilStacks}] "
 			+ $"plan[{_decision.Burst}/{_decision.Resources}: {VPRSyncPlusPolicy.StableDecisionReason(_decision.Reason)}] "
+			+ $"entry[{(Decision.UrgentEntry ? "urgent" : Decision.WantsReawaken ? "attempt" : Decision.VoluntaryHold ? "defer" : "unavailable/reserved")}] "
 			+ $"buffs[{_activePartyBuffs}/{_expectedPartyBuffsCount}] "
 			+ $"cadence[{(_partyCadence.IsDisputed ? "uncertain" : _partyCadence.StableAt < 0f ? "learning" : "learned")}]";
 		// Log individual vetoes only while a ready burst is blocked. Boolean transitions
@@ -870,7 +903,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			state += $" veto[auto:{!IsBurst} combo:{FinishNormalCombo} swift:{!(SwiftTime > SwiftTimer)}"
 				+ $" hunter:{!(HuntersTime > HuntersTimer)} dying:{TargetDying} short:{TargetEndsBeforeBurstPayload}"
 				+ $" downtime:{DowntimeWithin(ReawakenExecutionWindow)} commit:{!ShouldCommitPersonalBurst}"
-				+ $" pool:{VPRSyncPlusPolicy.ShouldPoolGauge(SynchronizePartyBurst, PartyBurstActive, HasReadyToReawaken, SerpentOffering, SerpentsIrePvE.EnoughLevel && SerpentsIrePvE.IsEnabled && SerpentsIrePvE.Cooldown.ElapsedAfter(ReawakenDelayTimer), SecondsUntilExpectedPartyBurst, Decision.ForceRelease)}"
+				+ $" pool:{Decision.PaidGaugePool} entry:{Decision.WantsReawaken}"
 				+ $" target:{SchedulerTarget?.GameObjectId:X}]";
 
 		if (state == _lastRotationState) return;
@@ -970,8 +1003,16 @@ internal readonly record struct VPRSyncPlusDecision(
 	VPRSyncPlusResourcePlan Resources,
 	string Reason,
 	VPRSyncPlusDowntimeAction Downtime = VPRSyncPlusDowntimeAction.None,
-	bool ForceRelease = false)
+	bool ForceRelease = false,
+	bool PaidGaugePool = false,
+	bool UrgentEntry = false,
+	bool ReservedHold = false)
 {
+	// The resource strategy and effective entry intent are explicit. An expiring
+	// token or capped gauge can request entry without authorizing unrelated resources.
+	internal bool WantsReawaken => Burst == VPRSyncPlusBurstGate.Commit || UrgentEntry;
+	internal bool VoluntaryHold => Burst == VPRSyncPlusBurstGate.Hold && !WantsReawaken
+		&& Downtime == VPRSyncPlusDowntimeAction.None && !ReservedHold;
 	internal static VPRSyncPlusDecision Default
 		=> new(VPRSyncPlusBurstGate.Free, VPRSyncPlusResourcePlan.Spend, "starting up");
 }
@@ -1004,8 +1045,34 @@ internal readonly record struct VPRSyncPlusSnapshot(
 	float MaximumHold,
 	float OverlapWait,
 	float LookAhead,
-	bool FreeReawaken);
+	bool FreeReawaken,
+	int SerpentOffering = 0,
+	bool IrePoolSoon = false,
+	bool FreeTokenExpiring = false);
 #endregion
+
+// Per-invocation decision evidence. A native CanUse result followed by an optional
+// policy denial is not a dispatch receipt. A later admitted recommendation cancels
+// only provisional denial evidence, never an already-started funded episode.
+internal readonly record struct VPRSyncPlusHoldObservation(float FirstDeferredAt, bool EntryRecommended)
+{
+	internal static VPRSyncPlusHoldObservation Empty => new(-1f, false);
+
+	internal VPRSyncPlusHoldObservation Note(float now, bool preview, bool admitted, bool deferred)
+	{
+		if (preview || !float.IsFinite(now) || now < 0f) return this;
+		if (admitted) return this with { EntryRecommended = true };
+		if (!deferred) return this;
+		return this with { FirstDeferredAt = FirstDeferredAt < 0f ? now : Math.Min(FirstDeferredAt, now) };
+	}
+
+	internal float AdvanceLease(float startedAt, float now, bool ready)
+	{
+		if (!ready || !float.IsFinite(now) || now < 0f) return -1f;
+		if (startedAt >= 0f && startedAt <= now) return startedAt;
+		return !EntryRecommended && FirstDeferredAt >= 0f && FirstDeferredAt <= now ? FirstDeferredAt : -1f;
+	}
+}
 
 // Immutable observation state. The previous anchor is a reference for a conflicting
 // onset, not a usable forecast while disputed. A missed cycle alone does not invalidate it.
@@ -1192,11 +1259,26 @@ internal static class VPRSyncPlusTiming
 internal static class VPRSyncPlusScheduler
 {
 	internal const string DowntimeDumpReason = "downtime too close for a full window; spending resources";
-	internal const string DowntimeHoldCeilingReason = "downtime hold ceiling reached; releasing";
+	internal const string PaidGaugeHoldReason = "banking paid Reawaken gauge for Ire or predicted raid buffs";
 
 	private static bool Known(float seconds) => seconds is > 0f and < float.MaxValue;
 
 	internal static VPRSyncPlusDecision Evaluate(VPRSyncPlusSnapshot s)
+	{
+		var d = EvaluateStrategy(s);
+		// One authority: turn the legacy paid-only veto into an explicit bounded hold.
+		// Keep the old flexible-resource Spend plan when only paid gauge was banked.
+		var paid = VPRSyncPlusPolicy.ShouldPoolGauge(s.SynchronizeParty, s.PartyBurstActive,
+			s.FreeReawaken, s.SerpentOffering, s.IrePoolSoon, s.PredictedPartyBurstIn, d.ForceRelease);
+		if (paid && s.BurstReady && s.SerpentOffering >= 50 && d.Burst == VPRSyncPlusBurstGate.Commit)
+			d = d with { Burst = VPRSyncPlusBurstGate.Hold, Reason = PaidGaugeHoldReason };
+		var urgent = s.AutoBurst && s.BurstReady && d.Burst == VPRSyncPlusBurstGate.Hold
+			&& d.Downtime == VPRSyncPlusDowntimeAction.None
+			&& (s.FreeReawaken ? s.FreeTokenExpiring : s.SerpentOffering >= 100);
+		return d with { PaidGaugePool = paid, UrgentEntry = urgent, ReservedHold = s.Reserved };
+	}
+
+	private static VPRSyncPlusDecision EvaluateStrategy(VPRSyncPlusSnapshot s)
 	{
 		if (!s.AutoBurst)
 		{
@@ -1218,11 +1300,9 @@ internal static class VPRSyncPlusScheduler
 		{
 			if (s.DowntimeIn < s.PayloadWindow)
 			{
-				return canHold
-					? new(VPRSyncPlusBurstGate.Hold, VPRSyncPlusResourcePlan.Spend, DowntimeDumpReason,
-						VPRSyncPlusDowntimeAction.Dump)
-					: new(VPRSyncPlusBurstGate.Commit, VPRSyncPlusResourcePlan.Spend,
-						DowntimeHoldCeilingReason, VPRSyncPlusDowntimeAction.HoldCeiling, ForceRelease: true);
+				// A strategic deadline cannot make an unavailable window long enough.
+				return new(VPRSyncPlusBurstGate.Hold, VPRSyncPlusResourcePlan.Spend, DowntimeDumpReason,
+					VPRSyncPlusDowntimeAction.Dump);
 			}
 			if (s.BurstReady && s.DowntimeIn <= s.PayloadWindow + s.LookAhead)
 			{
@@ -1322,8 +1402,6 @@ internal static class VPRSyncPlusPolicy
 		bool ireUsed, bool nextIsReawaken)
 		=> enabled && inCombat && now < 30f && ireUsed && (now >= 6f || nextIsReawaken);
 
-	internal static float UpdateHoldStartedAt(float startedAt, float now, bool ready, bool holding)
-		=> !ready ? -1f : startedAt >= 0f ? startedAt : holding ? now : -1f;
 	internal const float PartyBurstRecurrenceTolerance = 30f;
 
 	internal static bool ShouldResetEncounter(float previous, float now, bool inCombat)
@@ -1347,9 +1425,7 @@ internal static class VPRSyncPlusPolicy
 		bool targetEndsBeforePayload,
 		bool targetAlive,
 		bool timelineActive,
-		bool downtimeImminent,
-		bool gaugeCapped,
-		bool freeReawaken)
+		bool downtimeImminent)
 	{
 		if (!reawakenReady || !targetAlive) return false;
 
@@ -1361,7 +1437,7 @@ internal static class VPRSyncPlusPolicy
 
 		if (targetEndsBeforePayload) return false;
 
-		return commitBurst || (gaugeCapped && !freeReawaken);
+		return commitBurst;
 	}
 
 	internal static bool ShouldUseSerpentsIre(

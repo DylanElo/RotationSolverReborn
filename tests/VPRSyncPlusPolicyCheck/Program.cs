@@ -79,7 +79,7 @@ object Snapshot(
 	float maximumHold = 30f,
 	float overlapWait = 6f,
 	float lookAhead = 8f,
-	bool freeReawaken = false)
+	bool freeReawaken = false, int serpentOffering = 50, bool irePoolSoon = false, bool freeTokenExpiring = false)
 	=> snapshotCtor.Invoke([
 		autoBurst,
 		reserved,
@@ -100,7 +100,7 @@ object Snapshot(
 		maximumHold,
 		overlapWait,
 		lookAhead,
-		freeReawaken,
+		freeReawaken, serpentOffering, irePoolSoon, freeTokenExpiring,
 	]);
 
 void CheckDecision(
@@ -150,9 +150,9 @@ CheckDecision("Imminent downtime dumps and withholds Reawaken",
 	Snapshot(timelineActive: true, downtimeIn: 5f, payloadWindow: 9.5f),
 	hold, spend, "downtime too close");
 
-CheckDecision("Downtime hold ceiling commits when ceiling reached",
+CheckDecision("Downtime remains infeasible when strategic lease has expired",
 	Snapshot(timelineActive: true, downtimeIn: 5f, payloadWindow: 9.5f, burstHeldFor: 35f, maximumHold: 30f),
-	commit, spend, "hold ceiling reached");
+	hold, spend, "downtime too close");
 
 CheckDecision("Predicted party burst holds and banks gauge",
 	Snapshot(predictedPartyBurstIn: 5f, lookAhead: 8f),
@@ -161,15 +161,23 @@ CheckDecision("Predicted party burst holds and banks gauge",
 // 2. Pure Policy Checks
 var shouldUseReawaken = Method(policy, "ShouldUseReawaken");
 Check("Reawaken allowed when committed, buffs valid, target alive", true,
-	shouldUseReawaken.Invoke(null, [true, true, true, true, false, true, false, false, false, false]));
+	shouldUseReawaken.Invoke(null, [true, true, true, true, false, true, false, false]));
 Check("Reawaken blocked when Swiftscaled drops mid-burst", false,
-	shouldUseReawaken.Invoke(null, [true, true, false, true, false, true, false, false, false, false]));
+	shouldUseReawaken.Invoke(null, [true, true, false, true, false, true, false, false]));
 Check("Reawaken blocked when Hunter's Instinct drops mid-burst", false,
-	shouldUseReawaken.Invoke(null, [true, true, true, false, false, true, false, false, false, false]));
+	shouldUseReawaken.Invoke(null, [true, true, true, false, false, true, false, false]));
 Check("Reawaken blocked when downtime is within execution window (< 9.5s)", false,
-	shouldUseReawaken.Invoke(null, [true, true, true, true, false, true, true, true, false, false]));
-Check("Reawaken forces spend when Serpent Offering is capped at 100", true,
-	shouldUseReawaken.Invoke(null, [false, true, true, true, false, true, false, false, true, false]));
+	shouldUseReawaken.Invoke(null, [true, true, true, true, false, true, true, true]));
+var wantsEntry = decisionType.GetProperty("WantsReawaken", BindingFlags.Instance | BindingFlags.NonPublic)!;
+var urgentEntry = decisionType.GetProperty("UrgentEntry")!;
+var poolProp = decisionType.GetProperty("PaidGaugePool")!;
+var optionalWait = decisionType.GetProperty("VoluntaryHold", BindingFlags.Instance | BindingFlags.NonPublic)!;
+var capped = evaluate.Invoke(null,[Snapshot(predictedPartyBurstIn:5f, serpentOffering:100)])!;
+Check("scheduler explicitly authorizes urgent capped paid use", true, wantsEntry.GetValue(capped));
+Check("capped paid entry is not a strategic wait", false, optionalWait.GetValue(capped));
+Check("paid cap is an urgent entry, not unrelated resource authorization", true, urgentEntry.GetValue(capped));
+Check("Reawaken feasibility admits scheduler-authorized capped paid use", true,
+    shouldUseReawaken.Invoke(null,[wantsEntry.GetValue(capped),true,true,true,false,true,false,false]));
 
 var shouldUseSerpentsIre = Method(policy, "ShouldUseSerpentsIre");
 Check("Serpent's Ire allowed with room for its coil", true,
@@ -258,10 +266,10 @@ Check("base Ire consults the override", true,
     Calls(baseRotation.GetMethod("AttackAbility", BindingFlags.Instance | BindingFlags.NonPublic)!).Contains("get_AllowSerpentsIre"));
 foreach (var gateName in new[] { "AllowReawaken", "AllowSerpentsIre", "AllowUncoiledFury" })
     Check("Sync owns " + gateName, rotation, rotation.GetProperty(gateName, BindingFlags.Instance | BindingFlags.NonPublic)!.DeclaringType);
-Check("capped gauge does not skip upkeep safety", false,
-    shouldUseReawaken.Invoke(null, [false, true, false, true, false, true, false, false, true, false]));
-Check("capped gauge does not skip downtime safety", false,
-    shouldUseReawaken.Invoke(null, [false, true, true, true, false, true, true, true, true, false]));
+Check("scheduler-approved capped gauge does not skip upkeep safety", false,
+    shouldUseReawaken.Invoke(null, [true, true, false, true, false, true, false, false]));
+Check("scheduler-approved capped gauge does not skip downtime safety", false,
+    shouldUseReawaken.Invoke(null, [true, true, true, true, false, true, true, true]));
 var pool = Method(policy, "ShouldPoolGauge");
 Check("save paid Reawaken for approaching Ire", true, pool.Invoke(null, [true, false, false, 50, true, null, false]));
 Check("free Reawaken is not banked by paid-gauge rule", false, pool.Invoke(null, [true, false, true, 50, true, null, false]));
@@ -391,8 +399,10 @@ Check("live combo protection uses combined deadline", true, finishCalls.Contains
 
 CheckDecision("6:02 free Ire with predicted Litany in 12 seconds waits",
 	Snapshot(predictedPartyBurstIn: 12f, freeReawaken: true), hold, bank, "raid buffs predicted");
-CheckDecision("no free Ire keeps the existing eight-second prediction horizon",
-	Snapshot(predictedPartyBurstIn: 12f), commit, spend, "no reason to wait");
+CheckDecision("funded paid Reawaken explicitly waits beyond the eight-second general planning horizon",
+	Snapshot(predictedPartyBurstIn: 12f,serpentOffering:50), hold, spend, "banking paid Reawaken gauge");
+CheckDecision("unfunded gauge does not request an entry hold merely from paid pooling",
+	Snapshot(predictedPartyBurstIn:12f,serpentOffering:40,burstReady:false,burstReadySoon:false),commit,spend,"no reason to wait");
 CheckDecision("free opener with no learned prediction is not stalled",
 	Snapshot(freeReawaken: true), commit, spend, "no reason to wait");
 CheckDecision("free Ire in personal mode ignores predictions",
@@ -409,14 +419,14 @@ CheckDecision("last full window before downtime still wins over an Ire hold",
 	Snapshot(timelineActive: true, downtimeIn: 12f, predictedPartyBurstIn: 12f, freeReawaken: true),
 	commit, spend, "last full window before downtime");
 Check("free Reawaken at 100 gauge cannot claim to spend that gauge", false,
-	shouldUseReawaken.Invoke(null, [false, true, true, true, false, true, false, false, true, true]));
+	shouldUseReawaken.Invoke(null, [false, true, true, true, false, true, false, false]));
 Check("expiring free token can still be released by the commit override", true,
-	shouldUseReawaken.Invoke(null, [true, true, true, true, false, true, false, false, true, true]));
+	shouldUseReawaken.Invoke(null, [true, true, true, true, false, true, false, false]));
 Check("free token still respects actual imminent downtime", false,
-	shouldUseReawaken.Invoke(null, [true, true, true, true, false, true, true, true, true, true]));
-Check("live Reawaken gate provides free-token state", true,
+	shouldUseReawaken.Invoke(null, [true, true, true, true, false, true, true, true]));
+Check("live Reawaken gate consumes effective scheduler intent", true,
 	Calls(rotation.GetProperty("ShouldUseReawaken", BindingFlags.Instance | BindingFlags.NonPublic)!.GetMethod!)
-		.Contains("get_HasReadyToReawaken"));
+		.Contains("get_WantsReawaken"));
 Check("live snapshot provides free-token state", true,
 	Calls(rotation.GetMethod("BuildSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!)
 		.Contains("get_HasReadyToReawaken"));
@@ -431,12 +441,29 @@ Check("last safe window carries an explicit release", true, forced);
 Check("ordinary Ire pooling cannot veto last safe Reawaken", false,
     pool.Invoke(null, [true, false, false, 50, true, null, forced]));
 Check("release still cannot bypass target or upkeep gates", false,
-    shouldUseReawaken.Invoke(null, [true, true, false, true, false, true, true, false, false, false]));
-var holdClock = Method(policy, "UpdateHoldStartedAt");
-float heldAt = 100f;
+    shouldUseReawaken.Invoke(null, [true, true, false, true, false, true, true, false]));
+var holdObservationType = assembly.GetType($"{ns}VPRSyncPlusHoldObservation", true)!;
+var emptyHold = holdObservationType.GetProperty("Empty",BindingFlags.Static|BindingFlags.NonPublic)!.GetValue(null)!;
+var recordCandidate = holdObservationType.GetMethod("Note",cadenceInstance)!;
+var advanceLease = holdObservationType.GetMethod("AdvanceLease",cadenceInstance)!;
+object Note(object prior,float now,bool preview,bool admitted,bool deferred) => recordCandidate.Invoke(prior,[now,preview,admitted,deferred])!;
+float Lease(object prior,float started,float now,bool ready) => (float)advanceLease.Invoke(prior,[started,now,ready])!;
+var firstDenied=Note(emptyHold,100f,false,false,true);
+Check("actual eligible strategic denial preserves observation timestamp",100f,holdObservationType.GetProperty("FirstDeferredAt")!.GetValue(firstDenied));
+Check("preview denial never creates invocation evidence",emptyHold,Note(emptyHold,100f,true,false,true));
+Check("physical/native rejection alone never creates invocation evidence",emptyHold,Note(emptyHold,100f,false,false,false));
+Check("duplicate candidate denials preserve earliest receipt",firstDenied,Note(firstDenied,100.1f,false,false,true));
+var rejectedThenApproved=Note(firstDenied,100.1f,false,true,false);
+var approvedThenRejected=Note(Note(emptyHold,100.1f,false,true,false),100f,false,false,true);
+Check("candidate order yields identical provisional observation",rejectedThenApproved,approvedThenRejected);
+Check("discarded candidate denial cannot create budget after alternate recommendation",-1f,Lease(rejectedThenApproved,-1f,101f,true));
+Check("same funded episode preserves a committed lease despite new recommendation",90f,Lease(rejectedThenApproved,90f,101f,true));
+Check("mere funded readiness does not begin a wait lease",-1f,Lease(emptyHold,-1f,100f,true));
+float heldAt = Lease(firstDenied,-1f,100.1f,true);
+Check("first candidate rejection timestamp committed only at next ready observation",100f,heldAt);
 object previousGate = hold;
 foreach (var now in new[] { 129.9f, 130f, 130.1f, 132.2f }) {
-    heldAt = (float)holdClock.Invoke(null, [heldAt, now, true, Equals(previousGate, hold)])!;
+    heldAt = Lease(emptyHold,heldAt,now,true);
     var decision = evaluate.Invoke(null, [Snapshot(requireLiveParty: true, burstHeldFor: now-heldAt)])!;
     previousGate = gateProp.GetValue(decision)!;
     Check($"{now}: no cast preserves original hold clock", 100f, heldAt);
@@ -444,13 +471,45 @@ foreach (var now in new[] { 129.9f, 130f, 130.1f, 132.2f }) {
     if (now >= 130) Check($"{now}: ceiling release bypasses ordinary pooling", false,
         pool.Invoke(null, [true, false, false, 50, true, null, forceProp.GetValue(decision)]));
 }
-Check("actual Reawaken entry clears the consumed hold", -1f, holdClock.Invoke(null,[heldAt,133f,false,false]));
-Check("unheld filler readiness does not start a hold", -1f, holdClock.Invoke(null,[-1f,150f,true,false]));
-Check("new hold starts with a fresh budget", 151f, holdClock.Invoke(null,[-1f,151f,true,true]));
-Check("actual tracker uses tested hold transition", true, trackerCalls.Contains("UpdateHoldStartedAt"));
-Check("actual tracker observes Reawaken entry without diagnostic logging", true, trackerCalls.Contains("get_HasReawakenedActive"));
-Check("actual final Reawaken gate consumes forced release", true,
-    Calls(rotation.GetProperty("AllowReawaken",BindingFlags.Instance|BindingFlags.NonPublic)!.GetMethod!).Contains("get_ForceRelease"));
+Check("actual observed Reawaken entry clears consumed lease", -1f, Lease(firstDenied,heldAt,133f,false));
+Check("stale pending evidence cannot start before receipt time",-1f,Lease(firstDenied,-1f,99f,true));
+var leaseCalls = Calls(rotation.GetMethod("ObserveReadyEpisode", cadenceInstance)!);
+Check("actual invocation observes tested hold/ready lifecycle", true, leaseCalls.Contains("AdvanceLease") && leaseCalls.Contains("get_HasReawakenedActive"));
+Check("actual invocation observes the lease before previews", true, Calls(rotation.GetMethod("UpdateInfo",cadenceInstance)!).Contains("ObserveReadyEpisode"));
+Check("target decision getter cannot own readiness lease", false, trackerCalls.Contains("AdvanceLease"));
+var actualSelectionCalls=Calls(rotation.GetMethod("TryUseReawaken",cadenceInstance)!);
+Check("native candidate selection records preview-qualified provisional evidence",true,actualSelectionCalls.Contains("get_ActionPreview")&&actualSelectionCalls.Contains("Note"));
+Check("candidate evaluation scope never commits lease or records observation",false,Calls(rotation.GetMethod("CandidateAllowsBurst",cadenceInstance)!).Any(x=>x is "AdvanceLease" or "Note"));
+Check("final action gate has no independent strategic paid-gauge veto", false,
+    Calls(rotation.GetProperty("AllowReawaken",cadenceInstance)!.GetMethod!).Contains("ShouldPoolGauge"));
+
+// Sequential as-of input: actual prior eligible denial, fixed funded resources,
+// sliding learned window cannot extend lease, no assumed future target lifetime.
+var epoch = Lease(firstDenied,-1f,100.1f,true);
+foreach (var now in new[]{100.1f,109f,125f,129.9f,130f,135f}) {
+    epoch = Lease(emptyHold,epoch,now,true);
+    var d = evaluate.Invoke(null,[Snapshot(burstHeldFor:now-epoch, predictedPartyBurstIn:45f, serpentOffering:60)])!;
+    Check($"{now}: earliest actual voluntary defer remains",100f,epoch);
+    Check($"{now}: explicit paid hold only within lease",now<130f,optionalWait.GetValue(d));
+    Check($"{now}: optional paid delay becomes bounded entry request",now>=130f,wantsEntry.GetValue(d));
+    Check($"{now}: no separate paid-gauge veto after ceiling",now<130f,poolProp.GetValue(d));
+    Check($"{now}: paid-only policy preserves flexible-resource spend",spend,planProp.GetValue(d));
+}
+var infeasible = evaluate.Invoke(null,[Snapshot(burstHeldFor:35f, timelineActive:true,downtimeIn:5f,serpentOffering:60,irePoolSoon:true)])!;
+Check("expired lease cannot authorize a known shorter availability window",false,wantsEntry.GetValue(infeasible));
+Check("infeasible window is not voluntary wait",false,optionalWait.GetValue(infeasible));
+var returned = evaluate.Invoke(null,[Snapshot(burstHeldFor:40f,predictedPartyBurstIn:12f,serpentOffering:60)])!;
+Check("return with no observed constraint retains expired episode",true,wantsEntry.GetValue(returned));
+Check("authorization does not prove native eligibility",false,shouldUseReawaken.Invoke(null,[wantsEntry.GetValue(returned),true,true,true,false,false,false,false]));
+Check("observed entry / no funded resource resets the lease",-1f,Lease(firstDenied,epoch,141f,false));
+Check("clock rollback does not reuse later ready episode",-1f,Lease(emptyHold,epoch,1f,true));
+var freeUrgent = evaluate.Invoke(null,[Snapshot(predictedPartyBurstIn:20f,freeReawaken:true,freeTokenExpiring:true,serpentOffering:100)])!;
+Check("expiring token is an explicit urgent entry",true,wantsEntry.GetValue(freeUrgent));
+Check("urgent entry is not a voluntary wait",false,optionalWait.GetValue(freeUrgent));
+var freeBank = evaluate.Invoke(null,[Snapshot(predictedPartyBurstIn:20f,freeReawaken:true,serpentOffering:100)])!;
+Check("funded gauge cap cannot spend paid gauge through free token",false,wantsEntry.GetValue(freeBank));
+var shortUrgent = evaluate.Invoke(null,[Snapshot(timelineActive:true,downtimeIn:3f,freeReawaken:true,freeTokenExpiring:true,serpentOffering:100)])!;
+Check("expiring token cannot authorize impossible entry",false,wantsEntry.GetValue(shortUrgent));
 
 var secondMedicine = Method(policy, "ShouldUseSecondMedicine");
 Check("later potion allowed before selected executable Reawaken", true,

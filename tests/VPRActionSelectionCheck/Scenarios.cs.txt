@@ -235,6 +235,54 @@
    s.EncounterTime=190;Boundary.CurrentTarget=Boundary.HostileTarget=target;s.SteelFangsPvE.Target.Target=add;_=s.Attack(s.SteelFangsPvE);
    Check("candidate order cannot advance neutral cadence observation",s._partyCadence==unchanged);
   }
+  // Causal strategy-defer receipt, no future target lifetime. Candidate previews,
+  // physical vetoes and discarded candidate recommendations cannot begin/reset a lease.
+  if(typeof(Sync).GetProperty("ReawakenEntryFeasible",ordinaryFlags)!=null){
+   Boundary.CurrentTarget=Boundary.HostileTarget=target;target.Statuses.Clear();target.TTK=float.NaN;target.Dying=false;
+   DataCenter.AllHostileTargets=[target];s=Package();s.SerpentOffering=60;s.EncounterTime=100;
+   s.TimelineAvailable=false;s.Downtime=float.MaxValue;s.SecondsUntilExpectedPartyBurst=45;
+   bool TryCandidate(Sync q)=> (bool)typeof(Sync).GetMethod("TryUseReawaken",ordinaryFlags)!.Invoke(q,new object?[]{null})!;
+   var prior=s._burstReadyAt;var pending=s.ReadDecision();
+   Check("Decision getter reports paid strategic wait but cannot record deferral",s._burstReadyAt==prior&&s._holdObservation==VPRSyncPlusHoldObservation.Empty&&pending.Burst==VPRSyncPlusBurstGate.Hold);
+   s.Frame();Check("mere funded readiness does not start voluntary hold clock",s._burstReadyAt<0);
+   IBaseAction.ActionPreview=true;_=TryCandidate(s);IBaseAction.ActionPreview=false;
+   Check("native candidate preview cannot start or record a lease",s._burstReadyAt<0&&s._holdObservation==VPRSyncPlusHoldObservation.Empty);
+   Check("eligible nonpreview paid candidate is deliberately deferred",!TryCandidate(s)&&s._holdObservation.FirstDeferredAt==100&&s._burstReadyAt<0);
+   s.EncounterTime=100.1f;_=TryCandidate(s);Check("repeated candidate checks retain earliest provisional denial",s._holdObservation.FirstDeferredAt==100&&s._burstReadyAt<0);
+   s.Frame();a=s.GCD();Check("next authoritative observation commits first voluntary defer",s._burstReadyAt==100&&a?.ID!=ActionID.ReawakenPvE);
+   s.EncounterTime=110;Boundary.CurrentTarget=Boundary.HostileTarget=null;DataCenter.AllHostileTargets.Clear();s.HasHostilesInRange=false;
+   s.Frame();_=s.ReadDecision();Check("unavailable actor cannot reset funded wait episode",s._burstReadyAt==100);
+   s.EncounterTime=129.9f;Boundary.CurrentTarget=Boundary.HostileTarget=target;DataCenter.AllHostileTargets=[target];s.HasHostilesInRange=true;
+   s.Frame();a=s.GCD();Check("unknown actor lifetime still permits remaining voluntary wait",a?.ID!=ActionID.ReawakenPvE&&s._burstReadyAt==100);
+   s.EncounterTime=130;s.TimelineAvailable=true;s.Downtime=5;
+   s.Frame();a=s.GCD();Check("observed short horizon after deadline forbids entry without reset",a?.ID!=ActionID.ReawakenPvE&&s._burstReadyAt==100);
+   s.EncounterTime=131;s.TimelineAvailable=false;s.Downtime=float.MaxValue;s.ReawakenPvE.NativeCheck=()=>false;
+   s.Frame();a=s.GCD();Check("native veto after expiry does not spend resource or restart lease",a?.ID!=ActionID.ReawakenPvE&&s._burstReadyAt==100);
+   s.EncounterTime=132;s.ReawakenPvE.NativeCheck=()=>true;s.Frame();a=s.GCD();
+   Check("first eligible candidate after expiry is paid Reawaken despite sliding prediction",a?.ID==ActionID.ReawakenPvE&&s._burstReadyAt==100);
+   s.EncounterTime=132.1f;s.Frame();Check("admitted recommendation is not confirmed entry and does not clear lease",s._burstReadyAt==100);
+   s.EncounterTime=133;s.HasReawakenedActive=true;s.AnguineTributeStacks=5;s.Frame();Check("observed entry invalidates consumed episode",s._burstReadyAt<0);
+   s.EncounterTime=145;s.HasReawakenedActive=false;s.AnguineTributeStacks=0;s.Frame();
+   Check("next funded episode waits for actual voluntary defer evidence",s._burstReadyAt<0);
+
+   var other=new IBattleChara{GameObjectId=909,Boss=true,TTK=float.NaN};
+   other.Statuses[StatusID.Debuff]=20;DataCenter.AllHostileTargets=[target,other];Boundary.CurrentTarget=Boundary.HostileTarget=target;
+   Sync Choice(){
+    var q=Package();q.SerpentOffering=60;q.EncounterTime=200;q.TimelineAvailable=false;q.Downtime=float.MaxValue;q.SecondsUntilExpectedPartyBurst=45;q.Buffs.Add(new());
+    q.Frame();return q;
+   }
+   s=Choice();s.ReawakenPvE.Resolve=()=>target;var rejected=!TryCandidate(s);
+   s.ReawakenPvE.Resolve=()=>other;var accepted=TryCandidate(s);
+   Check("different actual candidate can be admitted under real target buff",rejected&&accepted&&s._holdObservation.EntryRecommended);
+   s.EncounterTime=201;s.Frame();Check("discarded unbuffed candidate denial cannot start lease if another candidate was admitted",s._burstReadyAt<0);
+   s=Choice();s.ReawakenPvE.Resolve=()=>other;accepted=TryCandidate(s);
+   s.ReawakenPvE.Resolve=()=>target;rejected=!TryCandidate(s);
+   s.EncounterTime=201;s.Frame();Check("candidate order does not alter provisional denial disposition",accepted&&rejected&&s._burstReadyAt<0);
+   s=Choice();s.TimelineAvailable=true;s.Downtime=4;s.ReawakenPvE.Resolve=()=>target;
+   _=TryCandidate(s);s.EncounterTime=201;s.Frame();
+   Check("known physical unavailability alone cannot start voluntary lease",s._burstReadyAt<0);
+   target.TTK=1000;other.Statuses.Clear();
+  }
   return failures==0?0:1;
  }
 }
