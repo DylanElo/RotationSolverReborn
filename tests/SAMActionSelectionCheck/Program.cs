@@ -16,11 +16,25 @@ var cycle=File.ReadAllText(Path.Combine(root,"RotationSolver/RebornRotations/Mel
 var shared=string.Join("\n",CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"RotationSolver/RebornRotations/Shared/SyncTracking.cs"))).GetRoot().DescendantNodes().OfType<TypeDeclarationSyntax>());
 // The combo fallback has its own class so the selection scenarios above keep their stubbed CycleCombo.
 var combo=cls.Members.OfType<MethodDeclarationSyntax>().Single(m=>m.Identifier.Text=="CycleCombo").ToString();
-var actions=Regex.Matches(members+combo,@"\b\w+PvE\b").Select(m=>m.Value).Distinct().ToArray();
-var statuses=Regex.Matches(members,@"StatusID\.(\w+)").Select(m=>m.Groups[1].Value).Append("Debuff").Append("Buff").Distinct();
+// Extract the two upstream AoE changes from the actual inherited base GCD method.
+var reborn=File.ReadAllText(Path.Combine(root,"RotationSolver/Rotations/Melee/Samurai/SAM_Reborn.cs"));
+var baseGcd=CSharpSyntaxTree.ParseText(reborn).GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
+    .Single(m=>m.Identifier.Text=="GeneralGCD");
+var baseBranches=baseGcd.Body!.Statements.OfType<IfStatementSyntax>().ToArray();
+var transition=baseBranches.Single(i=>i.Condition.ToString()=="NumberOfHostilesInRange >= 3");
+var recovery=baseBranches.Single(i=>i.Condition.ToString()=="!HasFugetsuAndFuka"
+    && i.Statement.DescendantTokens().Any(t=>t.ValueText=="MangetsuPvE")
+    && i.Statement.DescendantTokens().Any(t=>t.ValueText=="OkaPvE"));
+var baseAoe=transition.ToString()+"\n"+recovery.ToString();
+var actions=Regex.Matches(members+combo+baseAoe,@"\b\w+PvE\b").Select(m=>m.Value).Distinct().ToArray();
+var statuses=Regex.Matches(members,@"StatusID\.(\w+)").Select(m=>m.Groups[1].Value).Append("Debuff").Append("Buff").Append("Tendo").Append("Tsubamegaeshi_4218").Distinct();
 var boundary=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Boundary.cs.txt")).Replace("// ACTIONS",string.Join('\n',actions.Select(a=>$"public FakeAction {a}=new(ActionID.{a});"))).Replace("// COMBOACTIONS",string.Join('\n',actions.Select(a=>$"public FakeAction {a}=new(ActionID.{a});")));
-var assembled="using System;using System.Linq;using System.Collections.Generic;using System.ComponentModel;enum ActionID{None,"+string.Join(',',actions)+"}enum StatusID{"+string.Join(',',statuses)+"}"+boundary+"class Sync:Boundary{"+members+"}class Combo:ComboBoundary{"+combo+"}"+types+shared+cycle+File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Scenarios.cs.txt"));
+var assembled="using System;using System.Linq;using System.Collections.Generic;using System.ComponentModel;enum ActionID{None,"+string.Join(',',actions)+"}enum StatusID{"+string.Join(',',statuses)+"}"+boundary+"class Sync:Boundary{"+members+"}class Combo:ComboBoundary{"+combo+"}"+types+shared+cycle+File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Scenarios.cs.txt"))
+    +"enum STtoAOEStrategy { Hagakure, Setsugekka } class BaseAoe:Sync { public STtoAOEStrategy STtoAOE; public bool HasFugetsu=true,HasFuka=true,HasGetsu,HasKa; protected override bool GeneralGCD(out IAction? act) {"
+    +baseAoe+" act=null;return false; } }"+File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"BaseAoeScenarios.cs.txt"));
 var compilation=CSharpCompilation.Create("SamSelection",[CSharpSyntaxTree.ParseText(assembled)],((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p=>MetadataReference.CreateFromFile(p)),new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 using var stream=new MemoryStream();var result=compilation.Emit(stream);
 if(!result.Success){foreach(var d in result.Diagnostics.Where(d=>d.Severity==DiagnosticSeverity.Error))Console.WriteLine(d);File.WriteAllText(Path.Combine(Path.GetTempPath(),"sam-selection-generated.cs"),assembled);return 2;}
-stream.Position=0;var assembly=AssemblyLoadContext.Default.LoadFromStream(stream);return (int)assembly.GetType("Scenarios")!.GetMethod("Run")!.Invoke(null,null)!;
+stream.Position=0;var assembly=AssemblyLoadContext.Default.LoadFromStream(stream);var coreResult=(int)assembly.GetType("Scenarios")!.GetMethod("Run")!.Invoke(null,null)!;
+var aoeResult=(int)assembly.GetType("BaseAoeScenarios")!.GetMethod("Run")!.Invoke(null,null)!;
+return coreResult==0&&aoeResult==0?0:1;

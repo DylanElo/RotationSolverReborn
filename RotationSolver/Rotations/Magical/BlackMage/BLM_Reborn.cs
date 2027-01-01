@@ -665,7 +665,7 @@ public class BLM_Reborn : BlackMageRotation
 
 		if (AllowAutomaticLeyLines && InCombat && !HasLeyLines)
 		{
-			var useCharge = UseBothLeyLinesCharges || HasBuffs || IsBurst || CombatElapsedLess(15);
+			var useCharge = UseBothLeyLinesCharges || HasBuffs || Buffs.Count == 0 || CombatElapsedLess(15);
 			if (LeyLinesPvE.CanUse(out act, usedUp: useCharge))
 			{
 				return true;

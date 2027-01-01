@@ -235,6 +235,57 @@
    s.EncounterTime=190;Boundary.CurrentTarget=Boundary.HostileTarget=target;s.SteelFangsPvE.Target.Target=add;_=s.Attack(s.SteelFangsPvE);
    Check("candidate order cannot advance neutral cadence observation",s._partyCadence==unchanged);
   }
+  // Source-boundary regressions for the inherited AoE selector, isolated from burst.
+  // Actual availability levels: https://na.finalfantasyxiv.com/jobguide/viper/
+  // Native adjusted-action/target/quest/status receipts are controlled boundary inputs,
+  // not a claim that this harness executes the full ActionBasicInfo or game pipeline.
+  Boundary.CurrentTarget=Boundary.HostileTarget=target;target.Statuses.Clear();StatusHelper.Statuses.Clear();DataCenter.AllHostileTargets=[target];
+  foreach(bool inherited in new[]{false,true}){
+   string selector=inherited?"Sync inherited":"Reborn";
+   Reborn Tier(int level,ActionID last,bool honedReavers){
+    Reborn p=inherited?new Sync():new Reborn();
+    p.IsBurst=false;p.SerpentOffering=0;p.RattlingCoilStacks=0;p.HasReadyToReawaken=false;p.ReawakenReady=false;p.Downtime=100;
+    p.UseObservedComboState=true;p.LastCombo=last;p.HasReavers=honedReavers;p.HasSteel=!honedReavers;
+    p.FlankstingStrikePvE.EnoughLevel=level>=30;
+    p.SteelMawPvE.EnoughLevel=level>=25;p.ReavingMawPvE.EnoughLevel=level>=35;
+    p.HuntersBitePvE.EnoughLevel=level>=40;p.SwiftskinsBitePvE.EnoughLevel=level>=45;
+    p.JaggedMawPvE.EnoughLevel=p.BloodiedMawPvE.EnoughLevel=level>=50;
+    p.SteelMawPvE.Available=p.ReavingMawPvE.Available=true;
+    p.SteelMawPvE.StatusProvided=honedReavers;p.ReavingMawPvE.StatusProvided=!honedReavers;
+    p.WrithingSnapPvE.Available=true; // observable fallthrough if no legal AoE
+    return p;
+   }
+   var aoe=Tier(25,ActionID.SteelMawPvE,true);a=aoe.GCD();
+   Check(selector+" L25 repeats Steel Maw when Honed Reavers cannot be spent",a?.ID==ActionID.SteelMawPvE&&aoe.SteelMawPvE.LastSkipStatusProvideCheck);
+   aoe=Tier(30,ActionID.SteelMawPvE,true);a=aoe.GCD();
+   Check(selector+" L30-34 ST finisher unlocked but AoE must restart with Steel Maw",a?.ID==ActionID.SteelMawPvE&&aoe.ReavingMawPvE.Attempts>0&&aoe.SteelMawPvE.LastSkipStatusProvideCheck);
+   aoe=Tier(35,ActionID.SteelMawPvE,true);a=aoe.GCD();
+   Check(selector+" L35-39 alternates to unlocked Reaving Maw, no Steel bypass",a?.ID==ActionID.ReavingMawPvE&&aoe.SteelMawPvE.Attempts==0);
+   aoe=Tier(35,ActionID.ReavingMawPvE,false);a=aoe.GCD();
+   Check(selector+" L35-39 alternates back to Steel Maw",a?.ID==ActionID.SteelMawPvE&&!aoe.SteelMawPvE.LastSkipStatusProvideCheck);
+   aoe=Tier(40,ActionID.SteelMawPvE,true);aoe.HuntersBitePvE.Available=true;a=aoe.GCD();
+   Check(selector+" L40-44 legal second tier precedes newly eligible opener",a?.ID==ActionID.HuntersBitePvE&&aoe.SteelMawPvE.Attempts==0&&aoe.ReavingMawPvE.Attempts==0);
+   aoe=Tier(40,ActionID.HuntersBitePvE,true);a=aoe.GCD();
+   Check(selector+" L40-44 restarts after available last combo tier",a?.ID==ActionID.ReavingMawPvE);
+   aoe=Tier(45,ActionID.ReavingMawPvE,false);aoe.SwiftskinsBitePvE.Available=true;aoe.HuntersBitePvE.Available=true;a=aoe.GCD();
+   Check(selector+" L45-49 legal Swiftskin's Bite retains priority",a?.ID==ActionID.SwiftskinsBitePvE);
+   aoe=Tier(45,ActionID.SwiftskinsBitePvE,false);a=aoe.GCD();
+   Check(selector+" L45-49 restarts following Swiftskin's Bite",a?.ID==ActionID.SteelMawPvE);
+   aoe=Tier(50,ActionID.HuntersBitePvE,true);aoe.JaggedMawPvE.Available=true;a=aoe.GCD();
+   Check(selector+" L50 native final tier retains priority",a?.ID==ActionID.JaggedMawPvE&&aoe.SteelMawPvE.Attempts==0&&aoe.ReavingMawPvE.Attempts==0);
+   aoe=Tier(50,ActionID.SwiftskinsBitePvE,true);aoe.JaggedMawPvE.Available=true;aoe.JaggedMawPvE.QuestUnlocked=false;a=aoe.GCD();
+   Check(selector+" synthetic at-level finisher quest veto is not mistaken for level sync",a?.ID==ActionID.WrithingSnapPvE&&aoe.SteelMawPvE.Attempts==0&&aoe.ReavingMawPvE.Attempts==0);
+   aoe=Tier(50,ActionID.JaggedMawPvE,true);a=aoe.GCD();
+   Check(selector+" L50 completed three-step combo restarts normally",a?.ID==ActionID.ReavingMawPvE);
+   aoe=Tier(35,ActionID.SteelMawPvE,true);aoe.ReavingMawPvE.QuestUnlocked=false;a=aoe.GCD();
+   Check(selector+" synthetic at-level Reaving quest lock does not authorize status bypass",a?.ID==ActionID.WrithingSnapPvE&&aoe.ReavingMawPvE.Attempts>0&&aoe.SteelMawPvE.Attempts==0);
+   aoe=Tier(30,ActionID.SteelMawPvE,true);aoe.SteelMawPvE.QuestUnlocked=false;a=aoe.GCD();
+   Check(selector+" lower-tier status bypass still respects Steel Maw quest veto",a?.ID==ActionID.WrithingSnapPvE&&aoe.SteelMawPvE.LastSkipStatusProvideCheck);
+   aoe=Tier(30,ActionID.SteelMawPvE,true);aoe.SteelMawPvE.NativeCheck=()=>false;a=aoe.GCD();
+   Check(selector+" lower-tier status bypass still respects adjusted-action/target veto",a?.ID==ActionID.WrithingSnapPvE&&aoe.SteelMawPvE.LastSkipStatusProvideCheck);
+   aoe=Tier(24,ActionID.None,true);a=aoe.GCD();
+   Check(selector+" below L25 Steel Maw remains unavailable even through fallback",a?.ID==ActionID.WrithingSnapPvE);
+  }
   return failures==0?0:1;
  }
 }

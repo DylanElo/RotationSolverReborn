@@ -1,0 +1,129 @@
+/// <summary>Runs exact inherited SAM AoE source slices through the actual Sync ready-action hook.
+/// The boundary models availability and combo legality; not a proof of in-game action execution.
+/// </summary>
+public static class BaseAoeScenarios
+{
+	public static int Run()
+	{
+		int count = 0, failed = 0;
+		void Check(string name, Func<bool> test)
+		{
+			count++;
+			try { if (test()) { Console.WriteLine("PASS " + name); return; } }
+			catch (Exception e) { Console.WriteLine("ERROR " + e.GetBaseException().Message); }
+			failed++;
+			Console.WriteLine("FAIL " + name);
+		}
+		BaseAoe Fresh()
+		{
+			var enemy = new IBattleChara { GameObjectId = 77 };
+			Boundary.CurrentTarget = Boundary.HostileTarget = enemy;
+			DataCenter.AllHostileTargets = [enemy];
+			DataCenter.DefaultGCDRemain = .25f;
+			StatusHelper.OverrideTimes.Clear();
+			return new BaseAoe { NumberOfHostilesInRange = 3, NumberOfAllHostilesInRange = 3 };
+		}
+		void Ready(FakeAction action, StatusID proc, float remaining, float cast)
+		{
+			action.Available = true;
+			action.Info.CastTime = cast;
+			action.Setting.StatusNeed = [proc];
+			StatusHelper.OverrideTimes[proc] = remaining;
+		}
+		void HagakureCandidate(BaseAoe r)
+		{
+			r.MidareSetsugekkaPvE.Available = true;
+			r.HagakurePvE.Available = true;
+		}
+		void Closing(BaseAoe r)
+		{
+			r.TimelineAvailable = true;
+			r.DowntimeIn = 1f;
+		}
+
+		Check("pack growth consumes ready Tendo echo before a valid Hagakure", () => {
+			var r = Fresh(); HagakureCandidate(r);
+			Ready(r.TendoKaeshiSetsugekkaPvE, StatusID.Tsubamegaeshi_4218, 5f, 0);
+			return r.GCD()?.ID == ActionID.TendoKaeshiSetsugekkaPvE;
+		});
+		Check("casting downtime guard does not suppress a legal instant Kaeshi", () => {
+			var r = Fresh(); Closing(r);
+			Ready(r.KaeshiSetsugekkaPvE, StatusID.Tsubamegaeshi, 5f, 0);
+			return r.GCD()?.ID == ActionID.KaeshiSetsugekkaPvE;
+		});
+		Check("expired Tendo echo uses Sync execution-horizon check before native CanUse", () => {
+			var r = Fresh();
+			Ready(r.TendoKaeshiSetsugekkaPvE, StatusID.Tsubamegaeshi_4218, .3f, 0);
+			Ready(r.KaeshiSetsugekkaPvE, StatusID.Tsubamegaeshi, 5f, 0);
+			return r.GCD()?.ID == ActionID.KaeshiSetsugekkaPvE && r.TendoKaeshiSetsugekkaPvE.Attempts == 0;
+		});
+		Check("native rejection still blocks an otherwise ready echo", () => {
+			var r = Fresh();
+			Ready(r.KaeshiSetsugekkaPvE, StatusID.Tsubamegaeshi, 5f, 0);
+			r.KaeshiSetsugekkaPvE.NativeCheck = () => false;
+			return r.GCD() == null && r.KaeshiSetsugekkaPvE.Attempts > 0;
+		});
+		Check("closing cast window cannot bypass the existing Iaijutsu gate via Hagakure strategy", () => {
+			var r = Fresh(); Closing(r); HagakureCandidate(r);
+			Ready(r.TendoSetsugekkaPvE, StatusID.Tendo, 5f, 1.3f);
+			return r.GCD() == null && r.TendoSetsugekkaPvE.Attempts == 0 && r.MidareSetsugekkaPvE.Attempts == 0 && r.HagakurePvE.Attempts == 0;
+		});
+		Check("Hagakure strategy preserves a legal Tendo cast on pack growth", () => {
+			var r = Fresh(); HagakureCandidate(r);
+			Ready(r.TendoSetsugekkaPvE, StatusID.Tendo, 5f, 1.3f);
+			return r.GCD()?.ID == ActionID.TendoSetsugekkaPvE && r.HagakurePvE.Attempts == 0;
+		});
+		Check("a Tendo proc that cannot cover queued cast falls back to the old Midare->Hagakure option", () => {
+			var r = Fresh(); HagakureCandidate(r);
+			Ready(r.TendoSetsugekkaPvE, StatusID.Tendo, 1.0f, 1.3f);
+			return r.GCD()?.ID == ActionID.HagakurePvE && r.TendoSetsugekkaPvE.Attempts == 0;
+		});
+		Check("Setsugekka strategy still selects the native legal Midare rather than Hagakure", () => {
+			var r = Fresh(); HagakureCandidate(r); r.STtoAOE = STtoAOEStrategy.Setsugekka;
+			return r.GCD()?.ID == ActionID.MidareSetsugekkaPvE;
+		});
+		Check("three-target transition branch does not fire at two targets", () => {
+			var r = Fresh(); r.NumberOfHostilesInRange = 2; HagakureCandidate(r);
+			Ready(r.TendoKaeshiSetsugekkaPvE, StatusID.Tsubamegaeshi_4218, 5f, 0);
+			return r.GCD() == null && r.TendoKaeshiSetsugekkaPvE.Attempts == 0;
+		});
+		BaseAoe Restore(bool fugetsu, bool meikyo, bool retainedSen)
+		{
+			var r = Fresh();
+			r.HasFugetsuAndFuka = false;
+			r.HasFugetsu = !fugetsu;
+			r.HasFuka = fugetsu;
+			r.HasMeikyoShisui = meikyo;
+			r.HasGetsu = fugetsu && retainedSen;
+			r.HasKa = !fugetsu && retainedSen;
+			var chosen = fugetsu ? r.MangetsuPvE : r.OkaPvE;
+			chosen.Available = true;
+			chosen.RequireComboSkip = true;
+			return r;
+		}
+		Check("missing Fugetsu recovers via Meikyo Mangetsu only for missing Getsu", () => {
+			var r = Restore(true, true, false);
+			return r.GCD()?.ID == ActionID.MangetsuPvE && r.MangetsuPvE.LastSkipComboCheck;
+		});
+		Check("retained Getsu must not receive the new Mangetsu skip", () => {
+			var r = Restore(true, true, true);
+			return r.GCD() == null && !r.MangetsuPvE.LastSkipComboCheck;
+		});
+		Check("missing Fuka recovers via Meikyo Oka only for missing Ka", () => {
+			var r = Restore(false, true, false);
+			return r.GCD()?.ID == ActionID.OkaPvE && r.OkaPvE.LastSkipComboCheck;
+		});
+		Check("retained Ka must not receive the new Oka skip", () => {
+			var r = Restore(false, true, true);
+			return r.GCD() == null && !r.OkaPvE.LastSkipComboCheck;
+		});
+		Check("without Meikyo the AoE finisher still requires ordinary combo legality", () => {
+			var r = Restore(false, false, false);
+			return r.GCD() == null && !r.OkaPvE.LastSkipComboCheck;
+		});
+		StatusHelper.OverrideTimes.Clear();
+		DataCenter.DefaultGCDRemain = 0;
+		Console.WriteLine($"SAM inherited AoE reconciliation: {count-failed}/{count} passed");
+		return failed == 0 ? 0 : 1;
+	}
+}

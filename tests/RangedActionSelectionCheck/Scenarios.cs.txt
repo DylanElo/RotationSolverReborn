@@ -94,6 +94,26 @@ public static class Scenarios {
  Check("BRD last-call Barrage preserves capped Repertoire",()=>{var b=Bard();b.HasRagingStrikes=true;b.Repertoire=3;b.BarragePvE.Available=b.PitchPerfectPvE.Available=true;StatusHelper.Statuses[StatusID.RagingStrikes]=5;Eq(b.Weave(b.BurstShotPvE),ActionID.PitchPerfectPvE);});
  Check("BRD ordinary DoT preparation still delays Barrage outside last call",()=>{var b=Bard();b.HasRagingStrikes=true;b.BarragePvE.Available=true;b.EmpyrealArrowPvE.Cooldown.RecastTimeRemain=15;b.EmpyrealArrowPvE.Cooldown.CurrentCharges=0;StatusHelper.Statuses[StatusID.RagingStrikes]=15;StatusHelper.Statuses[StatusID.BattleVoice]=12;Eq(b.Weave(b.IronJawsPvE),ActionID.None);});
  Check("BRD Battle Voice starts before ready Empyreal",()=>{var b=Bard();b.Song=Song.WanderersMinuet;b.PartyRaidBuffUp=true;b.BattleVoicePvE.Available=b.EmpyrealArrowPvE.Available=true;b.BattleVoicePvE.Cooldown.CurrentCharges=1;b.BattleVoicePvE.Cooldown.RecastTimeRemain=0;Eq(b.Weave(b.BurstShotPvE),ActionID.BattleVoicePvE);});
+ // Upstream quest / AoE compatibility: test actual compiled members and native-selection boundary.
+ Check("BRD enough level without Battle Voice quest reads Raging Strikes burst",()=>{var b=new BrdQuestStatus();b.HasRagingStrikes=true;b.BattleVoicePvE.Info.Learned=false;b.RadiantFinalePvE.EnoughLevel=false;if(!b.ReadBurst())throw new Exception("quest-locked Battle Voice prevented burst status");});
+ Check("BRD learned Battle Voice still requires its own buff",()=>{var b=new BrdQuestStatus();b.HasRagingStrikes=true;b.RadiantFinalePvE.EnoughLevel=false;if(b.ReadBurst())throw new Exception("missing Battle Voice counted as burst");b.HasBattleVoice=true;if(!b.ReadBurst())throw new Exception("both buffs not recognized");});
+ Check("BRD below Battle Voice level reads Raging Strikes burst",()=>{var b=new BrdQuestStatus();b.HasRagingStrikes=true;b.BattleVoicePvE.EnoughLevel=false;b.RadiantFinalePvE.EnoughLevel=false;if(!b.ReadBurst())throw new Exception("level-sync prevented burst status");});
+ Check("BRD quest-locked Empyreal never prevents ready Barrage",()=>{var b=Bard();b.HasRagingStrikes=true;b.EmpyrealArrowPvE.Info.Learned=false;b.BarragePvE.Available=true;StatusHelper.Statuses[StatusID.RagingStrikes]=15;Eq(b.Weave(b.BurstShotPvE),ActionID.BarragePvE);});
+ foreach(var state in new[]{"unlearned","below-level"})foreach(var gcd in new[]{ActionID.StraightShotPvE,ActionID.WideVolleyPvE,ActionID.QuickNockPvE})Check("BRD no usable Ballad permits Raging Strikes on "+state+" "+gcd,()=>{var b=Bard();b.MagesBalladPvE.Info.Learned=state!="unlearned";b.MagesBalladPvE.EnoughLevel=state!="below-level";b.RagingStrikesPvE.Available=true;Eq(b.OGCD(new FakeAction(gcd)),ActionID.RagingStrikesPvE);});
+ Check("BRD learned Ballad does not use low-sync Raging Strikes fallback",()=>{var b=Bard();b.RagingStrikesPvE.Available=true;Eq(b.OGCD(b.QuickNockPvE),ActionID.None);});
+ Check("BRD quest-locked Battle Voice cannot strand Raging Strikes in learned song",()=>{var b=Bard();b.Song=Song.MagesBallad;b.RadiantFinalePvE.EnoughLevel=false;b.BattleVoicePvE.Info.Learned=false;b.RagingStrikesPvE.Available=true;Eq(b.OGCD(b.BurstShotPvE),ActionID.RagingStrikesPvE);});
+ static Brd ReadyVoice(){var b=Bard();b.Song=Song.WanderersMinuet;b.BattleVoicePvE.Available=true;b.BattleVoicePvE.Cooldown.CurrentCharges=1;b.BattleVoicePvE.Cooldown.RecastTimeRemain=0;return b;}
+ Check("BRD normal undotted target waits Battle Voice",()=>{var b=ReadyVoice();Eq(b.OGCD(b.BurstShotPvE),ActionID.None);});
+ Check("BRD one DoT does not start Battle Voice",()=>{var b=ReadyVoice();b.CurrentTarget!.Statuses[StatusID.Stormbite]=20;Eq(b.OGCD(b.BurstShotPvE),ActionID.None);});
+ Check("BRD both own DoTs permit Battle Voice",()=>{var b=ReadyVoice();b.CurrentTarget!.Statuses[StatusID.Stormbite]=20;b.CurrentTarget.Statuses[StatusID.CausticBite]=20;Eq(b.OGCD(b.BurstShotPvE),ActionID.BattleVoicePvE);});
+ Check("BRD boss-only application policy is not permission to start Battle Voice",()=>{var b=ReadyVoice();b.DOTBoss=true;b.CurrentTarget!.Boss=false;Eq(b.OGCD(b.BurstShotPvE),ActionID.None);b.DOTBarrage=true;Eq(b.OGCD(b.BurstShotPvE),ActionID.BattleVoicePvE);});
+ Check("BRD boss-only DoTs still require DoTs on a boss",()=>{var b=ReadyVoice();b.DOTBoss=true;Eq(b.OGCD(b.BurstShotPvE),ActionID.None);});
+ Check("BRD boss-only policy cannot infer nonboss from missing target",()=>{var b=ReadyVoice();b.DOTBoss=true;b.CurrentTarget=null;Eq(b.OGCD(b.BurstShotPvE),ActionID.None);});
+ foreach(var aoe in new[]{ActionID.QuickNockPvE,ActionID.LadonsbitePvE})Check("BRD speculative usable AoE cannot release Battle Voice before selected weaponskill "+aoe,()=>{var b=ReadyVoice();var a=aoe==ActionID.QuickNockPvE?b.QuickNockPvE:b.LadonsbitePvE;NativeBardDefaults.Apply(a);a.Available=true;StatusHelper.Statuses[StatusID.HawksEye_3861]=10;Eq(b.OGCD(b.BurstShotPvE),ActionID.None);Eq(b.OGCD(b.RefulgentArrowPvE),ActionID.None);b.PartyRaidBuffUp=true;Eq(b.OGCD(b.RefulgentArrowPvE),ActionID.BattleVoicePvE);});
+ Check("BRD rejected native AoE does not release Battle Voice",()=>{var b=ReadyVoice();b.QuickNockPvE.Available=true;b.QuickNockPvE.IsEnabled=false;Eq(b.OGCD(b.BurstShotPvE),ActionID.None);});
+ Check("BRD native AoE and boss-only skip cannot bypass authored hold",()=>{var b=ReadyVoice();b.HoldBurst=true;b.DOTBoss=true;b.CurrentTarget!.Boss=false;b.QuickNockPvE.Available=true;b.EmpyrealArrowPvE.Available=true;Eq(b.OGCD(b.BurstShotPvE),ActionID.EmpyrealArrowPvE);});
+ Check("BRD Wide Volley accepts Barrage without Hawk",()=>{var a=new FakeAction(ActionID.WideVolleyPvE){Available=true};NativeBardDefaults.Apply(a);StatusHelper.Statuses[StatusID.Barrage]=8;if(!a.CanUse(out _))throw new Exception("Barrage alone rejected");if(a.Config.AoeCount!=3||a.Config.StatusRefreshGcdCount!=0)throw new Exception("native AoE/proc policy changed");});
+ Check("BRD Wide Volley rejects without either proc",()=>{var a=new FakeAction(ActionID.WideVolleyPvE){Available=true};NativeBardDefaults.Apply(a);if(a.CanUse(out _))throw new Exception("no proc consumed");});
  Check("BRD planned hold keeps buffs but permits Empyreal",()=>{var b=Bard();b.Song=Song.WanderersMinuet;b.HoldBurst=true;b.PartyRaidBuffUp=true;b.BattleVoicePvE.Available=b.EmpyrealArrowPvE.Available=true;b.BattleVoicePvE.Cooldown.CurrentCharges=1;b.BattleVoicePvE.Cooldown.RecastTimeRemain=0;Eq(b.Weave(b.BurstShotPvE),ActionID.EmpyrealArrowPvE);});
  Check("BRD committed Finale precedes ready Empyreal",()=>{var b=Bard();b.Song=Song.WanderersMinuet;b.RadiantFinalePvE.Available=b.EmpyrealArrowPvE.Available=true;StatusHelper.Statuses[StatusID.BattleVoice]=18;Eq(b.Weave(b.BurstShotPvE),ActionID.RadiantFinalePvE);});
  Check("BRD committed Raging Strikes precedes ready Empyreal",()=>{var b=Bard();b.Song=Song.WanderersMinuet;b.HasBattleVoice=b.HasRadiantFinale=true;b.RagingStrikesPvE.Available=b.EmpyrealArrowPvE.Available=true;Eq(b.Weave(b.BurstShotPvE),ActionID.RagingStrikesPvE);});
@@ -179,6 +199,53 @@ public static class Scenarios {
  Check("MCH FRU padding suppresses GCD and oGCD",()=>{var m=Machinist();m.PaddingFatebreaker=true;Eq(m.GCD(),ActionID.None);Eq(m.OGCD(m.AirAnchorPvE),ActionID.None);});
  Check("MCH Wildfire handoff selects Full Metal and protects weave",()=>{var m=Machinist();m.HasFullMetalMachinist=true;m.HasWildfire=true;m.LastAction=ActionID.WildfirePvE;m.FullMetalFieldPvE.Available=true;Eq(m.GCD(),ActionID.FullMetalFieldPvE);Eq(m.OGCD(m.FullMetalFieldPvE),ActionID.None);});
  Check("MCH unavailable selected tool prevents Reassemble",()=>{var m=Machinist();m.AirAnchorPvE.Cooldown.CurrentCharges=0;m.AirAnchorPvE.Cooldown.RecastTimeRemain=10;Eq(m.OGCD(m.AirAnchorPvE),ActionID.None);});
+
+ // Upstream 58c0a2b5f: level and job-quest availability are distinct, and the level-sync
+ // Reassemble thresholds do not override our charge/dump/cleave policies.
+ foreach(var (name,drillLearned,drillLevel,bioLevel,anchorLevel,spreadMastery,count) in new[]{
+  ("Drill job quest locked",false,true,false,false,false,3),
+  ("synced below Drill",true,false,false,false,false,3),
+  ("Bioblaster before Air Anchor",true,true,true,false,false,3),
+  ("Air Anchor before Scattergun",true,true,true,true,false,5),
+  ("Scattergun before Chain Saw",true,true,true,true,true,4)})
+ {
+  foreach(var targets in new[]{count-1,count})
+   Check($"MCH {name}: {targets} spread targets",()=>{
+    var m=Machinist();m.DrillPvE.Info.Learned=drillLearned;m.DrillPvE.EnoughLevel=drillLevel;
+    m.BioblasterPvE.EnoughLevel=bioLevel;m.AirAnchorPvE.EnoughLevel=anchorLevel;
+    m.SpreadShotMasteryTrait.EnoughLevel=spreadMastery;m.ChainSawPvE.EnoughLevel=false;
+    m.SpreadShotPvE.Target.AffectedTargets=Enumerable.Range(1,targets).Select(i=>new IBattleChara(){GameObjectId=(ulong)i}).ToArray();
+    Eq(m.OGCD(m.SpreadShotPvE),targets==count?ActionID.ReassemblePvE:ActionID.None);
+   });
+ }
+ Check("MCH Chain Saw learned keeps Spread Shot out of Reassemble route",()=>{
+  var m=Machinist();m.SpreadShotPvE.Target.AffectedTargets=Enumerable.Range(1,6).Select(i=>new IBattleChara(){GameObjectId=(ulong)i}).ToArray();
+  Eq(m.OGCD(m.SpreadShotPvE),ActionID.None);
+ });
+ foreach(var unlocked in new[]{false,true})
+  Check($"MCH qualified level but Drill quest unlocked={unlocked}: Clean Shot fallback",()=>{
+   var m=Machinist();m.DrillPvE.Info.Learned=unlocked;m.DrillPvE.EnoughLevel=true;
+   Eq(m.OGCD(m.CleanShotPvE),unlocked?ActionID.None:ActionID.ReassemblePvE);
+  });
+ // Preserve the fork's bounded wait through the upstream quest-aware seam, using the actual base selector.
+ foreach(var (quest,elapsed,remaining,expected) in new[]{
+  (false,1f,9f,ActionID.DrillPvE),(true,1f,9f,ActionID.None),
+  (true,3f,7f,ActionID.DrillPvE),(true,0f,0f,ActionID.DrillPvE)})
+  Check($"MCH HC wait quest={quest} elapsed={elapsed} remain={remaining}",()=>{
+   var m=new Mch();m.LastAction=ActionID.HyperchargePvE;m.HeatBlastPvE.Info.Learned=quest;m.HeatBlastPvE.EnoughLevel=true;
+   m.HyperchargePvE.Cooldown.RecastTimeElapsed=elapsed;m.HyperchargePvE.Cooldown.RecastTimeRemain=remaining;
+   m.DrillPvE.Available=true;Eq(m.GCD(),expected);
+  });
+ // Deliberate divergence: retain the 3/6-target Crossbow model including actual selected-action checks.
+ foreach(var (upgraded,targets,expected) in new[]{
+  (false,2,ActionID.HeatBlastPvE),(false,3,ActionID.AutoCrossbowPvE),
+  (true,5,ActionID.BlazingShotPvE),(true,6,ActionID.AutoCrossbowPvE)})
+  Check($"MCH Crossbow upgraded={upgraded} targets={targets}",()=>{
+   var m=new Mch();m.IsOverheated=true;m.AutoCrossbowPvE.Available=true;m.BlazingShotPvE.Available=true;m.HeatBlastPvE.Available=true;
+   m.BlazingShotPvE.EnoughLevel=upgraded;m.DoubleCheckPvE.EnoughLevel=upgraded;m.CheckmatePvE.EnoughLevel=upgraded;
+   m.AutoCrossbowPvE.Target.AffectedTargets=Enumerable.Range(1,targets).Select(i=>new IBattleChara(){GameObjectId=(ulong)i}).ToArray();
+   Eq(m.GCD(),expected);
+  });
  Console.WriteLine($"RESULT {checks} passed, {failures} failed; native action/game boundary simulated");return failures==0?0:1;
  }
 }

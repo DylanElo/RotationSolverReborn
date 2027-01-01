@@ -20,14 +20,14 @@ class FakeCooldown {
  public bool WillHaveXCharges(int n,float seconds)=>CurrentCharges>=n||RecastTimeRemain<=seconds;
 }
 class FakeTarget { public IBattleChara? Target=new(); public IBattleChara[] AffectedTargets=[]; }
-class FakeInfo { public bool Learned=true,EnoughLevel=true; public Func<bool> Eligibility=()=>true; public bool BasicCheck(bool a,bool b,bool c,bool d)=>Learned&&Eligibility(); public bool EnoughLevelAndQuest()=>Learned; }
+class FakeInfo { public bool Learned=true,EnoughLevel=true; public Func<bool> Eligibility=()=>true; public bool BasicCheck(bool a,bool b,bool c,bool d)=>Learned&&Eligibility(); public bool EnoughLevelAndQuest()=>EnoughLevel&&Learned; }
 class FakeConfig {public float TimeToKill=0; public byte StatusRefreshGcdCount=2; public int AoeCount=1; public bool IsRestrictedDOT;}
 class ActionConfig : FakeConfig {}
 class FakeTargetInfo {public FakeTarget Resolved=new();public FakeTarget FindTarget(bool a,bool b,bool c,object? d)=>Resolved;}
 class FakeSetting { public StatusID[]? TargetStatusProvide,StatusNeed,StatusProvide; public Func<ActionConfig>? CreateConfig; public uint UnlockedByQuestID; public Func<IBattleChara,bool> CanTarget=t=>true; }
 class FakeAction : IBaseAction {
  public ActionID ID {get;} public FakeCooldown Cooldown {get;}=new(); public FakeTarget Target {get;}=new();
- public FakeInfo Info=new(); public FakeSetting Setting {get;set;}=new(); public FakeConfig Config {get;set;}=new();public FakeTargetInfo TargetInfo=new();public bool EnoughLevel=true,IsEnabled=true,Available,ThrowOnUse;
+ public FakeInfo Info=new(); public FakeSetting Setting {get;set;}=new(); public FakeConfig Config {get;set;}=new();public FakeTargetInfo TargetInfo=new();public bool EnoughLevel {get=>Info.EnoughLevel;set=>Info.EnoughLevel=value;} public bool IsEnabled=true,Available,ThrowOnUse;
  public Func<bool,bool>? StatusCheck;
  public IBattleChara[]? NativeCandidates;
  public FakeAction(ActionID id){ID=id;Info.Eligibility=()=>IsEnabled&&EnoughLevel;Setting.TargetStatusProvide=id switch {ActionID.IronJawsPvE=>[StatusID.Stormbite,StatusID.Windbite,StatusID.CausticBite,StatusID.VenomousBite],ActionID.StormbitePvE=>[StatusID.Stormbite],ActionID.CausticBitePvE=>[StatusID.CausticBite],ActionID.WindbitePvE=>[StatusID.Windbite],ActionID.VenomousBitePvE=>[StatusID.VenomousBite],_=>null};}
@@ -57,7 +57,7 @@ static class StatusHelper {
 enum MCHSyncPlusWildfireWeave { EveryBurst, Other }
 class Boundary {
  // ACTIONS
- public FakeInfo HotShotMasteryTrait=new(),SpreadShotMasteryTrait=new();
+ public FakeInfo HotShotMasteryTrait=new(),SpreadShotMasteryTrait=new(),MinstrelsCodaTrait=new();
  public bool PaddingFatebreaker,HasBarrage,HasHawksEye,HasRagingStrikes,HasBattleVoice,HasRadiantFinale,IsBurst=true,LongPlannedHold,DOTBoss;
  public bool HasReassembled,IsOverheated,ShouldSpendRemainingReassemble,ShouldHoldFlexibleResources,ShouldHoldReassembleForBuffs;
  public bool HasFullMetalMachinist,HasWildfire,ShouldCommitPersonalBurst,ShouldUseBarrelOnCooldown,ShouldHoldBarrel,ShouldUseWildfire;
