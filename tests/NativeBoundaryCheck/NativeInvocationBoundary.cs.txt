@@ -119,7 +119,7 @@ internal static unsafe partial class ActionQueueManager
     private static bool CanInterceptAction(FakeAction _) => CooldownAllowed;
     private static bool BlackListedInterceptActionsContains(ActionID _) => Blacklisted;
     private static void HandleInterceptedAction(FakeAction a,uint id,CommandTarget? target) => Queued++;
-    internal static bool Invoke() { ActionManager manager=new(){LastUsedActionSequence=123}; return UseActionDetour(&manager,1,100,0xA001,7,0,0,null); }
+    internal static bool Invoke(uint actionId=100) { ActionManager manager=new(){LastUsedActionSequence=123}; return UseActionDetour(&manager,1,actionId,0xA001,7,0,0,null); }
     internal static bool InvokeLocation() { ActionManager manager=new(){LastUsedActionSequence=123}; Vector3 loc=default; return UseActionLocationDetour(&manager,1,100,0xA001,&loc,7,0); }
     internal static void Reset()
     {
@@ -199,6 +199,34 @@ public static class InvocationScenarios
         Case("location native throw cannot escape or repeat",()=>{
             ActionQueueManager.ThrowLocationAt=1;
             Req(!ActionQueueManager.InvokeLocation()&&ActionQueueManager.LocationCalls==1,"location original failure escaped or repeated");
+        });
+        Case("pre-original fault with broken error logger still allows one original fallback",()=>{
+            Service.ThrowAdjustmentAt=1;PluginLog.ThrowErrors=true;
+            Req(ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1,"broken diagnostic prevented ordinary pre-original fallback");
+        });
+        Case("native false with changed sequence remains native false and unchanged observer policy",()=>{
+            ActionQueueManager.NativeResult=false;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1&&DataCenter.Weaves.Requests==0,"contradictory sequence altered existing acceptance policy");
+        });
+        Case("special-action bypass original fault is not retried",()=>{
+            ActionQueueManager.ThrowOriginalAt=1;
+            Req(!ActionQueueManager.Invoke(7419)&&ActionQueueManager.OriginalCalls==1&&ActionQueueManager.Queued==0,"special route retried original");
+        });
+        Case("insufficient level passing original fault is not retried",()=>{
+            RSCommands.CurrentAction=null;ActionExtensions.Match!.EnoughLevel=false;ActionQueueManager.ThrowOriginalAt=1;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1&&ActionQueueManager.Queued==0,"level route retried original");
+        });
+        Case("cooldown unavailable passing original fault is not retried",()=>{
+            RSCommands.CurrentAction=null;ActionQueueManager.CooldownAllowed=false;ActionQueueManager.ThrowOriginalAt=1;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1&&ActionQueueManager.Queued==0,"cooldown route retried original");
+        });
+        Case("non-intercepted matched-action native fault is not retried",()=>{
+            RSCommands.CurrentAction=null;ActionExtensions.Match!.IsIntercepted=false;ActionQueueManager.ThrowOriginalAt=1;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1&&ActionQueueManager.Queued==0,"non-intercepted route retried original");
+        });
+        Case("ordinary fallthrough when no intercept applies native fault is not retried",()=>{
+            RSCommands.CurrentAction=null;ActionQueueManager.InterceptAllowed=false;ActionQueueManager.ThrowOriginalAt=1;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==1&&ActionQueueManager.Queued==0,"ordinary fallthrough retried original");
         });
         Console.WriteLine($"Native invocation exception boundary: {pass} pass, {fail} fail (actual detour/original/observer source, simulated routes and native delegates)");
         return fail==0?0:1;
