@@ -326,8 +326,8 @@ public class VPR_Reborn : ViperRotation
 	#region GCD Logic
 	protected override bool GeneralGCD(out IAction? act)
 	{
-		if (AbilityPrio2 &&
-			!NoAbilityReady)
+		// A pending follow-up must not hold the next GCD if the shared budget cannot admit it.
+		if (AbilityPrio2 && !DataCenter.NonUtilityWeaveBlocked && !NoAbilityReady)
 		{
 			if ((UFGhosting || (!UFGhosting && NoAbilityReady)) && !HasHostilesInRange && TryUseUncoiledFury(out act))
 			{

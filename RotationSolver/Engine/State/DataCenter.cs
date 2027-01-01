@@ -455,6 +455,7 @@ internal static partial class DataCenter
 	internal static bool BMRUtilityGcdHold { get; set; }
 	internal static bool BMRUtilityAbilityHold { get; set; }
 	private static int ReservedBmrUtilitySlots => BMRUtilityAbilityHold ? 2 : BMRReservedUtilityActions.Count;
+	internal static bool NonUtilityWeaveBlocked => WeaveCapActive && Weaves.ShouldBlock(false, false, ReservedBmrUtilitySlots);
 
 	internal static bool IsBlockedByWeaveLimit(IAction action)
 		=> WeaveCapActive && ((BMRUtilityGcdHold && !Weaves.Exhausted && action is IBaseAction held && held.Info.IsRealGCD)
