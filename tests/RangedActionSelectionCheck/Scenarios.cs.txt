@@ -1,11 +1,35 @@
 public static class Scenarios {
  static int checks,failures;
- static void Check(string name,Action test){try{StatusHelper.Statuses.Clear();DataCenter.IsInFRU=false;DataCenter.DefaultGCDRemain=0;DataCenter.AverageTTK=1000;test();checks++;Console.WriteLine("PASS "+name);}catch(Exception e){failures++;Console.WriteLine("FAIL "+name+": "+e.Message);}}
+ static void Check(string name,Action test){try{StatusHelper.Statuses.Clear();DataCenter.IsInFRU=false;DataCenter.IsInDMU=false;DataCenter.DefaultGCDRemain=0;DataCenter.DefaultGCDTotal=2.5f;DataCenter.AverageTTK=1000;test();checks++;Console.WriteLine("PASS "+name);}catch(Exception e){failures++;Console.WriteLine("FAIL "+name+": "+e.Message);}}
  static void Eq(IAction? actual,ActionID expected){if((actual?.ID??ActionID.None)!=expected)throw new Exception($"expected {expected}, selected {actual?.ID.ToString()??"none"}");}
  static Brd Bard(){IActionHelper.LastWasGcd=false;var b=new Brd();b.BurstShotPvE.Available=true;b.ApexArrowPvE.Available=true;b.SoulVoice=100;b.BattleVoicePvE.Cooldown.CurrentCharges=0;b.BattleVoicePvE.Cooldown.RecastTimeRemain=50;return b;}
  static Sync Machinist(){var m=new Sync();m.AirAnchorPvE.Available=true;m.ChainSawPvE.Available=true;m.ReassemblePvE.Available=true;m.ReassemblePvE.Cooldown.MaxCharges=2;m.ReassemblePvE.Cooldown.CurrentCharges=1;m.AirAnchorPvE.Target.Target=m.CurrentTarget;m.AllHostileTargets.Add(m.CurrentTarget!);m.AllHostileTargets.Add(new(){GameObjectId=2,Position=new(0,0,12)});m.HeatedSplitShotPvE.Available=true;m.ReassemblePvE.Cooldown.RecastTimeRemain=30;m.DrillPvE.Cooldown.CurrentCharges=0;m.DrillPvE.Cooldown.MaxCharges=2;m.DrillPvE.Cooldown.RecastTimeRemain=40;m.ChainSawPvE.Target.AffectedTargets=m.AllHostileTargets.ToArray();m.ChainSawPvE.TargetInfo.Resolved=m.ChainSawPvE.Target;return m;}
  static void Snapshot(Brd b,float ttk){b.SoulVoice=0;b.ApexArrowPvE.Available=false;b.CurrentTarget!.TTK=ttk;b.CurrentTarget.Statuses[StatusID.Stormbite]=20;b.CurrentTarget.Statuses[StatusID.CausticBite]=20;b.AllHostileTargets.Add(b.CurrentTarget);b._dots[1]=(20,1.4f);b.IronJawsPvE.Target.Target=b.CurrentTarget;b.IronJawsPvE.Setting.TargetStatusProvide=[StatusID.Stormbite,StatusID.CausticBite];b.IronJawsPvE.Available=true;b.IronJawsPvE.StatusCheck=skip=>skip;b.Buffs.Add(new(){Name="Synthetic",Ids=[StatusID.BattleVoice]});StatusHelper.Statuses[StatusID.BattleVoice]=2;}
  public static int Run(){
+ static Brd DmuP1Apex(float downtime,float returnIn=float.MaxValue,bool active=true){
+  var b=Bard();DataCenter.IsInDMU=true;b.BMRActive=active;b.CurrentTarget!.BaseId=0x4C30;b.ApexArrowPvE.Target.Target=b.CurrentTarget;b.BMRDowntimeIn=downtime;b.BMRDowntimeEndIn=returnIn;return b;
+ }
+ // Retrospective BMR ETA at Apex effect, not captured pre-decision; replay as boundary fixtures at zero queue lead.
+ foreach(var (time,eta) in new[]{("00:10:48",1.882f),("00:19:10",2.154f),("00:25:05",2.507f),("00:31:19",2.337f),("00:55:17",2.169f)})
+  Check("BRD DMU P1 lost combo ETA proxy "+time,()=>{var b=DmuP1Apex(eta);Eq(b.GCD(),ActionID.BurstShotPvE);});
+ foreach(var eta in new[]{4.39f,4.80f,4.96f,7.20f})
+  Check("BRD DMU P1 successful combo ETA proxy "+eta,()=>{var b=DmuP1Apex(eta);Eq(b.GCD(),ActionID.ApexArrowPvE);});
+ Check("BRD DMU P1 queued lead defers at 3.5s",()=>{var b=DmuP1Apex(3.5f);DataCenter.DefaultGCDRemain=.6f;Eq(b.GCD(),ActionID.BurstShotPvE);});
+ Check("BRD DMU P1 short known return permits existing desire",()=>{var b=DmuP1Apex(1.8f,5f);Eq(b.GCD(),ActionID.ApexArrowPvE);});
+ Check("BRD DMU P1 known return after entitlement defers",()=>{var b=DmuP1Apex(2f,14f);Eq(b.GCD(),ActionID.BurstShotPvE);});
+ Check("BRD DMU P1 level without Blast does not defer",()=>{var b=DmuP1Apex(2f);b.BlastArrowPvE.EnoughLevel=false;Eq(b.GCD(),ActionID.ApexArrowPvE);});
+ Check("BRD DMU P1 sub80 not a pair",()=>{var b=DmuP1Apex(2f);b.SoulVoice=79;b.SoulVoiceConfig=79;Eq(b.GCD(),ActionID.ApexArrowPvE);});
+ Check("BRD existing native Blast entitlement remains authority",()=>{var b=DmuP1Apex(1.9f);b.BlastArrowPvEReady=true;b.BlastArrowPvE.Available=true;Eq(b.GCD(),ActionID.BlastArrowPvE);});
+ Check("BRD existing native Blast unavailable does not start another Apex",()=>{var b=DmuP1Apex(4.4f);b.BlastArrowPvEReady=true;b.BlastArrowPvE.Available=false;Eq(b.GCD(),ActionID.BurstShotPvE);});
+ Check("BRD DMU P1 forecast disabled or unavailable falls back",()=>{var b=DmuP1Apex(2f,active:false);Eq(b.GCD(),ActionID.ApexArrowPvE);});
+ foreach(var eta in new[]{float.NaN,-.1f,float.MaxValue})
+  Check("BRD DMU P1 unknown ETA fallback "+eta,()=>{var b=DmuP1Apex(eta);Eq(b.GCD(),ActionID.ApexArrowPvE);});
+ Check("BRD DMU P2 at W8 marker state no P1 hold",()=>{var b=DmuP1Apex(2f);b.CurrentTarget!.BaseId=0x4C32;Eq(b.GCD(),ActionID.ApexArrowPvE);});
+ Check("BRD resolved actor P2 differs from current P1",()=>{var b=DmuP1Apex(2f);b.ApexArrowPvE.Target.Target=new(){BaseId=0x4C32,GameObjectId=2};Eq(b.GCD(),ActionID.ApexArrowPvE);});
+ Check("BRD final-kill dump keeps precedence",()=>{var b=DmuP1Apex(2f);b.CurrentTarget!.BaseId=0x4C37;b.FinalKillIn=3f;Eq(b.GCD(),ActionID.ApexArrowPvE);});
+ Check("BRD native Apex rejected preserves filler",()=>{var b=DmuP1Apex(2f);b.ApexArrowPvE.Available=false;Eq(b.GCD(),ActionID.BurstShotPvE);});
+ Check("BRD unchanged FRU",()=>{var b=DmuP1Apex(2f);DataCenter.IsInDMU=false;DataCenter.IsInFRU=true;b.CurrentTarget!.BaseId=0x459B;Eq(b.GCD(),ActionID.ApexArrowPvE);});
+ Check("BRD prediction recomputed after deferral, no candidate commitment",()=>{var b=DmuP1Apex(2f);Eq(b.GCD(),ActionID.BurstShotPvE);b.BMRDowntimeIn=4.4f;Eq(b.GCD(),ActionID.ApexArrowPvE);b.BMRDowntimeIn=2f;Eq(b.GCD(),ActionID.BurstShotPvE);});
  static Brd SongReserve(){var b=Bard();DataCenter.IsInFRU=true;b.CurrentTarget!.BaseId=0x459B;b.Song=Song.WanderersMinuet;b.BMRDowntimeIn=1.3f;b.BMRDowntimeEndIn=46;b.MagesBalladPvE.Available=true;b.EmpyrealArrowPvE.Available=true;return b;}
  Check("BRD actual P1 song reservation permits first filler",()=>{var b=SongReserve();IActionHelper.LastWasGcd=true;Eq(b.Weave(b.BurstShotPvE),ActionID.EmpyrealArrowPvE);});
  Check("BRD actual P1 song reservation protects second weave",()=>{var b=SongReserve();Eq(b.Weave(b.BurstShotPvE),ActionID.None);});

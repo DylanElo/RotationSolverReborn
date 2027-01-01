@@ -13,12 +13,12 @@ internal static class BardApexPolicyCheck
 	public static void Run(Timeline timeline)
 	{
 		var checks = 0;
-		PolicyRotation Reset(byte soul = 100, bool hold = false, float plannedIn = 0f, bool final = false)
+		PolicyRotation Reset(byte soul = 100, bool hold = false, float plannedIn = 0f, bool final = false, uint? oid = null)
 		{
 			var fixture = timeline with
 			{
 				Duration = 1000,
-				Actors = [new("boss", final ? 0x45AFu : 0x45A9u, "boss", [[0f, 1000f]], [[0f, 1f]], [[0f, 100f, 110f]], null)],
+				Actors = [new("boss", oid ?? (final ? 0x45AFu : 0x45A9u), "boss", [[0f, 1000f]], [[0f, 1f]], [[0f, 100f, 110f]], null)],
 				PartyBuffs = [], PlayerDebuffs = [], EnemyDebuffs = [], LoggedCasts = [], EnemyCasts = [],
 				PlayerTarget = [], PlayerPos = [[0f, 100f, 100f]], PlanWindows = [],
 			};
@@ -102,6 +102,37 @@ internal static class BardApexPolicyCheck
 		var finalBoundary = Reset(100, true, 999f, final: true);
 		Game.ForecastOverride = (.55f, 80f);
 		Require(finalBoundary, true, "final-kill dumping retains priority over the long-hold boundary guard");
+		// Real P1 loss/success estimates from Jan 2 audit. These are retrospective estimates
+		// at the Apex effect, not recovered pre-decision forecasts; replay only as fixture boundaries.
+		PolicyRotation Dmu(float downtime, float returnIn = float.MaxValue, uint oid = 0x4C30u)
+		{
+			var rotation = Reset(oid: oid);
+			Game.Cooldown(BattleVoicePvE).FullAt = Game.Now + 50f;
+			Game.ForecastOverride = (downtime, returnIn);
+			return rotation;
+		}
+		foreach (var (time, eta) in new[] { ("00:10:48", 1.882f), ("00:19:10", 2.154f),
+			("00:25:05", 2.507f), ("00:31:19", 2.337f), ("00:55:17", 2.169f) })
+			Require(Dmu(eta), false, $"DMU observed lost combo ETA proxy {time}");
+		foreach (var eta in new[] { 4.39f, 4.80f, 4.96f, 7.20f })
+			Require(Dmu(eta), true, $"DMU observed successful combo ETA proxy {eta}");
+		Require(Dmu(2f, 5f), true, "known short return fits entitlement");
+		Require(Dmu(2f, 14f), false, "known long return cannot fit pair");
+		foreach (var eta in new[] { float.NaN, -0.1f, float.MaxValue })
+			Require(Dmu(eta), true, $"DMU unknown ETA preserves policy {eta}");
+		var withoutBlast = Dmu(2f);
+		Game.Level = 80;
+		Require(withoutBlast, true, "synced80 Apex has no Blast trait, no paired payload guard");
+		var withBlast = Dmu(2f);
+		Game.Level = 86;
+		Require(withBlast, false, "synced86 Apex has Blast trait");
+		Require(Dmu(2f, oid: 0x4C32u), true, "P2 W8 unrelated to P1 deadline");
+		var changingForecast = Dmu(2f);
+		Require(changingForecast, false, "initial defer does not consume resource");
+		Game.ForecastOverride = (4.4f, float.MaxValue);
+		Require(changingForecast, true, "new snapshot releases previous defer");
+		Game.ForecastOverride = (2f, float.MaxValue);
+		Require(changingForecast, false, "proposal does not create a confirmed entitlement");
 		Console.WriteLine($"BRD Apex policy: {checks} stateful selector checks passed.");
 	}
 
