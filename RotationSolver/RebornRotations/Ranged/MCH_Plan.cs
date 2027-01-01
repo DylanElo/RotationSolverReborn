@@ -39,8 +39,11 @@ public sealed class MCH_Plan : MCH_SyncPlus
 	/// </summary>
 	private bool _planSeen;
 
-	/// <summary>Stands in for the next window while the plan is active but BossMod shows none (treated like a far-off window).</summary>
-	private static readonly MCHPlanWindow NextPhaseWindow = new(999f, 1019f, false);
+	/// <summary>
+	/// The active plan's next window is hidden. The legacy numeric fields remain for existing resource/CT Barrel
+	/// preparation consumers; burst admission must never treat this sentinel as a recovery horizon.
+	/// </summary>
+	private static readonly MCHPlanWindow NextPhaseWindow = new(999f, 1019f, false, MCHPlanWindowKind.Hidden);
 
 	/// <summary>Planned Burst entries, refreshed once a second, with times corrected for the age of the poll.</summary>
 	private IEnumerable<MCHPlanWindow> Windows
@@ -80,6 +83,7 @@ public sealed class MCH_Plan : MCH_SyncPlus
 				{
 					// No answer is not the same as a hidden window: play without a plan until BossMod answers again.
 					_windows = [];
+					_windowEnd = _potionWindowEnd = DateTime.MinValue;
 					_planSeen = false;
 				}
 			}
@@ -109,7 +113,7 @@ public sealed class MCH_Plan : MCH_SyncPlus
 		}
 	}
 
-	private bool JustAfterWindow => DateTime.Now < _windowEnd.AddSeconds(LatePotionGrace);
+	private bool JustAfterWindow => MCHPlanScheduler.InPreviousWindowGrace(DateTime.Now, _windowEnd, LatePotionGrace);
 
 	/// <summary>Live raid buffs, or the window itself when there are none to wait for. See MCHPlanScheduler.BurstLive.</summary>
 	private bool BurstLive(MCHPlanWindow window)
@@ -132,7 +136,13 @@ public sealed class MCH_Plan : MCH_SyncPlus
 			SecondsInPartyBurst,
 			OverlapWait,
 			JustAfterWindow,
-			!waitsForParty || SignificantPartyBurstActive));
+			!waitsForParty || SignificantPartyBurstActive,
+			window.Kind,
+			ShortestActivePartyBuffRemaining,
+			MCHPlanScheduler.RecoveryRecast(WildfirePvE.EnoughLevel && WildfirePvE.IsEnabled,
+				WildfirePvE.AdjustedID == WildfirePvE.ID && WildfirePvE.Cooldown.HasOneCharge, WildfirePvE.Cooldown.RecastTimeOneChargeRaw),
+			MCHPlanScheduler.RecoveryRecast(BarrelStabilizerPvE.EnoughLevel && BarrelStabilizerPvE.IsEnabled,
+				BarrelStabilizerPvE.AdjustedID == BarrelStabilizerPvE.ID && BarrelStabilizerPvE.Cooldown.HasOneCharge, BarrelStabilizerPvE.Cooldown.RecastTimeOneChargeRaw)));
 	}
 
 	// FRU P4, 31 Dec 14:29:54: a paid capped-Heat Hypercharge was selected 2.2s after the
@@ -208,7 +218,9 @@ public sealed class MCH_Plan : MCH_SyncPlus
 		=> CurrentWindow is { } window ? Math.Max(0f, window.StartIn) : base.BarrelPreparationIn;
 }
 
-internal readonly record struct MCHPlanWindow(float StartIn, float EndIn, bool Potion);
+internal enum MCHPlanWindowKind { Reported, Hidden }
+
+internal readonly record struct MCHPlanWindow(float StartIn, float EndIn, bool Potion, MCHPlanWindowKind Kind = MCHPlanWindowKind.Reported);
 
 internal readonly record struct MCHPlanSnapshot(
 	bool AutoBurst,
@@ -222,7 +234,11 @@ internal readonly record struct MCHPlanSnapshot(
 	float SecondsInBurst = 0f,
 	float OverlapWait = 0f,
 	bool JustAfterWindow = false,
-	bool PartyBurstStarted = true);
+	bool PartyBurstStarted = true,
+	MCHPlanWindowKind WindowKind = MCHPlanWindowKind.Reported,
+	float FullBuffRemaining = float.NaN,
+	float WildfireRecovery = float.NaN,
+	float BarrelRecovery = float.NaN);
 
 /// <summary>The plan-driven burst decision, as one pure function over a snapshot.</summary>
 internal static class MCHPlanScheduler
@@ -280,6 +296,25 @@ internal static class MCHPlanScheduler
 		=> window is { Potion: true } w && IsOpen(w.StartIn, w.EndIn, liveRaidBuffs) || liveRaidBuffs && inLateGrace ? true
 			: window is null ? null : false;
 
+	internal static bool InPreviousWindowGrace(DateTime now, DateTime previousOpenedWindowEnd, float grace)
+		=> previousOpenedWindowEnd != DateTime.MinValue
+			&& now >= previousOpenedWindowEnd && (now - previousOpenedWindowEnd).TotalSeconds < grace;
+
+	// A missing/invalid native recast is not permission to spend. A disabled/unsynced action is
+	// irrelevant to recovery. A transformed action (e.g. Detonator) or unavailable original charge cannot prove recovery.
+	internal static float RecoveryRecast(bool relevant, bool originalActionReady, float recast)
+		=> !relevant ? 0f : originalActionReady && recast is > 0f and < float.MaxValue ? recast : float.NaN;
+
+	private static bool HasReportedOpening(MCHPlanSnapshot s)
+		=> s.WindowKind == MCHPlanWindowKind.Reported && float.IsFinite(s.WindowStartIn) && s.WindowStartIn < float.MaxValue;
+
+	internal static bool HasExtraRecoveryArithmetic(MCHPlanSnapshot s)
+		=> HasReportedOpening(s)
+			&& s.WildfireRecovery is >= 0f and < float.MaxValue
+			&& s.BarrelRecovery is >= 0f and < float.MaxValue
+			&& Math.Max(s.WildfireRecovery, s.BarrelRecovery) > 0f
+			&& Math.Max(s.WildfireRecovery, s.BarrelRecovery) <= s.WindowStartIn - WindowSlide;
+
 	internal static MCHSyncPlusDecision Evaluate(MCHPlanSnapshot s)
 	{
 		if (!s.AutoBurst) return new(MCHSyncPlusBurstGate.Free, MCHSyncPlusResourcePlan.Spend, "burst is off");
@@ -297,23 +332,46 @@ internal static class MCHPlanScheduler
 		// burst at 10:42) bank until the window opens, and the overlap wait counts from the opening, not the first buff.
 		// The window opens 8s early only once the party's burst has started (BRD Plan's rule): a lone early buff
 		// let the wait run out 2s before the planned start, and Wildfire went before the rest of the party.
+		var reportedOpening = HasReportedOpening(s);
+		var nearOpening = reportedOpening && s.WindowStartIn <= WindowSlide;
 		if (s.LiveRaidBuffs)
 		{
+			// A full observed overlap may pull a window forward beyond the ordinary slide only
+			// when those actual buffs still reach its authored opening. The hidden-phase sentinel,
+			// unknown duration and distant early buffs do not establish that this is the same burst.
+			var fullOverlap = !nearOpening && reportedOpening && s.AllRaidBuffs
+				&& s.FullBuffRemaining is > 0f and < float.MaxValue && s.FullBuffRemaining > s.WindowStartIn;
+			var extraRecoveryFits = !nearOpening && !fullOverlap && !s.JustAfterWindow && HasExtraRecoveryArithmetic(s);
+			// Recovery arithmetic is not a paired dispatch. Once Barrel is pressed, the next selector
+			// frame must not guess that its unavailable charge belongs to a new optional burst.
+			// MchPlanRecoveryLease defines the receipt-bound continuation contract; native dispatch
+			// ownership/provenance is not yet supplied. Fail closed on optional paired entry.
+			var pairedExtra = extraRecoveryFits && s.WildfireRecovery > 0f && s.BarrelRecovery > 0f;
+			if (pairedExtra)
+				return new(MCHSyncPlusBurstGate.Hold, MCHSyncPlusResourcePlan.Spend,
+					"extra burst awaits dispatch-scoped recovery lease");
+			var extraBurst = extraRecoveryFits; // only one relevant irreversible action (e.g. unsynced Barrel)
+			if (!nearOpening && !fullOverlap && !s.JustAfterWindow && !extraBurst)
+				return new(MCHSyncPlusBurstGate.Hold, MCHSyncPlusResourcePlan.Spend,
+					reportedOpening ? "early raid buffs; irreversible burst cannot recover for authored opening" : "next authored opening is hidden");
+			if (fullOverlap)
+				return new(MCHSyncPlusBurstGate.Commit, MCHSyncPlusResourcePlan.Spend, "full live raid buffs overlap the authored opening");
+
 			var opening = s.PartyBurstStarted ? WindowSlide : 0f;
 			// Negative until the window opens; the time left before it then counts as part of the wait.
 			var sinceOpening = opening - s.WindowStartIn;
-			var secondsIn = s.JustAfterWindow ? s.SecondsInBurst : Math.Min(s.SecondsInBurst, sinceOpening);
+			var secondsIn = s.JustAfterWindow || extraBurst ? s.SecondsInBurst : Math.Min(s.SecondsInBurst, sinceOpening);
 			var remainingWait = Math.Max(0f, s.OverlapWait - secondsIn);
 			var noTimeToWait = s.DowntimeIn is >= 0f and < float.MaxValue && remainingWait + s.PayloadWindow > s.DowntimeIn;
-			if (!s.JustAfterWindow && sinceOpening < 0f && !s.AllRaidBuffs && !noTimeToWait)
+			if (!s.JustAfterWindow && !extraBurst && sinceOpening < 0f && !s.AllRaidBuffs && !noTimeToWait)
 				return new(MCHSyncPlusBurstGate.Hold, MCHSyncPlusResourcePlan.Bank, $"raid buffs early; planned window in {s.WindowStartIn:F1}s");
 			return s.AllRaidBuffs || remainingWait <= 0f || noTimeToWait
-				? new(MCHSyncPlusBurstGate.Commit, MCHSyncPlusResourcePlan.Spend, "raid buffs are up")
+				? new(MCHSyncPlusBurstGate.Commit, MCHSyncPlusResourcePlan.Spend, extraBurst ? "extra burst recovers before next authored opening" : "raid buffs are up")
 				: new(MCHSyncPlusBurstGate.Hold, MCHSyncPlusResourcePlan.Bank, "waiting for the rest of the raid buffs");
 		}
-		if (s.WindowStartIn <= WindowSlide)
+		if (nearOpening)
 			return new(MCHSyncPlusBurstGate.Hold, MCHSyncPlusResourcePlan.Bank,
 				s.WindowStartIn > 0f ? $"planned window in {s.WindowStartIn:F1}s" : "planned window open; waiting for raid buffs");
-		return new(MCHSyncPlusBurstGate.Hold, MCHSyncPlusResourcePlan.Spend, $"saving Wildfire for the planned window in {s.WindowStartIn:F0}s");
+		return new(MCHSyncPlusBurstGate.Hold, MCHSyncPlusResourcePlan.Spend, reportedOpening ? $"saving Wildfire for the planned window in {s.WindowStartIn:F0}s" : "next authored opening is hidden");
 	}
 }

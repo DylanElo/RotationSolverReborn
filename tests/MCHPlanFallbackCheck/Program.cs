@@ -38,7 +38,7 @@ string Member(CompilationUnitSyntax source, string owner, string name)
 }
 // Compile the whole plan, its real cached dispatcher and final Wildfire gate. Only external state is faked.
 var planClass = plan.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == "MCH_Plan").WithAttributeLists(default).ToString().Replace("public sealed class", "sealed class");
-var production = planClass + string.Join("\n", new[] { "MCHPlanWindow", "MCHPlanSnapshot", "MCHPlanScheduler" }.Select(n => Type(plan, n)))
+var production = planClass + string.Join("\n", new[] { "MCHPlanWindowKind", "MCHPlanWindow", "MCHPlanSnapshot", "MCHPlanScheduler" }.Select(n => Type(plan, n)))
     + string.Join("\n", new[] { "MCHSyncPlusPlan", "MCHSyncPlusBurstGate", "MCHSyncPlusResourcePlan", "MCHSyncPlusDowntimeAction", "MCHSyncPlusDecision", "MCHSyncPlusSnapshot", "MCHSyncPlusScheduler" }.Select(n => Type(sync, n)));
 var methods = string.Join("\n", new[] { "Decision", "SynchronizePartyBurst", "SignificantPartyBurstActive", "WaitsForPartyBuffs", "PlanWaitsForPartyBuffs", "TimelineAvailable", "ShouldUseWildfire", "ShouldCommitPersonalBurst", "ShouldUseBarrelOnCooldown", "PrepareBarrelBeforeRelativity", "FinalKillDecision", "LimitBuffWait", "_buffWaitStartedAt", "BuffWaitInterruptionSeconds", "FinalKillWithin", "FinalKillOnSchedulerTarget", "FinalKillDumpWindow", "FinalWildfireMinimum" }.Select(n => Member(sync, "MCH_SyncPlus", n)));
 var policy = "static class MCHSyncPlusPolicy {" + string.Join("\n", new[] { "ShouldUseWildfire", "StableDecisionReason", "BarrelOnCooldownPhase", "ShouldUseDowntimeBarrel", "IsSignificantPartyBurst" }.Select(n => Member(sync, "MCHSyncPlusPolicy", n))) + "}"

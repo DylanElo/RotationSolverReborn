@@ -192,6 +192,53 @@ static class Scenarios {
   BMRPlan_IPCSubscriber.Entries=[Burst(0)];
   Check("reconnect sequence accepts recovered open plan",Poll(reconnect,7)!=null&&(bool)Field(reconnect,"_planSeen"));
 
+  var premature=New(false,Burst(80));
+  premature.PartyBurstActive=true;premature.FullPartyBurstActive=false;
+  premature.BMRActive=true;premature.DowntimeIn=45;
+  Check("future known plan 80s, partial buff, downtime45: irreversible burst cannot recover",!premature.CommitAllowed());
+  Check("future known plan 80s, partial buff, downtime45: flexible gauge can still spend",premature.Probe().Resources==MCHSyncPlusResourcePlan.Spend);
+
+  MCH_Plan FullEarly(float start, float remaining=float.NaN) {
+   var p=New(false,Burst(start));p.PartyBurstActive=p.FullPartyBurstActive=true;
+   p.ShortestActivePartyBuffRemaining=remaining;return p;
+  }
+  Check("recovery arithmetic without causal dispatch ownership does not admit extra burst",!FullEarly(135).CommitAllowed());
+  Check("qualifying paired recovery explicitly waits for receipt-bound ownership",FullEarly(135).Probe().Reason=="extra burst awaits dispatch-scoped recovery lease");
+  Check("earliest slide prevents extra burst when recasts recover too late",!FullEarly(125).CommitAllowed());
+  var longBarrel=FullEarly(135);longBarrel.BarrelStabilizerPvE.Cooldown.RecastTimeOneChargeRaw=130;
+  Check("actual Barrel recovery prevents proposal",!longBarrel.CommitAllowed() && longBarrel.Probe().Reason!="extra burst awaits dispatch-scoped recovery lease");
+  var detonator=FullEarly(135);detonator.WildfirePvE.OverrideAdjustedID=999;
+  detonator.WildfirePvE.Cooldown.RecastTimeOneChargeRaw=1;
+  Check("adjusted Detonator recast is not Wildfire recovery",!detonator.CommitAllowed() && detonator.Probe().Reason!="extra burst awaits dispatch-scoped recovery lease");
+  var barrelNotReady=FullEarly(135);barrelNotReady.BarrelStabilizerPvE.Cooldown.HasOneCharge=false;
+  Check("unready relevant Barrel cannot establish extra burst recovery",!barrelNotReady.CommitAllowed() && barrelNotReady.Probe().Reason!="extra burst awaits dispatch-scoped recovery lease");
+  var lowLevel=FullEarly(135);lowLevel.BarrelStabilizerPvE.EnoughLevel=false;lowLevel.BarrelStabilizerPvE.Cooldown.HasOneCharge=false;
+  Check("unsynced Barrel is irrelevant to extra recovery",lowLevel.CommitAllowed());
+  Check("actual full live buff overlap reaches opening",FullEarly(12,15).CommitAllowed());
+  Check("unknown full buff duration cannot imply overlap",!FullEarly(12).CommitAllowed());
+  var hidden=New(false,Burst(60));Poll(hidden,0);
+  BMRPlan_IPCSubscriber.Entries=[];Poll(hidden,1);
+  hidden.PartyBurstActive=hidden.FullPartyBurstActive=true;hidden.EncounterTime++;
+  Check("seen plan with hidden next phase cannot admit extra burst",!hidden.CommitAllowed());
+  Check("hidden plan still preserves CT preparation compatibility", (float?)typeof(MCH_Plan).GetProperty("BarrelPreparationIn",Private)!.GetValue(hidden)==999f);
+  typeof(MCH_Plan).GetField("_windowEnd",Private)!.SetValue(hidden,DateTime.Now.AddSeconds(-2));
+  hidden.EncounterTime++;
+  Check("hidden plan honors actual late previous-window grace",hidden.CommitAllowed());
+  var activeWindow=New(false,Burst(-1));
+  activeWindow.PartyBurstActive=true;activeWindow.FullPartyBurstActive=false;
+  activeWindow._expectedAnchorJobs=4;activeWindow._activeAnchorJobs=1;activeWindow.SecondsInPartyBurst=12;
+  Check("an active authored window is not previous-window grace; partial wait starts at opening",!activeWindow.CommitAllowed());
+
+  var staleGrace=New(false,Burst(60));Poll(staleGrace,0);
+  typeof(MCH_Plan).GetField("_windowEnd",Private)!.SetValue(staleGrace,DateTime.Now.AddSeconds(-2));
+  typeof(MCH_Plan).GetField("_potionWindowEnd",Private)!.SetValue(staleGrace,DateTime.Now.AddSeconds(-2));
+  BMRPlan_IPCSubscriber.Fails=true;Poll(staleGrace,6);
+  Check("expired plan failure grace clears previous burst and potion authorization",
+    (DateTime)Field(staleGrace,"_windowEnd")==DateTime.MinValue && (DateTime)Field(staleGrace,"_potionWindowEnd")==DateTime.MinValue);
+  BMRPlan_IPCSubscriber.Fails=false;BMRPlan_IPCSubscriber.Entries=[Burst(100)];Poll(staleGrace,7);
+  staleGrace.PartyBurstActive=staleGrace.FullPartyBurstActive=true;staleGrace.EncounterTime++;
+  Check("reconnected far future plan cannot adopt stale previous-window grace",!staleGrace.CommitAllowed());
+
   Check("FRU CT downtime Barrel preserved at 15s return /112s next burst",MCHSyncPlusPolicy.ShouldUseDowntimeBarrel(15,112));
   Check("FRU CT downtime Barrel retains near-next-burst guard",!MCHSyncPlusPolicy.ShouldUseDowntimeBarrel(15,60));
   Console.WriteLine($"RESULT {passed} passed, {failed} failed; real Plan, decision dispatcher, Wildfire gate and selection branch; external IPC/action boundary simulated");
