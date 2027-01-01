@@ -246,6 +246,10 @@ if (args.Length == 1)
     Check("native BMR UseActionLocation path reaches same observer", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "UseActionLocationDetour")).Any(m => m.Name == "ObserveAccepted"));
     Check("native accepted-request observer records budget before effects", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "ObserveAccepted")).Any(m => m.Name == "RecordRequest" && m.DeclaringType?.Name == "WeaveBudget"));
     Check("effect handler settles actual native sequence", Calls(Method("RotationSolver.Engine.Watcher", "ActionFromSelf")).Any(m => m.Name == "Record" && m.DeclaringType?.Name == "WeaveBudget"));
+    Check("native observer captures GCD request without opening budget", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "ObserveAccepted")).Any(m => m.Name == "ObserveGcdRequest" && m.DeclaringType?.Name == "WeaveBudget"));
+    Check("both native request and effect paths emit causal receipt evidence", Calls(Method("RotationSolver.Updaters.ActionQueueManager", "ObserveAccepted")).Any(m => m.Name == "ActionReceipt") && Calls(Method("RotationSolver.Engine.Watcher", "ActionFromSelf")).Any(m => m.Name == "ActionReceipt"));
+    Check("receipt log refers to retained sequence evidence", Calls(Method("RotationSolver.Engine.Helpers.ActionTracer", "ActionReceipt")).Any(m => m.Name == "TryGetReceipt"));
+
     var idleGuard = data.GetType("RotationSolver.Engine.State.DataCenter", true)!.GetMethod("RefreshWeaveBudget", BindingFlags.Static | BindingFlags.NonPublic)!;
     Check("native idle boundary checks both casting and animation lock", Calls(idleGuard).Any(m => m.Name == "get_IsCasting") && Calls(idleGuard).Any(m => m.Name == "get_AnimationLock"));
     Check("native idle boundary calls tested budget refresh", Calls(idleGuard).Any(m => m.Name == "RefreshIdleWindow"));

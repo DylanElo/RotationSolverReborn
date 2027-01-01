@@ -1,4 +1,7 @@
 using RotationSolver.Engine.Helpers;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.Loader;
 
 var queue = new OwnedCommandQueue<string, ulong?>();
 var checks = 0;
@@ -42,4 +45,46 @@ queue.AddManual(999, "manual", 999, 36);
 Check("unrelated current manual wins earlier deadline", queue.Peek(35)?.Action == "manual");
 queue.Remove(queue.Peek(35)!);
 Check("removing selected manual leaves unrelated plan", queue.Peek(35)?.Action == "fresh");
+if (args.Length == 1)
+{
+    var path = Path.GetFullPath(args[0]);
+    AssemblyLoadContext.Default.Resolving += (_, name) =>
+    {
+        var dep = Path.Combine(Path.GetDirectoryName(path)!, name.Name + ".dll");
+        if (!File.Exists(dep)) dep = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher", "addon", "Hooks", "dev", name.Name + ".dll");
+        return File.Exists(dep) ? AssemblyLoadContext.Default.LoadFromAssemblyPath(dep) : null;
+    };
+    var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
+    MethodInfo Method(string type, string method) => assembly.GetType(type, true)!.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+    const string data = "RotationSolver.Engine.State.DataCenter";
+    const string updater = "RotationSolver.Updaters.BMRPlanUpdater";
+    bool CallsNamed(string type, string method, string name) => Calls(Method(type, method)).Any(m => m.Name == name);
+    Check("compiled manual entry path writes explicit owner", CallsNamed(data, "AddCommandAction", "AddManual"));
+    Check("compiled plan entry path writes plan owner", CallsNamed(data, "AddBmrCommandAction", "AddPlan"));
+    Check("compiled selector reads tested queue", CallsNamed(data, "get_CommandNextAction", "Peek"));
+    Check("compiled target accessor reads tested queue", CallsNamed(data, "GetCommandTarget", "GetTarget"));
+    Check("compiled plan reset invalidates owned commands", CallsNamed(data, "ResetBmrPlanData", "InvalidateBmrCommands"));
+    Check("compiled plan change callback invalidates queued commands", CallsNamed(updater, "OnActionsChanged", "InvalidateBmrCommands"));
+    Check("compiled updater reset revokes plan commands", CallsNamed(updater, "Reset", "InvalidateBmrCommands"));
+    Check("compiled updater routes plan command to dedicated owner", CallsNamed(updater, "QueueActiveActions", "AddBmrCommandAction") && !CallsNamed(updater, "QueueActiveActions", "AddCommandAction"));
+    Check("compiled updater revokes no-longer-active commands", CallsNamed(updater, "QueueActiveActions", "RetainBmrCommands"));
+    Check("compiled generation is checked before queueing", CallsNamed(updater, "Update", "get_BmrCommandGeneration") && CallsNamed(updater, "Update", "QueueActiveActions"));
+}
+
 Console.WriteLine($"PASS: {checks} command ownership and revocation checks");
+
+static List<MethodBase> Calls(MethodInfo method)
+{
+    var opcodes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.FieldType == typeof(OpCode)).Select(f => (OpCode)f.GetValue(null)!).ToDictionary(o => unchecked((ushort)o.Value));
+    var il = method.GetMethodBody()!.GetILAsByteArray()!;
+    var calls = new List<MethodBase>();
+    for (var i = 0; i < il.Length;)
+    {
+        ushort code = il[i++];
+        if (code == 0xfe) code = (ushort)(0xfe00 | il[i++]);
+        var op = opcodes[code];
+        if (op.OperandType == OperandType.InlineMethod) calls.Add(method.Module.ResolveMethod(BitConverter.ToInt32(il, i))!);
+        i += op.OperandType switch { OperandType.InlineNone => 0, OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1, OperandType.InlineVar => 2, OperandType.InlineI8 or OperandType.InlineR => 8, OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, i), _ => 4 };
+    }
+    return calls;
+}
