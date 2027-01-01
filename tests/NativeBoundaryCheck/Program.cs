@@ -25,6 +25,12 @@ if (args.Contains("--unbound"))
     return;
 }
 
+if (args.Contains("--invocation-only"))
+{
+    Environment.ExitCode = NativeInvocationFaultCheck.Run();
+    return;
+}
+
 var action = new FakeAction();
 var cd = new ActionCooldownInfo(action);
 void Recast(int synced, int full, int actual, float total, float elapsed, bool active = true)
@@ -159,3 +165,4 @@ using var child = Process.Start(start)!;
 child.WaitForExit();
 Check("unbound endpoint subprocess succeeds", child.ExitCode == 0);
 Console.WriteLine($"RESULT {passed} passed (production cooldown and IPC subscriber, simulated external boundary)");
+Environment.ExitCode = NativeInvocationFaultCheck.Run();
