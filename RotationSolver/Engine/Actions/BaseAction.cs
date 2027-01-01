@@ -295,7 +295,15 @@ public class BaseAction : IBaseAction
 			return false;
 		}
 
-		return actionManager->UseAction(ActionType.Action, adjustId, targetId);
+		if (!NativeDispatchOwnership.HasScope || !NativeDispatchOwnership.Prepare(this, (nuint)actionManager,
+			adjustId, targetId, actionManager->LastUsedActionSequence, DataCenter.WeaveObservationTime))
+			return actionManager->UseAction(ActionType.Action, adjustId, targetId);
+
+		var used = actionManager->UseAction(ActionType.Action, adjustId, targetId);
+		var currentManager = ActionManager.Instance();
+		NativeDispatchOwnership.ObserveReturn(used && currentManager == actionManager,
+			currentManager == actionManager ? currentManager->LastUsedActionSequence : (ushort)0, DataCenter.WeaveObservationTime);
+		return used;
 	}
 
 	/// <inheritdoc/>

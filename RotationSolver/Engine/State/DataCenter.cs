@@ -463,8 +463,53 @@ internal static partial class DataCenter
 	internal static bool TryUseWithinWeaveLimit(IAction action)
 		=> !IsBlockedByWeaveLimit(action) && Weaves.TryUse(WeaveCapActive, action is IBaseAction gcd && gcd.Info.IsRealGCD,
 			action is IBaseAction mudra && mudra.Setting.IsMudra, action.AdjustedID,
-			() => CurrentRotation is CustomRotation rotation ? rotation.TryUseAction(action) : action.Use(),
+			() => UseSelectedWithOwnershipObservation(action),
 			ReservedBmrUtilitySlots, BMRReservedUtilityActions.Contains(action.AdjustedID), Environment.TickCount64 / 1000d);
+
+	private static unsafe bool UseSelectedWithOwnershipObservation(IAction action)
+	{
+		var rotation = CurrentRotation;
+		// Narrow first consumer of observation: these are the two ordinary targeted native
+		// calls whose paired-plan ownership is unresolved. No job policy consumes the proof.
+		if (!InCombat || action is not BaseAction || (ActionID)action.ID is not (ActionID.WildfirePvE or ActionID.BarrelStabilizerPvE))
+			return rotation is CustomRotation ordinary ? ordinary.TryUseAction(action) : action.Use();
+
+		NativeDispatchOwnership.Scope? begun = null;
+		try
+		{
+			begun = NativeDispatchOwnership.Begin(action, action.ID, Player.Object?.GameObjectId ?? 0,
+				TerritoryID, Weaves.SessionGeneration, WeaveObservationTime);
+		}
+		catch (Exception)
+		{
+			// Lack of ownership context is not a native action rejection.
+		}
+		using var scope = begun;
+		var used = rotation is CustomRotation custom ? custom.TryUseAction(action) : action.Use();
+		// Observation must never turn an actually accepted native return into a failure.
+		if (scope != null)
+		{
+			try
+			{
+				var manager = ActionManager.Instance();
+				if (!InCombat || !ReferenceEquals(rotation, CurrentRotation) || manager == null)
+					scope.Invalidate("selected-dispatch-context-lost");
+				if (manager != null
+					&& scope.Finish(used, (nuint)manager, manager->LastUsedActionSequence, Player.Object?.GameObjectId ?? 0,
+						TerritoryID, Weaves.SessionGeneration, WeaveObservationTime) is { } proof)
+				{
+					if (Weaves.AttachDispatchProof(proof)) ActionTracer.ActionOwnerObserved(proof);
+					else ActionTracer.ActionOwnerUnavailable(action.ID, "accepted-receipt-mismatch");
+				}
+				else ActionTracer.ActionOwnerUnavailable(action.ID, scope.Disposition);
+			}
+			catch (Exception)
+			{
+				// Ownership is diagnostic only. Unknown is safer than modifying native execution.
+			}
+		}
+		return used;
+	}
 
 	internal static unsafe void RefreshWeaveBudget(bool hasGcd)
 	{
