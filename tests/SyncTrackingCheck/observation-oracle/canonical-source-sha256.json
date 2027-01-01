@@ -1,0 +1,19 @@
+{
+  "c0": {
+    "RotationSolver/RebornRotations/Magical/BLM_SyncPlus.cs": "4b990f3c26306d8b83c31a3431514f2c7f24ba9b124060e67c939c14f07530c2",
+    "RotationSolver/RebornRotations/Melee/SAM_SyncPlus.cs": "df47d1dfa8cf6cebd45d70ce3179359356611e2920761e4eea31c12e9bdb8506",
+    "RotationSolver/RebornRotations/Melee/VPR_SyncPlus.cs": "8a6b4623a2fc622e17ba6feb6d1793b7847eba52a6406af18ca0069f58df1554",
+    "RotationSolver/RebornRotations/Ranged/MCH_SyncPlus.cs": "feca4bdad71c301f86a359b063fee0fb53cec2d265eb7162f1ff94f0159e8315",
+    "RotationSolver/RebornRotations/Shared/SyncTracking.cs": "a777d970759b7080ba3f6e21169bb2283abaf887e1ee58fe8019edb0189f12a1"
+  },
+  "c3": {
+    "RotationSolver/RebornRotations/Magical/BLM_SyncPlus.cs": "4b990f3c26306d8b83c31a3431514f2c7f24ba9b124060e67c939c14f07530c2",
+    "RotationSolver/RebornRotations/Melee/SAM_SyncPlus.cs": "f67882aa6d268ee7d294667c692675a17c428f5614e48367693c345db14c14dd",
+    "RotationSolver/RebornRotations/Melee/VPR_SyncPlus.cs": "2f2489300f9fe194e020ee34bab4bb866b786a403a3535338df63fcba1d858f5",
+    "RotationSolver/RebornRotations/Ranged/MCH_SyncPlus.cs": "feca4bdad71c301f86a359b063fee0fb53cec2d265eb7162f1ff94f0159e8315",
+    "RotationSolver/RebornRotations/Shared/SyncTracking.cs": "a777d970759b7080ba3f6e21169bb2283abaf887e1ee58fe8019edb0189f12a1"
+  },
+  "generatorSha256": "28D2DB77371407DC066F36F05985134D78C3EDECE73B94160051A9252A5D59F8",
+  "pinnedCommit": "a7918b8a5d9bc2e04e7bbee3b721648ade198df0",
+  "schema": 1
+}

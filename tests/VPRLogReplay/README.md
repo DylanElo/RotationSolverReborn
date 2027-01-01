@@ -48,3 +48,26 @@ The full-action normalized potency sensitivity changes by +1581.695 to +2072.507
 dotnet run --project tests/VPRLogReplay -c Release -- --fixtures "$study\replay\fixtures" --source-directory "$study\replay\timing-dmu-token-final-source" --output "$study\replay\timing-dmu-token-final-after"
 python tests/VPRLogReplay/score.py "$study\replay\fixtures" "$study\replay\timing-dmu-token-sharedqueue2-before" "$study\replay\timing-dmu-token-final-after" "$study\replay\timing-dmu-token-final-coverage"
 ```
+
+## Candidate observation ownership compatibility
+
+New-source VPRLogReplay must run the Roslyn extraction (a project build alone is
+not sufficient). The new projection family, actual target accessor, actual
+dungeon tracker and candidate-scoped buff/timing state are extracted as a
+required unit when present. The fixture calls the actual UpdateInfo owner
+explicitly before each selection; the fake inherited world remains a
+non-dungeon raid context with the original fixed synchronization configuration.
+The archived fake actor engagement/targetability facts are derived from reached
+fixture events, not native actor receipts. The pinned a7918b8 baseline and the
+candidate both reproduce all five original golden results and all 3,106 emitted
+rows including decision reason and cadence. No baseline rewrite.
+
+The separately adapted fee066956 causal scenario is a stress diagnostic, not a
+native-ready certificate. It withholds future duration/TTK/return information.
+10 causal prefix controls and 10 corresponding oracle-negative controls pass.
+All five full causal cases were run individually against both source snapshots
+(the single-fixture invocations preserve failures rather than skipping subsequent
+cases). Three pass; DMU restarts Reawaken before Ouroboros, and FRU ends with an
+unfinished Reawaken sequence, in both snapshots with exact same full output
+rows. Both failures remain open. These are not a newly introduced regression,
+nor evidence of safe live operation.

@@ -43,7 +43,7 @@ def compare(root):
                 baseline_mismatch+=states[0]!=original.readline()
                 previous_candidate_mismatch+=states[-1]!=prev
                 ids=[s.split(" ",1)[0] for s in states]
-                assert len(set(ids))==1
+                if len(set(ids))!=1: raise ValueError(f"row identity mismatch {ids}")
                 metadata_all.update(labels)
                 original_changed+=states[0]!=states[-1]
                 changes=[]
@@ -71,7 +71,8 @@ if __name__=="__main__":
     r=compare(a.root)
     print(json.dumps(r,indent=2,sort_keys=True))
     if a.verify:
-        assert all(v["rows"]==600000 and v["baseline_annotated_stripped_mismatches"]==0
+        if set(r)!={"SAM","VPR"} or not all(v["rows"]==600000 and v["baseline_annotated_stripped_mismatches"]==0
                    and v["previous_candidate_mismatches"]==0
                    and not v["adjacent_differences"][-1]["counts"]
-                   for v in r.values()),"An observation delta remains unexplained"
+                   for v in r.values()):
+            raise RuntimeError("An observation delta remains unexplained")

@@ -16,7 +16,7 @@ dotnet run --project tests/SyncTrackingCheck -c Release -- --repo ..\tracker-bas
 dotnet run --project tests/SyncTrackingCheck -c Release -- --dump ..\trace-after
 ```
 
-If the change in behaviour is intended, run with `--update` and commit the new `expected.txt`.
+The old `--update` path is intentionally disabled in this candidate; it must not rewrite the original diagnostic baseline.
 
 ## Candidate purity architecture experiment (SAM/VPR only; not a replacement baseline)
 
@@ -83,3 +83,27 @@ A separate source-linked property suite belongs in CandidatePurityCheck:
 fixed sampled worlds comparing pure Project with legacy Scan, plus a twin
 control with/without nested rejected probes comparing actual decisions and
 history. Those tests complement, not replace, the tracker comparison.
+
+## Mandatory observation-contract runner (candidate release gate, pending integration review)
+
+```powershell
+dotnet build tests/SyncTrackingCheck/SyncTrackingCheck.csproj -c Release
+python tests/SyncTrackingCheck/verify_observation_contract.py --dll tests/SyncTrackingCheck/bin/Release/net10.0/SyncTrackingCheck.dll --source-commit (git rev-parse HEAD) --report observation-contract-report.json
+```
+
+The input commit must match HEAD and the exact current compared production files.
+The pinned immutable a7918b8 Git object must be present (shallow checkout is not enough).
+No job selection or update argument is exposed by the mandatory runner.
+It verifies the old frozen expected.txt against the original Git blob, checks
+the historical-only hash file against its independently captured constants,
+verifies canonical old C0 source and its independently transformed C3 source
+against pinned file/inventory and generator hashes, runs all four original
+full C0 hashes, all four current and pinned historical hashes, the two unchanged
+current full hashes, and compares each of 600,000 ordered random C3/candidate
+rows for VPR and SAM. Missing or extra jobs, counts, rows, source files, or hash
+digests fail. Trace files are temporary, removed after comparison; report
+records the exact source commit, generator, compiled tracker DLL, per-group
+hashes/counts and row comparisons. Python -O cannot disable these checks.
+This is a source-linked tracker gate, not a native plugin or live claim.
+The 48 focused candidate property checks, action selection checks and original
+VPRLogReplay golden remain separately required.

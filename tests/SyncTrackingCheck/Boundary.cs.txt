@@ -96,14 +96,16 @@ public static class Scenarios
 		StatusHelper.Mine.Clear(); DataCenter.TerritoryID = 1; DataCenter.Territory = new(); DataCenter.AllHostileTargets = new(); DataCenter.CombatTimeRaw = 0; Svc.Log.Lines.Clear();
 	}
 
-	public static void Run(TextWriter w, string[] fights, bool annotated, bool includeRandom)
-	{
-		if (includeRandom) Random_(w, annotated);
-		foreach (var fight in fights) Fight(w, fight);
-	}
+	public static int[] Run(TextWriter w, string[] fights, bool annotated, bool includeRandom)
+    {
+        var randomRows = includeRandom ? Random_(w, annotated) : 0;
+        var historicalRows = fights.Sum(fight => Fight(w, fight));
+        return [randomRows, historicalRows];
+    }
 
-	static void Random_(TextWriter w, bool annotated)
+	static int Random_(TextWriter w, bool annotated)
 	{
+		var n=0;
 		for (var seed = 0; seed < 4000; seed++)
 		{
 			var rng = new Random(seed);
@@ -181,12 +183,14 @@ public static class Scenarios
                     w.WriteLine($"r{seed}.{step} {state} ||META {label}");
                 }
                 else w.WriteLine($"r{seed}.{step} {state}");
+				n++;
 			}
 		}
+		return n;
 	}
 
 	// The logged raid buffs of one pull, replayed at 10 Hz through the trackers.
-	static void Fight(TextWriter w, string path)
+	static int Fight(TextWriter w, string path)
 	{
 		Reset();
 		using var doc = JsonDocument.Parse(File.ReadAllText(path));
@@ -211,5 +215,6 @@ public static class Scenarios
 			var s = State(rot);
 			w.WriteLine($"{Path.GetFileNameWithoutExtension(path)} {t:F1} {s}"); n++;
 		}
+		return n;
 	}
 }
