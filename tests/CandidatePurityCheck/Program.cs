@@ -21,7 +21,7 @@ var common=new[]{
     "PartyBurstActive","FullPartyBurstActive","SecondsInPartyBurst","_partyBurstStartedAt",
     "TimelineEnabled","TimelineAvailable","DowntimeIn","SecondsUntilExpectedPartyBurst","SyncPlusBurstPlan",
     "AnchorJob","UseEncounterTimeline","MaximumBurstHoldSeconds","OverlapWaitSeconds","LookAheadSeconds",
-    "UpdateDungeonTracker","UpdateExpectedPartyBuffs","CandidateAllowsBurst","EvaluateBurstDecision",
+    "UpdateDungeonTracker","UpdateExpectedPartyBuffs","CandidateAllowsBurst","EvaluateBurstDecision", "Decision", "UpdateBurstTracker", "ResetPartyBurstAnchor", "OnTerritoryChanged", "IsAnchorWorthy", "_decision","_decisionComputedAt","_decisionComputedInCombat","_decisionComputedTarget","_pendingBurstReason","_pendingBurstActiveBuffs","_pendingBurstExpectedBuffs","_lastReportedReasonKey","_lastEncounterTime","_totalHeldSeconds","_partyBurstWasActive","_anchorWasWorthy","_lastRotationState",
     "_dungeon","_observedPartyBuffs","_expectedPartyBuffs","_lastPartyBuffScanAt","_lastPartyBuffScanInCombat",
     "_lastPartyBuffScanVersion","_lastPartyBuffScanTarget","_activePartyBuffs","_expectedPartyBuffsCount",
     "_anchorJobActive","_activeAnchorJobs","_expectedAnchorJobs","_shortestActivePartyBuffRemaining","PartyBurstCycle"
@@ -33,6 +33,7 @@ string Members(string file,string prefix,string[] extra,string wrappers) {
         var member=cls.Members.SingleOrDefault(m=>m is MethodDeclarationSyntax d&&d.Identifier.Text==name
             ||m is PropertyDeclarationSyntax p&&p.Identifier.Text==name
             ||m is FieldDeclarationSyntax f&&f.Declaration.Variables.Any(v=>v.Identifier.Text==name));
+        if (member==null && name=="UpdateInfo") return ""; // stock SAM has no override; Boundary base models no observation in that case.
         if (member==null) throw new Exception($"Missing exact production member: {prefix}.{name}");
         // Remove only UI/config attributes from the isolated compilation. No production body edited.
         return member switch {
@@ -51,6 +52,10 @@ string Members(string file,string prefix,string[] extra,string wrappers) {
 string Wrappers(string prefix)=>$@"
     public void Mode(bool automatic)=>SyncPlusBurstPlan=automatic?{prefix}Plan.Automatic:{prefix}Plan.TrustParty;
     public void Observe()=>UpdateDungeonTracker();
+    public void Frame(){{if(Enabled)UpdateInfo();}}
+    public void TerritoryChanged()=>OnTerritoryChanged();
+    public string ReadDecision()=>Decision.Burst.ToString();
+    public (int Active,int Expected) Overlap=>(_activePartyBuffs,_expectedPartyBuffsCount);
     public void Scan()=>UpdateExpectedPartyBuffs();
     public bool ReadReserve()=>ReserveBurst;
     public string ReadGate()=>EvaluateBurstDecision().Burst.ToString();
@@ -60,13 +65,13 @@ string Wrappers(string prefix)=>$@"
     public bool Probe(IBaseAction action,Func<bool> allowed)=>CandidateAllowsBurst(action,allowed);
 ";
 var sam=Members(rel+"SAM_SyncPlus.cs","SAMSyncPlus",
-    ["BurstPayloadWindow","_ikishotenReadyAt","IkishotenHeldFor","_lastObservedPartyBurstAt"],
+    ["BurstPayloadWindow","_ikishotenReadyAt","IkishotenHeldFor","_lastObservedPartyBurstAt","_ikishotenWasReady","_anchorWorthyStartedAt","_observedPartyBurstCycle","UpdateInfo"],
     Wrappers("SAMSyncPlus"));
 var vpr=Members(rel+"VPR_SyncPlus.cs","VPRSyncPlus",
     ["ReawakenExecutionWindow","_partyCadence","_burstReadyAt","BurstHeldFor","ReawakenReady","_learnedBuffWindows",
     "PlannedBurstWindow","ReawakenPayload","ReawakenCycle","ReawakenAdmission","CandidateFinalKillIn","NormalComboPending",
     "TimingChoice","CalculateTimingChoice","LearnedBurstWindows","NormalComboRemaining","PackageRelease","BuildSnapshot",
-    "_timingComputedAt","_timingComputedTarget","_timingComputedResources","_timingChoice"],
+    "_timingComputedAt","_timingComputedTarget","_timingComputedResources","_timingChoice","_burstWasReady","_cadenceLastEncounterTime","_cadenceObservedBuffs","UpdateInfo","ObservePartyCadence"],
     Wrappers("VPRSyncPlus")+@"
     public VPRSyncPlusObservedWindow Learned(StatusInfo buff)=>_learnedBuffWindows[buff];
     public VPRSyncPlusBuffWindow[] Forecast()=>LearnedBurstWindows();

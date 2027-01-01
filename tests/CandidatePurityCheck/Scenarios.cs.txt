@@ -106,6 +106,127 @@ public static int Run(){
             return entered&&denied&&candidateLive&&restored&&after==before&&next==new VPRSyncPlusBuffWindow(94,119);
         });
     }
+
+    // Additional lifecycle and nested projection invariants. Frame() models TryInvoke's IsEnabled gate
+    // and calls actual extracted UpdateInfo when present. No fake world-frame ID based on CombatTimeRaw.
+    foreach(var kind in new[]{"SAM","VPR"}){
+        foreach(var mode in new[]{"nested-permutation","prepull","target-only","real-boss-completion","mode-territory","disabled-reenable","diagnostic-before-frame","same-clock-observation"}){
+            Check($"{kind} observation lifecycle {mode}",()=>{
+                var (a,b)=World(bBoss:true);
+                var c=new IBattleChara{GameObjectId=3,Boss=true};DataCenter.AllHostileTargets.Add(c);
+                var sam=kind=="SAM"?new SAMSyncPlusFixture():null;
+                var vpr=kind=="VPR"?new VPRSyncPlusFixture():null;
+                Boundary r=sam!=null?sam:vpr!;
+                void Mode(bool auto){if(sam!=null)sam.Mode(auto);else vpr!.Mode(auto);}
+                Action frame=()=>{if(sam!=null)sam.Frame();else vpr!.Frame();};
+                Action observe=()=>{if(sam!=null)sam.Observe();else vpr!.Observe();};
+                Action scan=()=>{if(sam!=null)sam.Scan();else vpr!.Scan();};
+                Func<bool> reserve=()=>sam!=null?sam.ReadReserve():vpr!.ReadReserve();
+                Func<(bool Boss,bool Bank,bool Completed)> state=()=>sam!=null?sam.DungeonState:vpr!.DungeonState;
+                Func<ulong> target=()=>sam!=null?sam.TargetId:vpr!.TargetId;
+                Func<bool> restored=()=>sam!=null?sam.ContextRestored:vpr!.ContextRestored;
+                Func<IBaseAction,Func<bool>,bool> probe=(act,fn)=>sam!=null?sam.Probe(act,fn):vpr!.Probe(act,fn);
+                Func<string> decision=()=>sam!=null?sam.ReadDecision():vpr!.ReadDecision();
+                void Actual(IBattleChara t,float now,bool active){Boundary.CurrentTarget=Boundary.HostileTarget=t;DataCenter.CombatTimeRaw=now;r.InCombat=active;frame();}
+                Mode(true);
+                if(mode=="nested-permutation"){
+                    // The original branch permits direct explicit observation; prepare true bank before projection.
+                    PrepareTrash(r,observe);scan();var before=state();if(!reserve())throw new Exception("bank setup");
+                    foreach(var pair in new[]{(b,c),(c,b),(b,b)}){
+                        bool outer=false,inner=false,outerRestored=false;
+                        if(probe(Admitted(pair.Item1),()=>{
+                            outer=target()==pair.Item1.GameObjectId;
+                            try{probe(Admitted(pair.Item2),()=>{inner=target()==pair.Item2.GameObjectId;throw new InvalidOperationException("nested rejection");});}
+                            catch(InvalidOperationException e) when(e.Message=="nested rejection"){}
+                            outerRestored=target()==pair.Item1.GameObjectId;
+                            return false;
+                        }))return false;
+                        if(!outer||!inner||!outerRestored||!restored()||target()!=a.GameObjectId||state()!=before||!reserve())return false;
+                    }
+                    return true;
+                }
+                if(mode=="prepull"){
+                    b.Engaged=false;Actual(b,0,false);if(state().Boss)return false;
+                    Actual(a,5,true);if(state().Boss)return false;
+                    Actual(a,0,false);return state()==(false,true,false);
+                }
+                if(mode=="target-only"){
+                    Actual(a,4,true);Actual(a,0,false);Actual(a,5,true);
+                    if(!reserve()||!state().Bank)return false;
+                    b.Engaged=false;Boundary.CurrentTarget=b;Boundary.HostileTarget=a;
+                    frame(); // actual hard target changed, but no observed boss engagement
+                    return !state().Boss&&state().Bank&&reserve()&&decision()=="Hold";
+                }
+                if(mode=="real-boss-completion"){
+                    b.Engaged=true;Actual(b,5,true);if(!state().Boss||reserve())return false;
+                    Actual(b,0,false);return state()==(false,false,true);
+                }
+                if(mode=="mode-territory"){
+                    Actual(a,4,true);Actual(a,0,false);Actual(a,5,true);
+                    if(!state().Bank||!reserve())return false;
+                    Mode(false);frame();if(state()!=(false,false,false))return false;
+                    Mode(true);frame();if(state()!=(false,false,false))return false;
+                    Actual(b,6,true);if(!state().Boss)return false;
+                    DataCenter.TerritoryID++;Actual(a,6,true); // same CombatTimeRaw, different territory and actor
+                    return state()==(false,false,false);
+                }
+                if(mode=="disabled-reenable"){
+                    Actual(b,50,true);if(!state().Boss)return false;
+                    r.Enabled=false;Actual(b,0,false);if(!state().Boss)return false; // disabled: no UpdateInfo
+                    r.Enabled=true;Actual(a,3,true); // combat clock reset with no observed end
+                    return !state().Boss&&!state().Completed;
+                }
+                if(mode=="diagnostic-before-frame"){
+                    Actual(a,4,true);Actual(a,0,false);Actual(a,5,true);
+                    if(decision()!="Hold"||!state().Bank)return false;
+                    var before=state();int record=r.RecordCalls,report=r.ReportCalls;
+                    // This change is not an actual invocation sample yet.
+                    Boundary.CurrentTarget=Boundary.HostileTarget=b;DataCenter.CombatTimeRaw=6;
+                    if(decision()!="Hold"||state()!=before||r.RecordCalls!=record||r.ReportCalls!=report)return false;
+                    frame();return state().Boss&&decision()=="Commit";
+                }
+                if(mode=="same-clock-observation"){
+                    Actual(a,4,true);Actual(a,0,false);Actual(a,5,true);
+                    if(decision()!="Hold"||!state().Bank)return false;
+                    Actual(b,5,true); // do not skip actual actor update just because float matches
+                    return state().Boss&&decision()=="Commit";
+                }
+                throw new Exception("unknown case");
+            });
+        }
+    }
+    foreach(var mode in new[]{"live-B-unlearned","unknown-B","actual-switch-B","immutable-sampled-B","nested-window"}){
+        Check("VPR observed/projection "+mode,()=>{
+            var (a,b)=World(bBoss:true,dungeon:false);a.Boss=true;
+            var r=new VPRSyncPlusFixture();r.Mode(false);
+            var buff=new StatusInfo();r.Buffs.Add(buff);
+            DataCenter.CombatTimeRaw=80;a.Statuses[StatusID.Debuff]=25;r.Frame();r.Scan();
+            DataCenter.CombatTimeRaw=100;a.Statuses[StatusID.Debuff]=5;
+            b.Statuses[StatusID.Debuff]=mode=="unknown-B"?0:10;
+            r.Frame();r.Scan();
+            var before=r.Learned(buff);if(before!=new VPRSyncPlusObservedWindow(80,25,a.GameObjectId))throw new Exception("invalid setup");
+            if(mode=="actual-switch-B"){
+                Boundary.CurrentTarget=Boundary.HostileTarget=b;r.Frame(); // real new observation, no Scan/decision getter
+                return r.Learned(buff)==new VPRSyncPlusObservedWindow(100,10,b.GameObjectId);
+            }
+            if(mode=="immutable-sampled-B")b.Statuses[StatusID.Debuff]=0; // unsampled change after Frame
+            bool correctInside=false,innerCorrect=true;
+            var denied=!r.Probe(Admitted(b),()=>{
+                var windows=r.Forecast();
+                correctInside=mode=="unknown-B"?windows.Length==0:
+                    windows.Length==1&&windows[0]==new VPRSyncPlusBuffWindow(0,10);
+                // Even while evaluating marked B, no B history is invented or A history overwritten.
+                correctInside &= r.Learned(buff)==before;
+                if(mode=="nested-window"){
+                    innerCorrect=!r.Probe(Admitted(a),()=>{innerCorrect &= r.Forecast().Single()==new VPRSyncPlusBuffWindow(0,5)&&r.Learned(buff)==before;return false;})&&innerCorrect&&r.TargetId==b.GameObjectId;
+                }
+                return false;
+            });
+            var after=r.Learned(buff);
+            return denied&&correctInside&&innerCorrect&&after==before&&r.TargetId==a.GameObjectId&&r.ContextRestored;
+        });
+    }
+
     Console.WriteLine($"Candidate purity: {count-failed}/{count} passed");
     return failed==0?0:1;
 }}

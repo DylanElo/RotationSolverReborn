@@ -18,9 +18,9 @@ class FakeCooldown{
 }
 class Trait{public bool EnoughLevel=true;}
 class IBattleChara{
-    public ulong GameObjectId;public bool Boss,Enemy=true;public uint BaseId=0x43AE;public float TTK=100;
+    public ulong GameObjectId;public bool Boss,Enemy=true,Engaged=true,IsTargetable=true;public uint BaseId=0x43AE;public float TTK=100;
     public Dictionary<StatusID,float> Statuses=new();
-    public bool IsEnemy()=>Enemy;public bool IsBossFromIcon()=>Boss;public float GetTTK()=>TTK;
+    public bool IsEnemy()=>Enemy;public bool InCombat()=>Engaged;public bool IsBossFromIcon()=>Boss;public float GetTTK()=>TTK;
     public bool HasStatus(bool own,params StatusID[] ids)=>ids.Any(i=>Statuses.GetValueOrDefault(i)>0);
     public float StatusTime(bool own,params StatusID[] ids)=>ids.Select(i=>Statuses.GetValueOrDefault(i)).DefaultIfEmpty(0).Max();
 }
@@ -41,8 +41,8 @@ static class Svc{public static Logger Log=new();public class Logger{public void 
 class Boundary{
     // ACTIONS
     public static IBattleChara? Player=new(){GameObjectId=99,Enemy=false},CurrentTarget,HostileTarget;
-    public bool IsBurst=true,InCombat=true,BMRActive=false,HasReadyToReawaken,NoAbilityReady=true,NODREAD=true,HasReawakenedActive,WillSwiftEnd,WillHunterEnd;
-    public int PartyBuffsVersion,AnguineTributeStacks,SerpentOffering,RattlingCoilStacks,MaxRattling=3;
+    public bool IsBurst=true,InCombat=true,Enabled=true,LogBurstReport=false,BMRActive=false,HasReadyToReawaken,NoAbilityReady=true,NODREAD=true,HasReawakenedActive,WillSwiftEnd,WillHunterEnd;
+    public int Kenki,SenCount,RecordCalls,ReportCalls,LogCalls,PartyBuffsVersion,AnguineTributeStacks,SerpentOffering,RattlingCoilStacks,MaxRattling=3;
     public float BMRDowntimeIn=float.MaxValue,BMRVulnerableIn=float.MaxValue,BMRVulnerableEndIn=float.MaxValue,FinalKillIn=float.NaN;
     public float SwiftTime=50,HuntersTime=50,SwiftTimer=8,HuntersTimer=8,ReawakenDelayTimer=75,LiveComboTime=28;
     public Trait SerpentsLineageTrait=new();
@@ -50,5 +50,6 @@ class Boundary{
     public ActionID LastComboAction;
     public bool IsLastComboAction(params ActionID[] ids)=>ids.Contains(LastComboAction);
     public float GCDTime(int n)=>2.14f*n;
+    protected virtual void UpdateInfo(){} public virtual void OnTerritoryChanged(){} public void ReportFight(){ReportCalls++;} public void RecordBurstCasts(){RecordCalls++;} public void LogRotationState(){LogCalls++;}
     public void StatusList(){} // fixed caller-provided roster/status facts only
 }
