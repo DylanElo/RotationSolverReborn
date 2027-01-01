@@ -394,6 +394,97 @@ for(int i=0;i<129;i++)
         throw new Exception("fresh retirement capacity seed failed "+i);
 var capacity=Read(retired,active,c:context with {ConsumerEpoch=Guid.NewGuid()});
 Harden("retired epoch capacity explicit, never silently reset/evict",capacity.Receipt==null && capacity.Failure==BmrPlanReadFailure.CapacityExceeded);
+// A coherent identity/loss observation may occur within the same provider frame;
+// it cannot be adopted as a receipt, but must invalidate the old scope.
+void RequireRevoked(string name,string replacement)
+{
+    var probe=new BmrPlanOccurrenceObservationBoundary();
+    Accepted("seed prior scope "+name,Read(probe,overdue));
+    var signal=Read(probe,replacement);
+    Check("replacement/loss never publishes receipt "+name,signal.Receipt==null);
+    var oldAgain=Read(probe,NewFrame(NewFrame(overdue)));
+    Harden(name,oldAgain.Receipt==null && oldAgain.Failure==BmrPlanReadFailure.ProviderGenerationChanged);
+}
+RequireRevoked("equal-QPC same-frame provider replacement revokes old scope",Edit(overdue,x=>x["ProviderSession"]=Guid.NewGuid().ToString()));
+RequireRevoked("equal-QPC same-frame execution replacement revokes old scope",Edit(overdue,x=>{
+    var id=Guid.NewGuid().ToString();x["Plan"]!["ExecutionIdentity"]=id;x["Plan"]!["ObservedRoutingPolicy"]!["ExecutionIdentity"]=id;
+}));
+RequireRevoked("equal-QPC same-frame state machine replacement revokes old scope",Edit(overdue,x=>{
+    var id=Guid.NewGuid().ToString();x["State"]!["StateMachineIdentity"]=id;x["Plan"]!["ObservedRoutingPolicy"]!["StateMachineIdentity"]=id;
+}));
+RequireRevoked("equal-QPC same-frame activation replacement revokes old scope",Edit(overdue,x=>{
+    x["State"]!["ActivationSequence"]=2;x["Plan"]!["ObservedRoutingPolicy"]!["ActivationSequence"]=2;
+}));
+RequireRevoked("equal-QPC changed provider with reset tick revokes old scope",Edit(overdue,x=>{
+    x["ProviderSession"]=Guid.NewGuid().ToString();x["ObservationTick"]=0;x["Plan"]!["ObservedRoutingPolicy"]!["ObservationTick"]=0;
+}));
+string LostPlan(string json)=>Edit(json,x=>{
+    x["Availability"]="NoSelectedPlan";x["Coverage"]="Unavailable";x["Entries"]=new JsonArray();x["Plan"]=null;
+});
+string LostModule(string json)=>Edit(json,x=>{
+    x["Availability"]="NoActiveModule";x["Coverage"]="Unavailable";x["Entries"]=new JsonArray();x["Plan"]=null;x["State"]=null;
+});
+RequireRevoked("equal-QPC explicit no-plan revokes old scope",LostPlan(overdue));
+RequireRevoked("equal-QPC explicit no-module revokes old scope",LostModule(overdue));
+RequireRevoked("equal-QPC explicit inactive state revokes old scope",Edit(overdue,x=>{
+    x["Availability"]="InactiveStateMachine";x["Coverage"]="Unavailable";x["Entries"]=new JsonArray();
+    x["Plan"]!["VirtualTimeSeconds"]=null;x["Plan"]!["PlanClockClamped"]=null;
+    x["Plan"]!["ObservedRoutingPolicy"]=null;x["Plan"]!["OwnerPolicyStatus"]="NotObservedCurrentFrame";
+    var st=x["State"]!;st["StateID"]=null;st["ObservedElapsedSeconds"]=null;st["AuthoredStateDurationSeconds"]=null;
+    st["CurrentStateOverdue"]=null;st["PhaseIndex"]=-1;st["TransitionSequence"]=2;
+    st["StateEnteredAtTicks"]=x["WorldFrameTimestampTicks"]!.DeepClone();
+}));
+var wallRegression=Edit(NewFrame(overdue),x=>{
+    x["ProviderSession"]=Guid.NewGuid().ToString();
+    long time=Object(overdue)["WorldFrameTimestampTicks"]!.GetValue<long>()-100_000;
+    x["WorldFrameTimestampTicks"]=time;
+    var st=x["State"]!;st["StateMachineUpdatedAtTicks"]=time;
+    st["ObservedElapsedSeconds"]=(float)((time-st["StateEnteredAtTicks"]!.GetValue<long>())/(double)TimeSpan.TicksPerSecond);
+    x["Plan"]!["ObservedRoutingPolicy"]!["WorldFrameTimestampTicks"]=time;
+});
+RequireRevoked("newer-QPC provider replacement with regressed wall timestamp revokes old scope",wallRegression);
+
+var harmlessConflict=new BmrPlanOccurrenceObservationBoundary();
+Accepted("seed horizon-only same-frame conflict",Read(harmlessConflict,forecast));
+Rejected("same-frame differing valid horizon not accepted",Read(harmlessConflict,differentHorizon,horizon:1),BmrPlanReadFailure.ConflictingFrame);
+Harden("horizon-only conflict does not revoke unchanged generation",
+    Read(harmlessConflict,active).Receipt!=null);
+
+foreach(var spoof in new[]{Edit(overdue,x=>x["ProviderSession"]=Guid.NewGuid().ToString()),LostPlan(overdue),LostModule(overdue)})
+{
+    var probe=new BmrPlanOccurrenceObservationBoundary();
+    Accepted("seed newer observed frame before older stale spoof",Read(probe,late));
+    var rejected=Read(probe,spoof,now:Qpc(late)+1000);
+    Harden("older stale spoof neither accepts nor revokes",rejected.Failure==BmrPlanReadFailure.OutOfOrder && rejected.Receipt==null
+        && Read(probe,NewFrame(late)).Receipt!=null);
+}
+var oldAgeProbe=new BmrPlanOccurrenceObservationBoundary();
+Accepted("seed original short age before stale equal-QPC spoof",Read(oldAgeProbe,overdue));
+var equalQpcSpoof=Edit(overdue,x=>x["ProviderSession"]=Guid.NewGuid().ToString());
+var staleSignal=Read(oldAgeProbe,equalQpcSpoof,now:Qpc(overdue)+3_000_000,age:TimeSpan.FromSeconds(1));
+Harden("equal-QPC scope signal must keep original frame age before revocation",staleSignal.Failure==BmrPlanReadFailure.StaleOrClockMismatch
+    && Read(oldAgeProbe,NewFrame(overdue,4_000_000)).Receipt!=null);
+var afterParseProbe=new BmrPlanOccurrenceObservationBoundary();
+Accepted("seed prior scope for postparse stale replacement",Read(afterParseProbe,overdue));
+var postReads=0;
+var afterParseStale=afterParseProbe.Read(()=>{++postReads;return context;},_=>equalQpcSpoof,
+    ()=>Qpc(overdue)+(postReads>=3?3_000_000:1000),Frequency,budget,150);
+Harden("postparse stale replacement signal cannot revoke prior scope",afterParseStale.Failure==BmrPlanReadFailure.StaleOrClockMismatch
+    && Read(afterParseProbe,NewFrame(overdue,4_000_000)).Receipt!=null);
+// Both replacement and loss signals need current local context and fresh provider age.
+// A stale same-QPC loss cannot revoke the previous scope merely by claiming no plan.
+var staleLossProbe=new BmrPlanOccurrenceObservationBoundary();
+Accepted("seed prior scope for stale equal-QPC no-plan",Read(staleLossProbe,overdue));
+var staleLoss=Read(staleLossProbe,LostPlan(overdue),now:Qpc(overdue)+3_000_000,age:TimeSpan.FromSeconds(1));
+Harden("stale same-QPC explicit loss retains scope until genuine fresh evidence",
+    staleLoss.Failure==BmrPlanReadFailure.StaleOrClockMismatch && Read(staleLossProbe,NewFrame(overdue,4_000_000)).Receipt!=null);
+var changedContextProbe=new BmrPlanOccurrenceObservationBoundary();
+Accepted("seed old scope for replacement with changed caller context",Read(changedContextProbe,overdue));
+var changedReads=0;
+var changedContextSignal=changedContextProbe.Read(()=>++changedReads>=3?newContext:context,
+    _=>equalQpcSpoof,()=>Qpc(overdue)+1000,Frequency,budget,150);
+Harden("same-QPC replacement still rechecks caller context before interpreting signal",
+    changedContextSignal.Failure==BmrPlanReadFailure.ContextChanged && changedContextSignal.Receipt==null);
 if(hardeningFailures.Count!=0)
     throw new Exception($"Hardening counterexamples reproduced: {hardeningFailures.Count}");
 if(args.Length==2 && args[0]=="--native-wire")

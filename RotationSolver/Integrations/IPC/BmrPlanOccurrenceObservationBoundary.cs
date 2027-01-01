@@ -259,32 +259,44 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 			|| _lastState is { } priorState && s.State is { } sm
 				&& (sm.StateMachineIdentity != priorState.StateMachineIdentity || sm.ActivationSequence != priorState.ActivationSequence);
 
-		if (s.FrameQpc < _blockedThroughQpc)
+		// A coherent disappearance or replacement is a revocation signal, not a new
+		// occurrence receipt. It can be reported in the same captured QPC/frame.
+		// Only genuinely older QPC evidence is discarded before considering revocation.
+		var observedLoss = (availability == BmrPlanAvailability.NoActiveModule && _lastState != null)
+			|| (availability == BmrPlanAvailability.NoSelectedPlan && _observedPlanIdentity != null)
+			|| (s.State is { StateID: null } && _lastState is { StateID: not null });
+		if (s.FrameQpc < _blockedThroughQpc || _lastFrame is { } priorFrame && s.FrameQpc < priorFrame.FrameQpc)
 			return Fail(BmrPlanReadFailure.OutOfOrder, availability);
 
+		BmrPlanReadFailure? frameFailure = null;
 		if (_lastFrame is { } last)
 		{
-			// Applies to every coherent provider observation, including suspended/prepull,
-			// truncated and other unavailable diagnostics. Same frame/horizon-independent
-			// conflicting payloads cannot be merged as if they were independent evidence.
+			// The original capture age applies to the same QPC even if another provider
+			// or a changed indexed/world frame is reported. Do not widen the age budget.
+			if (frame.FrameQpc == last.FrameQpc)
+				acceptedBudget = budget < _lastFrameBudget ? budget : _lastFrameBudget;
+
 			if (frame == last)
 			{
+				// Different horizon/payload in a single captured frame is a conflict.
+				// Preserve unchanged scope unless separate fresh identity/loss evidence
+				// actually invalidates it. Never adopt the conflicting frame.
 				if (!string.Equals(_lastWire, json, StringComparison.Ordinal))
-					return Fail(BmrPlanReadFailure.ConflictingFrame, availability);
-				acceptedBudget = budget < _lastFrameBudget ? budget : _lastFrameBudget;
+					frameFailure = BmrPlanReadFailure.ConflictingFrame;
 			}
 			else if (frame.FrameQpc <= last.FrameQpc || frame.WorldFrameTimestampTicks < last.WorldFrameTimestampTicks
 				|| !generationChanged && frame.ObservationTick <= last.ObservationTick)
-				return Fail(BmrPlanReadFailure.OutOfOrder, availability);
+				frameFailure = BmrPlanReadFailure.OutOfOrder;
 		}
 
 		if (!generationChanged && _lastState is { } previousState && s.State is { } observedState
 			&& !MonotonicState(previousState, observedState))
-			return Fail(BmrPlanReadFailure.OutOfOrder, availability);
+			frameFailure ??= BmrPlanReadFailure.OutOfOrder;
 
-		var conflict = !generationChanged && _planLevel is int knownLevel && s.Plan is { } observedPlan && knownLevel != observedPlan.Level;
+		var conflict = frameFailure == null && !generationChanged && !observedLoss
+			&& _planLevel is int knownLevel && s.Plan is { } observedPlan && knownLevel != observedPlan.Level;
 		var newCount = 0;
-		if (!generationChanged && !conflict)
+		if (frameFailure == null && !generationChanged && !observedLoss && !conflict)
 		{
 			foreach (var row in decoded)
 			{
@@ -305,18 +317,18 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 				else ++newCount;
 			}
 		}
-		if (!generationChanged && !conflict && !s.Truncated && availability == BmrPlanAvailability.ActiveState
+		if (frameFailure == null && !generationChanged && !observedLoss && !conflict && !s.Truncated && availability == BmrPlanAvailability.ActiveState
 			&& newCount > MaxKnownOccurrences - _knownSources.Count)
 			return Fail(BmrPlanReadFailure.CapacityExceeded, availability);
 
 		if (availability == BmrPlanAvailability.ActiveState && !s.Truncated && s.FrameQpc <= _blockedThroughQpc)
-			return Fail(BmrPlanReadFailure.OutOfOrder, availability);
+			frameFailure ??= BmrPlanReadFailure.OutOfOrder;
 
 		// Prepare only local immutable evidence before the final context/clock check.
 		// No generation, high-water, metadata, or receipt has been published yet.
 		BmrPlanOccurrenceScope? scope = null;
 		ImmutableArray<BmrObservedPlanOccurrence> entries = [];
-		if (!generationChanged && !conflict && availability == BmrPlanAvailability.ActiveState && !s.Truncated)
+		if (frameFailure == null && !generationChanged && !observedLoss && !conflict && availability == BmrPlanAvailability.ActiveState && !s.Truncated)
 		{
 			scope = new(context, s.ProviderSession, s.Plan!.ExecutionIdentity, s.State!.StateMachineIdentity, s.State.ActivationSequence);
 			var builder = ImmutableArray.CreateBuilder<BmrObservedPlanOccurrence>(decoded.Count);
@@ -340,15 +352,18 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 			_revoked = true;
 			return Fail(BmrPlanReadFailure.ProviderGenerationChanged, availability, s.FrameQpc);
 		}
+		if (frameFailure is { } failure)
+		{
+			// Fresh loss at a nonolder QPC invalidates prior scope even if the
+			// frame conflicts. Do not publish/advance any diagnostic watermark.
+			if (observedLoss) _revoked = true;
+			return Fail(failure, availability);
+		}
 		if (conflict)
 		{
 			_revoked = true;
 			return Fail(BmrPlanReadFailure.ConflictingOccurrence, availability, s.FrameQpc);
 		}
-
-		var observedLoss = (s.Availability == "NoActiveModule" && _lastState != null)
-			|| (s.Availability == "NoSelectedPlan" && _observedPlanIdentity != null)
-			|| (s.State is { StateID: null } && _lastState is { StateID: not null });
 
 		// The validated frame/context watermark is independent of receipt availability.
 		// No plan/module/actor field disappearing in diagnostics resets observed identity.
