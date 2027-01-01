@@ -1,0 +1,179 @@
+// FAKES: game state + a PORT of BaseAction.CanUse / ActionCooldownInfo.CooldownCheck / CustomRotation.GCD+Ability order /
+// RSCommands.DoAction gates. Everything named "// REAL_..." is spliced in from production source.
+namespace ECommons.DalamudServices { public static class Svc { public static L Log = new(); public class L { public static bool On; public void Info(string s) { if (On) Console.WriteLine($"   log {Sim.Now,7:F2} {s}"); } } } }
+namespace ECommons.Logging { public static class PluginLog { } }
+public static class ImGui { public static void Text(string s) { } }
+public interface IBattleChara { ulong GameObjectId { get; } Dictionary<StatusID, double> St { get; } }
+public class Chara : IBattleChara { public ulong GameObjectId { get; init; } public Dictionary<StatusID, double> St { get; } = new(); public float Distance = 2; public float Ttk = float.NaN; public bool Boss = true; }
+namespace RotationSolver.Engine.Attributes {
+  public enum ConfigUnitType { None, Seconds, Degree, Yalms, Percent, Pixels } public enum RotationType : byte { Reborn, Evolved }
+  [AttributeUsage(AttributeTargets.Class)] public sealed class RotationAttribute(string n, CombatType t) : Attribute { public string GameVersion { get; set; } = ""; public string Description { get; set; } = ""; public RotationType RotationType { get; set; } }
+  [AttributeUsage(AttributeTargets.Class)] public sealed class SourceCodeAttribute : Attribute { public string Path { get; set; } = ""; }
+  [AttributeUsage(AttributeTargets.All, AllowMultiple = true)] public sealed class RotationDescAttribute(params ActionID[] a) : Attribute { }
+  [AttributeUsage(AttributeTargets.Property)] public sealed class RangeAttribute(float a, float b, ConfigUnitType u, float s = 0) : Attribute { } }
+namespace RotationSolver.Configuration.RotationConfig { [AttributeUsage(AttributeTargets.Property)] public sealed class RotationConfigAttribute(CombatType t) : Attribute { public string Name { get; set; } = ""; public string Section { get; set; } = ""; public int Order { get; set; } public string Tooltip { get; set; } = ""; public string Parent { get; set; } = ""; } }
+namespace RotationSolver.Engine.Data {
+  public enum CombatType : byte { None, PvP, PvE, Both } public enum MedicineType : byte { None, Strength } public enum TargetType : byte { None, Self, Dispel } public enum EnemyPositional : byte { None, Rear, Flank, Front }
+  public enum SpecialActionType : byte { None, MeleeRangedAttack, HostileMovingForward } public enum TerritoryContentType : byte { None, Raids, Dungeons } public sealed record TerritoryInfo(TerritoryContentType ContentType); public enum Kaeshi { None } }
+namespace RotationSolver.Engine {
+  internal static class Service { public static float CountDownTime => 0; public static ActionID GetAdjustedActionId(ActionID id) => Sim.Adjust(id); } }
+namespace RotationSolver.Engine.Actions {
+  public interface IAction { uint ID { get; } uint AdjustedID { get; } bool Use(); }
+  public delegate void SettingModifier(ref ActionSetting s);
+  public sealed class ActionConfig { public bool IsEnabled = true; public bool ShouldCheckStatus { get; set; } = true; public byte StatusRefreshGcdCount { get; set; } = 2; public byte AoeCount { get; set; } = 3; public float TimeToKill { get; set; } }
+  public sealed class ActionSetting { public StatusID[]? StatusProvide, StatusNeed, TargetStatusProvide, TargetStatusNeed; public ActionID[]? ComboIds; public bool StatusFromSelf = true, IsFriendly, IsMudra; public Func<bool>? ActionCheck; public Func<ActionConfig>? CreateConfig; public Func<uint>? MPOverride; public uint UnlockedByQuestID; public SpecialActionType SpecialType; public TargetType TargetType; }
+  public struct TargetResult { public IBattleChara? Target; public IBattleChara[] AffectedTargets; }
+  public readonly struct ActionInfo(BaseAction a) { public bool IsRealGCD => Sim.Spec(a.Id).Gcd; public bool IsAbility => !IsRealGCD; public float CastTime => Sim.Spec(a.Id).Cast; }
+  public readonly struct ActionCooldown(BaseAction a) { // ActionCooldownInfo
+    Sim.Cd C => Sim.CdOf(a.Id);
+    public bool IsCoolingDown => C.Remain > 0; public float RecastTimeElapsed => C.Total - C.Remain - DataCenter.DefaultGCDRemain;
+    public bool HasOneCharge => C.Charges >= 1; public ushort CurrentCharges => (ushort)C.Charges; public ushort MaxCharges => (ushort)C.Max;
+    float RemainOne => C.Charges >= C.Max ? 0 : C.Remain % C.One is 0 ? (C.Remain > 0 ? C.One : 0) : C.Remain % C.One;
+    public bool WillHaveOneCharge(float t) => HasOneCharge || RemainOne - DataCenter.DefaultGCDRemain <= t;
+    public bool WillHaveXCharges(uint n, float t) => n <= C.Max && (n <= C.Charges || RemainOne - DataCenter.DefaultGCDRemain <= t - (n - C.Charges - 1) * C.One);
+    public bool WillHaveXChargesGCD(uint n, uint g) => WillHaveXCharges(n, DataCenter.GCDTime(g));
+    internal bool Check(bool usedUp, ActionInfo i) { if (i.IsRealGCD) return true; if (!usedUp && C.Remain > DataCenter.DefaultGCDRemain) return false; return Sim.Lock <= 0 && HasOneCharge; } }
+  public interface IBaseAction : IAction { ActionSetting Setting { get; } ActionConfig Config { get; } ActionInfo Info { get; } ActionCooldown Cooldown { get; } TargetResult Target { get; } bool EnoughLevel { get; }
+    bool CanUse(out IAction? act, bool skipStatusProvideCheck = false, bool skipStatusNeed = false, bool skipTargetStatusNeedCheck = false, bool skipComboCheck = false, bool skipCastingCheck = false, bool usedUp = false, bool skipAoeCheck = false, bool skipTTKCheck = false);
+    static TargetType? TargetOverride; static bool ShouldEndSpecial, IgnoreClipping, AutoHealCheck; static void ResetOverrides() { } }
+  public sealed class BaseAction : IBaseAction {
+    public ActionID Id; public uint ID => (uint)Id; public uint AdjustedID => (uint)Sim.Adjust(Id); public ActionSetting Setting { get; private init; } = null!; public ActionConfig Config { get; private init; } = null!;
+    public ActionInfo Info => new(this); public ActionCooldown Cooldown => new(this); public TargetResult Target { get; private set; } public bool EnoughLevel => Sim.Spec(Id).Level <= Sim.Level; public override string ToString() => Id.ToString().Replace("PvE", "");
+    public static BaseAction Create(ActionID id, SettingModifier m) { var s = new ActionSetting(); m(ref s); var c = s.CreateConfig?.Invoke() ?? new(); if (s.TargetStatusProvide != null) c.TimeToKill = 0; return new() { Id = id, Setting = s, Config = c }; }
+    public bool Use() => Sim.NativeUse(this);
+    // PORT of BaseAction.CanUse -> ActionBasicInfo.BasicCheck -> CooldownCheck -> FindTarget, in the same order.
+    public bool CanUse(out IAction? act, bool skipStatusProvideCheck = false, bool skipStatusNeed = false, bool skipTargetStatusNeedCheck = false, bool skipComboCheck = false, bool skipCastingCheck = false, bool usedUp = false, bool skipAoeCheck = false, bool skipTTKCheck = false) {
+      act = this; var p = Sim.Player; var spec = Sim.Spec(Id);
+      if (!EnoughLevel || !Config.IsEnabled || !Sim.NativeReady(Id)) return false;
+      if (!skipStatusNeed && Setting.StatusNeed != null && p.WillStatusEndGCD(0, 0, true, Setting.StatusNeed)) return false;
+      if (!skipStatusProvideCheck && Setting.StatusProvide != null && Config.ShouldCheckStatus && !p.WillStatusEndGCD(Config.StatusRefreshGcdCount, 0, true, Setting.StatusProvide)) return false;
+      if (spec.Gcd && !skipComboCheck && Setting.ComboIds is { Length: > 0 } combo && !((combo.Contains(DataCenter.LastComboAction) || Sim.SheetCombo(Id) is var sc and not ActionID.None && sc == DataCenter.LastComboAction) && DataCenter.ComboTime >= DataCenter.DefaultGCDRemain)) return false;
+      if (spec.Cast > 0 && Sim.Moving && !skipCastingCheck) return false; // ActionBasicInfo.NeedsCasting with Poslock off
+      if (!(Setting.ActionCheck?.Invoke() ?? true)) return false;         // the REAL lambda from SamuraiRotation.cs
+      if (!Cooldown.Check(usedUp, Info)) return false;
+      if (Setting.SpecialType == SpecialActionType.MeleeRangedAttack && Sim.LastActionId == ActionID.HissatsuGyotenPvE) return false; // BaseAction.cs:233
+      if (Setting.IsFriendly || Setting.TargetType == TargetType.Self && spec.Range == 0) { Target = new() { Target = p, AffectedTargets = [] }; return true; }
+      var hit = Sim.Hostiles.Where(h => h.Distance <= Math.Max(spec.Range, spec.Aoe)).ToArray();
+      if (Setting.SpecialType == SpecialActionType.MeleeRangedAttack) hit = hit.Where(h => h.Distance >= 4).ToArray(); // ActionTargetInfo.Filtering:55-60
+      if (hit.Length == 0 || spec.Aoe > 0 && !skipAoeCheck && hit.Length < Config.AoeCount) return false;
+      var t = Setting.TargetStatusProvide != null && !skipStatusProvideCheck ? hit.FirstOrDefault(h => h.WillStatusEndGCD(Config.StatusRefreshGcdCount, 0, true, Setting.TargetStatusProvide)) : hit[0];
+      if (t == null) return false; Target = new() { Target = t, AffectedTargets = hit }; return true; } }
+  public sealed class Potion : IAction { public uint ID => 9_000_000; public uint AdjustedID => ID; public override string ToString() => "Potion"; public bool Use() => Sim.NativeUse(this); } }
+namespace RotationSolver.Engine.Helpers { using RotationSolver.Engine.Actions;
+  public static class StatusHelper { static double Left(IBattleChara c, StatusID i) => c.St.TryGetValue(i, out var e) ? Math.Max(0, e - Sim.Now) : 0;
+    public static float StatusTime(this IBattleChara c, bool own, params StatusID[] ids) => (float)ids.Select(i => Left(c, i)).Where(x => x > 0).DefaultIfEmpty(0).Min();
+    public static bool HasStatus(this IBattleChara c, bool own, params StatusID[] ids) => ids.Any(i => Left(c, i) > 0);
+    public static bool WillStatusEnd(this IBattleChara c, float t, bool own, params StatusID[] ids) => c.StatusTime(own, ids) <= t;
+    public static bool WillStatusEndGCD(this IBattleChara c, uint g, float o, bool own, params StatusID[] ids) => c.WillStatusEnd(DataCenter.GCDTime(g, o), own, ids);
+    public static bool PlayerHasStatus(bool own, params StatusID[] ids) => Sim.Player.HasStatus(own, ids); public static float PlayerStatusTime(bool own, params StatusID[] ids) => Sim.Player.StatusTime(own, ids); public static bool PlayerWillStatusEnd(float t, bool own, params StatusID[] ids) => Sim.Player.WillStatusEnd(t, own, ids);
+    public static float GetHealthRatio(this IBattleChara c) => 1; public static bool IsBossFromIcon(this IBattleChara c) => ((Chara)c).Boss; public static bool IsBossFromTTK(this IBattleChara c) => ((Chara)c).Boss; public static bool IsEnemy(this IBattleChara c) => c.GameObjectId != 1; public static float GetTTK(this IBattleChara c) => ((Chara)c).Ttk; public static bool IsDying(this IBattleChara c) => ((Chara)c).Ttk <= 10; }
+  public static class ActionHelper { public static bool CanUseGCD => DataCenter.DefaultGCDRemain <= Sim.Ahead * DataCenter.DefaultGCDTotal; public static bool IsTheSameTo(this IAction a, bool adj, params ActionID[] ids) => ids.Any(i => (uint)i == a.ID || adj && (uint)i == a.AdjustedID); } }
+namespace RotationSolver.Engine.State { using RotationSolver.Engine.Actions; using RotationSolver.Engine.Helpers; using Environment = SimEnv;
+  public static class SimEnv { public static long TickCount64 => (long)(Sim.Now * 1000); }
+  internal static class DataCenter { // REAL_WEAVE
+    public static bool InCombat => true; public static bool IsPvP => false; public static List<IBattleChara> AllHostileTargets => Sim.Hostiles.Cast<IBattleChara>().ToList(); public static RotationSolver.Rotations.CustomRotation? CurrentRotation => Sim.Rotation;
+    internal static void RefreshWeaveBudget(bool hasGcd) => Weaves.RefreshIdleWindow(hasGcd, DefaultGCDTotal, Sim.Now, !Sim.Queued && Sim.Lock <= 0 && Sim.CastLeft <= 0); // PORT of DataCenter.RefreshWeaveBudget
+    public static float DefaultGCDTotal => System.Environment.GetEnvironmentVariable("IDLE_TOTAL_ZERO") == "1" && Sim.GcdReadyAt <= Sim.Now ? 0f : Sim.GcdTotal; public static float DefaultGCDRemain => (float)Math.Max(0, Sim.GcdReadyAt - Sim.Now); public static float DefaultGCDElapsed => DefaultGCDTotal - DefaultGCDRemain; public static float GCDTime(uint n = 0, float o = 0) => n * DefaultGCDTotal + o;
+    public static float CombatTimeRaw => (float)Sim.Now; public static ActionID LastComboAction => Sim.Combo; public static float ComboTime => (float)Math.Max(0, Sim.ComboEnd - Sim.Now); public static ActionID LastAction => Sim.LastActionId; public static Rec[] RecordActions => []; public static TerritoryInfo? Territory => new(Sim.Dungeon ? TerritoryContentType.Dungeons : TerritoryContentType.Raids); public static uint TerritoryID => 1; public static string? BMRActiveModuleName => null;
+    public class Rec { public DateTime UsedTime; public A Action = new(); public class A { public uint RowId; public string Name = ""; } } } }
+namespace RotationSolver.Rotations { using RotationSolver.Engine.Actions; using RotationSolver.Engine.Helpers; using RotationSolver.Engine.State;
+  public abstract partial class CustomRotation {
+    public enum StatusType { Buff, Debuff } public class StatusInfo { public string JobAbbr = "", Name = ""; public StatusType Type; public StatusID[] Ids = []; }
+    public static List<StatusInfo> Buffs => Sim.Buffs; protected static int PartyBuffsVersion => 1; public static void StatusList() { }
+    public static IBattleChara? Player => Sim.Player; public static IBattleChara? CurrentTarget => Sim.Hostiles.FirstOrDefault(); public static IBattleChara? HostileTarget => CurrentTarget;
+    public static bool InCombat => true; public static bool IsBurst => true; public static bool IsMoving => Sim.Moving; public static bool IsInHighEndDuty => !Sim.Dungeon; public static bool BMRActive => false; public static float BMRDowntimeIn => float.MaxValue; public static float BMRVulnerableIn => float.MaxValue; public static float BMRVulnerableEndIn => float.MaxValue; public static bool BMRDowntimeWithin(float s) => false;
+    public static int NumberOfHostilesInRange => Sim.Hostiles.Count(h => h.Distance <= 3); public static int NumberOfAllHostilesInRange => NumberOfHostilesInRange; public static bool HasHostilesInRange => NumberOfHostilesInRange > 0;
+    public static float GCDTime(uint n = 0, float o = 0) => DataCenter.GCDTime(n, o); public static bool CombatElapsedLessGCD(int n) => Sim.Now <= n * DataCenter.DefaultGCDTotal; public static TimeSpan TimeSinceLastAction => default; public static bool CanHitPositional(EnemyPositional p, IBattleChara e) => true;
+    public static bool IsLastAction(bool adj, params IAction[] a) => a.Any(x => x.ID == (uint)Sim.LastActionId);
+    public static BaseAction TrueNorthPvE { get; } = BaseAction.Create(ActionID.TrueNorthPvE, (ref ActionSetting s) => s.IsFriendly = true); public static BaseAction FeintPvE { get; } = BaseAction.Create(ActionID.FeintPvE, (ref ActionSetting s) => { });
+    public static BaseAction AddlePvE { get; } = BaseAction.Create(ActionID.AddlePvE, (ref ActionSetting s) => { });
+    public static IBaseTrait EnhancedMeikyoShisuiTrait => new T(88); public static IBaseTrait EnhancedHissatsuTrait => new T(94); public static IBaseTrait FugaMasteryTrait => new T(86); public interface IBaseTrait { bool EnoughLevel { get; } } class T(int l) : IBaseTrait { public bool EnoughLevel => Sim.Level >= l; }
+    public virtual MedicineType MedicineType => default; public virtual void DisplayBaseStatus() { } public virtual void DisplayRotationStatus() { } public virtual void OnTerritoryChanged() { } public virtual bool IsBursting() => false;
+    protected virtual IAction? CountDownAction(float t) => null; protected virtual bool MoveForwardAbility(IAction g, out IAction? a) { a = null; return false; } protected virtual bool DefenseAreaAbility(IAction g, out IAction? a) { a = null; return false; }
+    protected virtual bool EmergencyAbility(IAction g, out IAction? a) { a = null; return false; } protected virtual bool AttackAbility(IAction g, out IAction? a) { a = null; return false; } protected virtual bool GeneralAbility(IAction g, out IAction? a) { a = null; return false; } protected virtual bool GeneralGCD(out IAction? a) { a = null; return false; }
+    public bool UseBurstMedicine(out IAction? a) { a = Sim.Lock <= 0 && Sim.Now >= Sim.PotionAt ? new Potion() : null; return a != null; }
+    void LogErrorOnce(string s) => throw new Exception(s);
+    internal bool TryUseAction(IAction a) => a.Use();
+    // PORT: CustomRotation.GCD / Ability for a DPS in uptime with no heal/defence/interrupt calls.
+    IAction? GCD() => GeneralGCD(out var a) ? a : null;
+    bool Ability(IAction next, out IAction? act) { act = null; if (DataCenter.DefaultGCDRemain is <= .5f and > 0) return false; if (Sim.CastLeft > 0) return false; return EmergencyAbility(next, out act) || HasHostilesInRange && AttackAbility(next, out act) || GeneralAbility(next, out act); }
+    // REAL_INVOKE
+    public IAction? Next(out IAction? gcd) { var a = Invoke(out gcd); if (a != null && DataCenter.IsBlockedByWeaveLimit(a)) a = gcd; return a; } // the two lines of TryInvoke that matter (CustomRotation_Invoke.cs:46-48)
+  } }
+namespace RotationSolver.Rotations.Melee.Samurai { public partial class SamuraiRotation { internal static G JobGauge => Sim.Gauge; public class G { public bool HasSetsu, HasGetsu, HasKa; public byte Kenki, MeditationStacks; public RotationSolver.Engine.Data.Kaeshi Kaeshi; } } }
+
+public static class Sim { // the game
+  public record struct Sp(int Level, bool Gcd, float Cast, float Range, float Aoe, float Recast, int Max = 1, string Group = "");
+  public class Cd { public float Remain, One; public int Max = 1; public float Total => One * Max; public int Charges => One <= 0 ? 1 : (int)Math.Floor((Total - Remain) / One + 1e-4); }
+  public static double Now, GcdReadyAt, LockUntil, ComboEnd, PotionAt; public static int Level = 100, MeikyoStacks; public static float Ahead = .25f; /* Service.Config.Action6Head, default 0.25 (Configs.CombatAndTarget.cs:982), per job */ public static bool Moving, Dungeon, Queued, Verbose; public static Chara Player = null!; public static List<Chara> Hostiles = []; public static ActionID Combo, LastActionId;
+  public static RotationSolver.Rotations.Melee.Samurai.SamuraiRotation.G Gauge = new(); public static List<RotationSolver.Rotations.CustomRotation.StatusInfo> Buffs = []; public static RotationSolver.Rotations.CustomRotation? Rotation;
+  public static float Lock => (float)Math.Max(0, LockUntil - Now); public static double CastEnd; public static float CastLeft => (float)Math.Max(0, CastEnd - Now);
+  public static float GcdTotal => Player.HasStatus(true, StatusID.Fuka) ? 2.17f : 2.5f;
+  static readonly Dictionary<string, Cd> cds = []; static readonly List<(double At, Action Do)> events = []; static ushort seq; static IAction? queued; public static readonly List<string> Trace = []; public static readonly Dictionary<string, int> Uses = []; public static HashSet<uint> DropEffectOnce = [];
+  public static Sp Spec(ActionID id) => id switch {
+    ActionID.GyofuPvE or ActionID.HakazePvE => new(1, true, 0, 3, 0, 0), ActionID.JinpuPvE => new(4, true, 0, 3, 0, 0), ActionID.ShifuPvE => new(18, true, 0, 3, 0, 0), ActionID.GekkoPvE => new(30, true, 0, 3, 0, 0), ActionID.KashaPvE => new(40, true, 0, 3, 0, 0), ActionID.YukikazePvE => new(50, true, 0, 3, 0, 0), ActionID.EnpiPvE => new(15, true, 0, 20, 0, 0),
+    ActionID.FugaPvE => new(26, true, 0, 0, 5, 0), ActionID.FukoPvE => new(86, true, 0, 0, 5, 0), ActionID.MangetsuPvE => new(35, true, 0, 0, 5, 0), ActionID.OkaPvE => new(45, true, 0, 0, 5, 0),
+    ActionID.HiganbanaPvE => new(30, true, 1.3f, 6, 0, 0), ActionID.TenkaGokenPvE => new(40, true, 1.3f, 0, 8, 0), ActionID.MidareSetsugekkaPvE => new(50, true, 1.3f, 6, 0, 0), ActionID.TendoGokenPvE => new(100, true, 1.3f, 0, 8, 0), ActionID.TendoSetsugekkaPvE => new(100, true, 1.3f, 6, 0, 0),
+    ActionID.KaeshiGokenPvE => new(74, true, 0, 0, 8, 0), ActionID.KaeshiSetsugekkaPvE => new(74, true, 0, 6, 0, 0), ActionID.TendoKaeshiGokenPvE => new(100, true, 0, 0, 8, 0), ActionID.TendoKaeshiSetsugekkaPvE => new(100, true, 0, 6, 0, 0), ActionID.OgiNamikiriPvE => new(90, true, 1.3f, 8, 8, 0), ActionID.KaeshiNamikiriPvE => new(90, true, 0, 8, 8, 0),
+    ActionID.IkishotenPvE => new(68, false, 0, 0, 0, 120), ActionID.MeikyoShisuiPvE => new(50, false, 0, 0, 0, 55, Level >= 88 ? 2 : 1), ActionID.HissatsuShintenPvE => new(52, false, 0, 3, 0, 1), ActionID.HissatsuKyutenPvE => new(62, false, 0, 0, 5, 1), ActionID.HissatsuGurenPvE => new(70, false, 0, 10, 10, 60, 1, "S"), ActionID.HissatsuSeneiPvE => new(72, false, 0, 3, 0, 60, 1, "S"),
+    ActionID.ShohaPvE => new(80, false, 0, 10, 10, 15), ActionID.ZanshinPvE => new(96, false, 0, 8, 8, 1), ActionID.HagakurePvE => new(68, false, 0, 0, 0, 5), ActionID.HissatsuGyotenPvE => new(54, false, 0, 20, 0, 5), ActionID.TengentsuPvE => new(82, false, 0, 0, 0, 15), ActionID.ThirdEyePvE => new(6, false, 0, 0, 0, 15), ActionID.TrueNorthPvE => new(50, false, 0, 0, 0, 45, 2), ActionID.FeintPvE => new(22, false, 0, 10, 0, 90),
+    _ => new(999, false, 0, 3, 0, 1) };
+  public static Cd CdOf(ActionID id) { var s = Spec(id); var k = s.Group != "" ? s.Group : id.ToString(); if (!cds.TryGetValue(k, out var c)) cds[k] = c = new() { One = s.Recast, Max = s.Max }; return c; }
+  static bool Has(StatusID s) => Player.HasStatus(true, s); static void Give(StatusID s, double t) => Player.St[s] = Now + t; static void Lose(StatusID s) => Player.St.Remove(s);
+  public static ActionID Adjust(ActionID id) => id switch { ActionID.HakazePvE when Level >= 92 => ActionID.GyofuPvE, ActionID.OgiNamikiriPvE when Has(StatusID.SimNamikiri) => ActionID.KaeshiNamikiriPvE,
+    ActionID.TsubamegaeshiPvE => Has(StatusID.TsubamegaeshiReady) ? ActionID.KaeshiGokenPvE : Has(StatusID.Tsubamegaeshi) ? ActionID.KaeshiSetsugekkaPvE : Has(StatusID.Tsubamegaeshi_4217) ? ActionID.TendoKaeshiGokenPvE : Has(StatusID.Tsubamegaeshi_4218) ? ActionID.TendoKaeshiSetsugekkaPvE : id,
+    ActionID.IaijutsuPvE => (Sen, Has(StatusID.Tendo)) switch { (1, _) => ActionID.HiganbanaPvE, (2, false) => ActionID.TenkaGokenPvE, (3, false) => ActionID.MidareSetsugekkaPvE, (2, true) => ActionID.TendoGokenPvE, (3, true) => ActionID.TendoSetsugekkaPvE, _ => id }, _ => id };
+  public static ActionID SheetCombo(ActionID id) => id is ActionID.MangetsuPvE or ActionID.OkaPvE ? ActionID.FugaPvE : ActionID.None; // Action sheet's ActionCombo, which CheckForCombo prepends
+  public static int Sen => (Gauge.HasGetsu ? 1 : 0) + (Gauge.HasKa ? 1 : 0) + (Gauge.HasSetsu ? 1 : 0);
+  public static bool NativeReady(ActionID id) => id switch { ActionID.HagakurePvE => Sen > 0, ActionID.TendoSetsugekkaPvE => Sen == 3 && Has(StatusID.Tendo), ActionID.TendoGokenPvE => Sen == 2 && Has(StatusID.Tendo), ActionID.HissatsuShintenPvE or ActionID.HissatsuKyutenPvE or ActionID.HissatsuSeneiPvE or ActionID.HissatsuGurenPvE => Gauge.Kenki >= 25, _ => true };
+  public static void Reset(int level) { Now = 0; GcdReadyAt = LockUntil = ComboEnd = CastEnd = 0; PotionAt = 1e9; Level = level; Moving = Dungeon = Queued = false; queued = null; MeikyoStacks = 0; Player = new() { GameObjectId = 1 }; Hostiles = [new() { GameObjectId = 100 }]; Gauge = new(); Buffs = []; cds.Clear(); events.Clear(); Trace.Clear(); Uses.Clear(); DropEffectOnce.Clear(); Pending.Clear(); Combo = default; LastActionId = default; DataCenter.Weaves.Reset(); stall = longest = total = 0; stalls.Clear(); Breaks.Clear(); hb = ""; Rotation = new RotationSolver.RebornRotations.Melee.SAM_SyncPlus(); }
+  static void Kenki(int n) => Gauge.Kenki = (byte)Math.Clamp(Gauge.Kenki + n, 0, 100); static bool Comboed(params ActionID[] a) => Has(StatusID.MeikyoShisui) || a.Contains(Combo) && ComboEnd > Now;
+  static void Apply(ActionID id) { // job guide effects (7.5)
+    void C(ActionID c) { Combo = c; ComboEnd = Now + 30; } void EndCombo() { Combo = default; }
+    void Meikyo() { if (Has(StatusID.MeikyoShisui) && --MeikyoStacks <= 0) Lose(StatusID.MeikyoShisui); }
+    switch (id) {
+      case ActionID.GyofuPvE: case ActionID.HakazePvE: Kenki(5); C(id); break;
+      case ActionID.JinpuPvE: if (Comboed(ActionID.GyofuPvE, ActionID.HakazePvE)) { Kenki(5); Give(StatusID.Fugetsu, 40); Meikyo(); C(id); } else EndCombo(); break;
+      case ActionID.ShifuPvE: if (Comboed(ActionID.GyofuPvE, ActionID.HakazePvE)) { Kenki(5); Give(StatusID.Fuka, 40); Meikyo(); C(id); } else EndCombo(); break;
+      case ActionID.GekkoPvE: if (Comboed(ActionID.JinpuPvE)) { Kenki(10); Gauge.HasGetsu = true; if (Has(StatusID.MeikyoShisui)) Give(StatusID.Fugetsu, 40); Meikyo(); } EndCombo(); break;
+      case ActionID.KashaPvE: if (Comboed(ActionID.ShifuPvE)) { Kenki(10); Gauge.HasKa = true; if (Has(StatusID.MeikyoShisui)) Give(StatusID.Fuka, 40); Meikyo(); } EndCombo(); break;
+      case ActionID.YukikazePvE: if (Comboed(ActionID.GyofuPvE, ActionID.HakazePvE)) { Kenki(15); Gauge.HasSetsu = true; Meikyo(); } EndCombo(); break;
+      case ActionID.FugaPvE: Kenki(5); C(id); break; case ActionID.FukoPvE: Kenki(10); C(id); break;
+      case ActionID.MangetsuPvE: if (Comboed(ActionID.FukoPvE, ActionID.FugaPvE)) { Kenki(10); Gauge.HasGetsu = true; Give(StatusID.Fugetsu, 40); Meikyo(); } EndCombo(); break;
+      case ActionID.OkaPvE: if (Comboed(ActionID.FukoPvE, ActionID.FugaPvE)) { Kenki(10); Gauge.HasKa = true; Give(StatusID.Fuka, 40); Meikyo(); } EndCombo(); break;
+      case ActionID.EnpiPvE: Kenki(10); break;
+      case ActionID.HiganbanaPvE: Hostiles[0].St[StatusID.Higanbana] = Now + 60; Spend(1); break;
+      case ActionID.TenkaGokenPvE: Spend(1); if (Level >= 74) Give(StatusID.TsubamegaeshiReady, 30); break; case ActionID.MidareSetsugekkaPvE: Spend(1); if (Level >= 74) Give(StatusID.Tsubamegaeshi, 30); break;
+      case ActionID.TendoGokenPvE: Spend(1); Lose(StatusID.Tendo); Give(StatusID.Tsubamegaeshi_4217, 30); break; case ActionID.TendoSetsugekkaPvE: Spend(1); Lose(StatusID.Tendo); Give(StatusID.Tsubamegaeshi_4218, 30); break;
+      case ActionID.KaeshiGokenPvE: Lose(StatusID.TsubamegaeshiReady); break; case ActionID.KaeshiSetsugekkaPvE: Lose(StatusID.Tsubamegaeshi); break; case ActionID.TendoKaeshiGokenPvE: Lose(StatusID.Tsubamegaeshi_4217); break; case ActionID.TendoKaeshiSetsugekkaPvE: Lose(StatusID.Tsubamegaeshi_4218); break;
+      case ActionID.OgiNamikiriPvE: Lose(StatusID.OgiNamikiriReady); Give(StatusID.SimNamikiri, 30); Med(); break; case ActionID.KaeshiNamikiriPvE: Lose(StatusID.SimNamikiri); break;
+      case ActionID.IkishotenPvE: Kenki(50); if (Level >= 90) Give(StatusID.OgiNamikiriReady, 30); if (Level >= 96) Give(StatusID.ZanshinReady_3855, 30); break;
+      case ActionID.MeikyoShisuiPvE: Give(StatusID.MeikyoShisui, 20); MeikyoStacks = 3; if (Level >= 100) Give(StatusID.Tendo, 30); break;
+      case ActionID.HissatsuShintenPvE: case ActionID.HissatsuKyutenPvE: case ActionID.HissatsuSeneiPvE: case ActionID.HissatsuGurenPvE: Kenki(-25); break; case ActionID.ZanshinPvE: Kenki(-50); Lose(StatusID.ZanshinReady_3855); break; case ActionID.HissatsuGyotenPvE: Kenki(-10); break;
+      case ActionID.ShohaPvE: Gauge.MeditationStacks = 0; break; case ActionID.HagakurePvE: Kenki(10 * Sen); Spend(0); break; } }
+  static void Med() { if (Level >= 80 && Gauge.MeditationStacks < 3) Gauge.MeditationStacks++; } static void Spend(int med) { Gauge.HasGetsu = Gauge.HasKa = Gauge.HasSetsu = false; if (med > 0) Med(); }
+  public static void At(double t, Action a) => events.Add((t, a));
+  // Any requester (RSR, the player's own key press, BMR) ends here: native UseAction -> accepted request observed by WeaveBudget -> effect packet.
+  public static bool NativeUse(IAction a) { var id = a is BaseAction b ? Adjust(b.Id) : default; var gcd = a is BaseAction && Spec(id).Gcd; if (Lock > 0 && !gcd || CastLeft > 0 && !gcd) return false; if (!gcd && a is BaseAction && CdOf(id).Charges < 1) return false;
+    if (gcd) { if (queued != null) return false; queued = a; Queued = true; return true; }
+    Execute(a, id, false); return true; }
+  static void Execute(IAction a, ActionID id, bool gcd) { var s = a is BaseAction ? Spec(id) : new(1, false, 0, 0, 0, 270); var mySeq = ++seq; Trace.Add($"{Now,7:F2} {(gcd ? "GCD " : "  o ")} {(a is BaseAction ? id.ToString().Replace("PvE", "") : "Potion"),-22} kenki={Gauge.Kenki,3} sen={Sen} targets={Hostiles.Count} budget={DataCenter.Weaves.Used}"); Uses[id.ToString()] = Uses.GetValueOrDefault(id.ToString()) + 1;
+    if (gcd && ComboEnd > Now && !Has(StatusID.MeikyoShisui) && (Combo == ActionID.JinpuPvE || Combo == ActionID.ShifuPvE) && id is ActionID.GyofuPvE or ActionID.HakazePvE) { Trace[^1] += $"  <- BREAKS {Combo} combo"; Breaks.Add(Trace[^1]); } if (Verbose) Console.WriteLine(Trace[^1]); LastActionId = id;
+    if (gcd) DataCenter.Weaves.ObserveGcdRequest(a.AdjustedID, mySeq, Now, 100); else DataCenter.Weaves.RecordRequest(a.AdjustedID, mySeq, Now, 100, a.ID);
+    if (gcd) { GcdReadyAt = Now + GcdTotal; if (s.Cast > 0) CastEnd = Now + s.Cast; LockUntil = Now + (s.Cast > 0 ? s.Cast + .1 : .6); } else { LockUntil = Now + .6; if (a is BaseAction) CdOf(id).Remain += s.Recast; else PotionAt = Now + 270; }
+    events.Add((Now + s.Cast + .05, () => { if (a is BaseAction) Apply(id); if (DropEffectOnce.Remove((uint)id)) { Trace.Add($"{Now,7:F2}      (effect receipt of {id} never observed)"); return; } DataCenter.Weaves.Record(gcd, (uint)id, 0x1000u + mySeq, mySeq, Now, 100); })); }
+  public static readonly List<string> Breaks = []; public static readonly Queue<IAction> Pending = new(); public static double stall, longest, total; public static readonly List<string> stalls = []; static string hb = "";
+  // PORT of one ActivatedCoreUpdate: next action -> CanDoAction / DoAction gates -> TryUseWithinWeaveLimit (REAL) -> native
+  public static IAction? Frame(double dt = 1 / 60.0, bool pluginOn = true) { Now += dt; foreach (var c in cds.Values) c.Remain = (float)Math.Max(0, c.Remain - dt);
+    foreach (var e in events.Where(e => e.At <= Now).ToList()) { events.Remove(e); e.Do(); } foreach (var k in Player.St.Where(s => s.Value <= Now).Select(s => s.Key).ToList()) Player.St.Remove(k);
+    if (queued != null && GcdReadyAt <= Now && Lock <= 0) { var q = queued; queued = null; Queued = false; Execute(q, Adjust(((BaseAction)q).Id), true); }
+    if (Pending.Count > 0) { Queued = true; if (Lock <= 0 && CastLeft <= 0) { var m = Pending.Dequeue(); Execute(m, Adjust(((BaseAction)m).Id), false); Queued = queued != null || Pending.Count > 0; } } // a key pressed during animation lock sits in the native queue (IsPlayerOccupied: RSR waits)
+    if (!pluginOn) return null;
+    var next = Rotation!.Next(out var gcd); 
+    var idle = GcdReadyAt <= Now && Lock <= 0 && CastLeft <= 0 && queued == null && Hostiles.Any(h => h.Distance <= 3);
+    if (next != null && queued == null && Pending.Count == 0) { var isGcd = next is BaseAction n && n.Info.IsRealGCD; DataCenter.RefreshWeaveBudget(gcd != null);
+      if (isGcd ? ActionHelper.CanUseGCD && CastLeft <= .5 : Lock <= 0 && CastLeft <= 0 && !(DataCenter.DefaultGCDRemain is <= .5f and > 0)) { if (DataCenter.TryUseWithinWeaveLimit(next)) idle = false; } }
+    if (idle) { if (stall == 0) hb = $"{Now,7:F2} idle: next={next?.ToString() ?? "null"} nextGcd={gcd?.ToString() ?? "null"} kenki={Gauge.Kenki} sen={Sen} meikyo={Has(StatusID.MeikyoShisui)} tendo={Has(StatusID.Tendo)} moving={Moving} budget={DataCenter.Weaves.Used}/2"; stall += dt; total += dt; longest = Math.Max(longest, stall); }
+    else if (stall > 0) { if (stall > .1) { stalls.Add($"{hb}  for {stall:F2}s"); } stall = 0; }
+    return next; }
+  public static void Run(double seconds) { var end = Now + seconds; while (Now < end) Frame(); if (stall > .1) { stalls.Add($"{hb}  for {stall:F2}s (still going)"); } } }

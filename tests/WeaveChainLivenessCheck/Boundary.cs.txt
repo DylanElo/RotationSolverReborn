@@ -1,0 +1,213 @@
+// Fakes: the game client and server, Dalamud, configuration and CanUse. Everything between CanUse and the native call is production code.
+static class Clock { public static double T; public static long Tick => (long)Math.Round(T * 1000); public static DateTime Now => new DateTime(2026, 1, 1).AddSeconds(T); public static TimeSpan Elapsed(long from, long to) => TimeSpan.FromMilliseconds(to - from); }
+enum Job { ADV, MCH, BRD, VPR } enum SpecialMode { None, Pyretic } enum SpecialCommandType { EndSpecial } enum TargetType { None } enum JobRole { None }
+enum EnemyPositional { None, Flank, Rear } enum ActionType { None, Action, Item } enum ActionCate { Weaponskill, Ability, Autoattack } enum CommandTarget { None }
+enum ConditionFlag { InCombat, OccupiedInQuestEvent, OccupiedInCutSceneEvent, Occupied33, Occupied38, Jumping61, BetweenAreas, BetweenAreas51, Mounted, SufferingStatusAffliction2, RolePlaying, InFlight, Diving, Swimming, Unconscious, InThisState89, MeldingMateria }
+class Status { public float RemainingTime; }
+class IBattleChara
+{
+    public uint CurrentHp = 100; public bool IsTargetable = true, IsCasting; public float TotalCastTime, CurrentCastTime; public ulong GameObjectId = 1;
+    Status[] _s = []; public ReadOnlySpan<Status> GetStatuses() => _s;
+    public bool IsBossFromTTK() => true; public bool IsDying() => false;
+}
+class Cooldown { public int CurrentCharges = 1; public float RecastTimeRemainOneCharge = 100; public bool ElapsedAfter(float t) => false; public bool JustUsedAfter(float t) => false; }
+class ActionInfo { public bool IsRealGCD, IsAbility; } class ActionSetting { public bool IsMudra, EndSpecial; } class TargetInfo { public bool IsTargetArea; } class TargetResult { public IBattleChara Target = World.Boss; }
+interface IAction { uint ID { get; } uint AdjustedID { get; } string Name { get; } bool EnoughLevel { get; } Cooldown Cooldown { get; } bool Use(); }
+interface IBaseAction : IAction
+{
+    ActionInfo Info { get; } ActionSetting Setting { get; } TargetInfo TargetInfo { get; } TargetResult Target { get; }
+    static bool ShouldEndSpecial, IgnoreClipping, AutoHealCheck, ActionPreview; static TargetType? TargetOverride;
+    static void ResetOverrides() { ShouldEndSpecial = IgnoreClipping = AutoHealCheck = ActionPreview = false; TargetOverride = null; }
+}
+class BaseAction : IBaseAction
+{
+    public ActionID Aid; public uint ID => (uint)Aid; public uint AdjustedID => ID; public string Name => Aid.ToString(); public bool EnoughLevel => true; public bool IsEnabled = true;
+    public Cooldown Cooldown { get; } = new(); public ActionInfo Info { get; } = new(); public ActionSetting Setting { get; } = new(); public TargetInfo TargetInfo { get; } = new(); public TargetResult Target { get; } = new();
+    public Func<bool> Legal = () => false; public bool NeedsTarget = true;
+    // Stand-in for the real CanUse: state legality, a target in range, animation lock and the clipping rule.
+    public bool CanUse(out IAction? act, bool usedUp = false, bool skipTTKCheck = false, bool skipComboCheck = false, bool skipStatusProvideCheck = false, bool skipAoeCheck = false)
+    {
+        act = null;
+        if (!Legal() || (NeedsTarget && !World.BossHere)) return false;
+        if (!Info.IsRealGCD && (Native.Lock > 0 || (!IBaseAction.IgnoreClipping && Native.GcdRemain < .6))) return false;
+        act = this; return true;
+    }
+    public unsafe bool Use() => ActionQueueManager.Enter((uint)ActionType.Action, ID);
+}
+static class Player { public static IBattleChara? Object = new(); }
+class Conditions { public bool this[ConditionFlag f] => f switch { ConditionFlag.InCombat => World.InCombat, ConditionFlag.Unconscious => World.Dead, _ => false }; }
+namespace Lumina.Excel.Sheets { struct Action { public uint Id; public ActionCate GetActionCate() => World.IsGcd(Id) ? ActionCate.Weaponskill : ActionCate.Ability; public bool IsRealGCD() => World.IsGcd(Id); } }
+class Sheet<T> where T : struct { public T? GetRow(uint id) => (T)(object)new global::Lumina.Excel.Sheets.Action { Id = id }; }
+class DataManager { public Sheet<T> GetExcelSheet<T>() where T : struct => new(); }
+class Objects { public IBattleChara? LocalPlayer => Player.Object; }
+static class Svc { public static Conditions Condition = new(); public static Objects Objects = new(); public static DataManager Data = new(); }
+static class PluginLog { public static void Warning(string s) => World.Errors.Add(s); public static void Error(string s) => World.Errors.Add(s); public static void Verbose(string s) { } public static void Debug(string s) { } }
+static class BasicWarningHelper { public static void AddSystemWarning(string s) { } }
+class Config { public Vector2 ClickingDelay = new(.1f, .1f); public bool KeyboardNoise, EnableClickingCount, InDebug, EnableActionTracer, TraceMirrorToPluginLog, TraceVerbose, UseBmrPlan = true; public float AutoOffAfterCombatTime, BMRPlanLookAheadSeconds = 60; }
+static class Service { public static Config Config = new(); public static float CountDownTime => 0; public static uint GetAdjustedActionId(uint id) => World.Adjust(id); }
+static class ActionTracer
+{
+    public static bool Enabled, MirrorToPluginLog, Verbose; public static void BeginFrame() { } public static void EndFrame(IAction? a) { }
+    public static void ActionRequested(uint id, ushort s, bool rsr, int used) { } public static void ActionReceipt(ushort s, string o, WeaveBudget b) { }
+}
+static class StatusHelper
+{
+    public static StatusID[] PurifyPvPStatuses = []; public static StatusID[] RangePhysicalDefense = [];
+    public static bool PlayerHasStatus(bool own, params StatusID[] ids) => false; public static float PlayerStatusTime(bool own, params StatusID[] ids) => 0; public static bool LocksActions(in Status s, float t) => false;
+}
+static class NoCastingStatusHelper { public const float ResolveWindow = .5f; public static bool PlayerHasNoCastingStatus(out float t) { t = 0; return false; } }
+static class IActionHelper { public static bool IsLastAction(bool adj, IAction a) => World.LastExecuted == a.ID; }
+unsafe struct ActionManager { public bool ActionQueued; public uint QueuedActionId; public ushort LastUsedActionSequence; static readonly ActionManager* I = (ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager)); public static ActionManager* Instance() => I; }
+class Hook<T> { public T Original = default!; }
+class Header { public ActionType ActionType = ActionType.Action; public uint ActionID, GlobalEffectCounter; public ushort SourceSequence; }
+class ActionEffectSet { public Header Header = new(); public IBattleChara? Target = World.Boss; public global::Lumina.Excel.Sheets.Action? Action; }
+static class OtherConfiguration { public static Record RotationSolverRecord = new(); } class Record { public int ClickingCount; }
+static class MiscUpdater { public struct ActionBarSlotRef { } }
+static partial class RSCommands { internal static IBaseAction? CurrentAction { get; set; } static void SwitchTargetForAction(IAction a) { } static void DoSpecialCommandType(SpecialCommandType t, bool s) { } static bool CapturePulseSlots(IAction a) => false; static void PulseSimulation() { } static void PulseSimulation(uint id) { } static void ResetSpecial() { } }
+static partial class ActionUpdater { internal static IAction? NextAction; internal static IBaseAction? NextGCDAction; internal static long AutoCancelTick; internal static void Combat() => UpdateCombatTime(Clock.Tick); }
+static partial class DataCenter
+{
+    public static bool State = true, IsTargetOnly, IsPvP, IsInQuestBattle, InCombat, AutoOffAfterCombatEnabled, IsHenched, IsAutoDuty, DrawingActions; public static SpecialMode BMRSpecialModeType; public static IBaseAction? CurrentInterceptedAction;
+    public static float AnimationLock => (float)Native.Lock;
+    public static AutoStatus MergedStatus; internal static double WeaveObservationTime => Clock.Tick / 1000d;
+    public static float DefaultGCDTotal => Native.GcdRemain > 0 || !World.IdleTotalZero ? (float)Native.GcdTotal : 0;
+    public static float DefaultGCDRemain => (float)Native.GcdRemain; public static float CalculatedActionAhead => DefaultGCDTotal * .15f; public static float CombatTimeRaw;
+    public static List<IBattleChara> AllHostileTargets => World.BossHere ? [World.Boss] : []; public static CustomRotation? CurrentRotation; public static Job Job = Job.VPR;
+    static readonly object _nextActsLock = new(); public static List<BMRPlannedAction> BMRPlannedActions = []; public static TestDuty? CurrentDutyRotation => null; public static void ResetBmrPlanData() { InvalidateBmrCommands(); BMRPlannedActions = []; }
+}
+record TestDuty(IAction[] AllActions);
+static class RotationUpdater { public static IAction[]? CurrentRotationActions; }
+static class Lookup { public static IAction? GetActionFromID(this ActionID id, bool _, IAction[] a, IAction[] b) => a.Concat(b).FirstOrDefault(x => x.ID == (uint)id); }
+static class BMRPlan_IPCSubscriber
+{
+    public static bool IsEnabled = true, HasNativeMchWeaveOwner = true, HasNativeBrdWeaveOwner = true; public static List<(uint Id, double From, double To, int Target)> Plan = [];
+    public static bool SubscribeActionsChanged(Action a) => true; public static void UnsubscribeActionsChanged() { }
+    public static List<BMRPlannedAction>? GetUpcomingPlannedActions(float h) => Plan.Where(p => p.To > Clock.T && p.From - Clock.T < h).Select(p => new BMRPlannedAction("m", "t", "Use", 1, p.Id, (float)(p.From - Clock.T), (float)(p.To - Clock.T), p.Target, 0)).ToList();
+}
+static unsafe partial class ActionQueueManager
+{
+    public static void Install()
+    {
+        _useActionHook = new() { Original = (am, type, id, target, param, use, pvp, ground) => Native.UseAction(type, id) };
+        _useActionLocationHook = new() { Original = (am, type, id, target, loc, param, a7) => { Native.Execute(type, id); return true; } };
+    }
+    public static bool Enter(uint type, uint id) => UseOriginal(ActionManager.Instance(), type, id, 1, 0, 0, 0, null);
+    public static void Location(uint type, uint id) => UseActionLocationDetour(ActionManager.Instance(), type, id, 1, null, 0, 0);
+}
+// A small model of the client: recast, animation lock, half-second queue, sequence numbers; effects arrive after a round trip.
+static unsafe class Native
+{
+    public static double GcdTotal = 2.5, GcdStart = -100, LockUntil; public static ushort Seq; static uint _counter; public static List<(double At, uint Type, uint Id, ushort Seq)> InFlight = [];
+    public static double GcdRemain => Math.Max(0, GcdStart + GcdTotal - Clock.T); public static double Lock => Math.Max(0, LockUntil - Clock.T);
+    static uint _queuedType;
+    public static void Reset() { GcdTotal = 2.5; GcdStart = -100; LockUntil = 0; InFlight.Clear(); *ActionManager.Instance() = default; Seq = 0; }
+    public static bool UseAction(uint type, uint id)
+    {
+        if (World.Dead || ActionManager.Instance()->ActionQueued) return false;
+        var gcd = type == 1 && World.IsGcd(id);
+        if (Lock > .5 || (gcd && GcdRemain > .5) || (type == 1 && !World.Actions[id].Legal())) return false;
+        if (Lock > 0 || (gcd && GcdRemain > 0)) { ActionManager.Instance()->ActionQueued = true; ActionManager.Instance()->QueuedActionId = id; _queuedType = type; return true; }
+        ActionQueueManager.Location(type, id); return true;
+    }
+    public static void Execute(uint type, uint id)
+    {
+        ActionManager.Instance()->LastUsedActionSequence = ++Seq; LockUntil = Clock.T + .6;
+        var gcd = type == 1 && World.IsGcd(id);
+        if (gcd) { GcdStart = Clock.T; GcdTotal = World.Recast(id); }
+        World.Executed(type, id, gcd);
+        InFlight.Add((Clock.T + World.Latency, type, id, Seq));
+    }
+    public static void Step()
+    {
+        foreach (var e in InFlight.Where(e => e.At <= Clock.T).ToArray())
+        {
+            InFlight.Remove(e);
+            if (World.DropEffect(e.Id)) { World.Log($"effect of {(ActionID)e.Id} #{e.Seq} lost"); continue; }
+            Watcher.ActionFromSelf(new() { Header = new() { ActionType = (ActionType)e.Type, ActionID = e.Id, GlobalEffectCounter = ++_counter, SourceSequence = e.Seq }, Action = e.Type == 1 ? new global::Lumina.Excel.Sheets.Action { Id = e.Id } : null });
+            World.Landed(e.Id);
+        }
+        var am = ActionManager.Instance();
+        if (am->ActionQueued && Lock <= 0 && (!World.IsGcd(am->QueuedActionId) || GcdRemain <= 0))
+        {
+            am->ActionQueued = false;
+            if (!World.Dead && (_queuedType == 2 || (World.BossHere || !World.Actions[am->QueuedActionId].NeedsTarget) && World.Actions[am->QueuedActionId].Legal())) ActionQueueManager.Location(_queuedType, am->QueuedActionId);
+        }
+    }
+}
+[Flags] enum AutoStatus { None, NoCasting = 1 }
+partial class CustomRotation
+{
+    protected static bool WaitingForActionUpdate => false;
+    public bool IsEnabled = true, IsValid; public string WhyNotValid = ""; protected virtual void UpdateInfo() { } void UpdatePreview() { }
+    int CountingOfLastUsing, CountingOfCombatTimeUsing, CountOfTracking, MaxCountOfLastUsing, MaxCountOfCombatTimeUsing; float AverageCountOfLastUsing, AverageCountOfCombatTimeUsing; uint _lastNextGCDId; DateTime _lastNextGCDChange;
+    protected static bool InCombat => DataCenter.InCombat; protected static BaseAction AddlePvE = World.Action(ActionID.AddlePvE);
+    internal virtual bool TryUseAction(IAction action) => action.Use(); protected virtual IAction? CountDownAction(float t) => null;
+    // PORT of the two dispatchers: general GCD only, and command action then EmergencyAbility behind the half-second guard.
+    IAction? GCD() => GeneralGCD(out var a) ? a : null;
+    bool Ability(IAction next, out IAction? act)
+    {
+        act = DataCenter.CommandNextAction;
+        if (DataCenter.DefaultGCDRemain is <= .5f and > 0) return false;
+        if (act is BaseAction a && a.CanUse(out _, usedUp: true)) return true;
+        return EmergencyAbility(next, out act);
+    }
+    protected virtual bool GeneralGCD(out IAction? act) { act = null; return false; }
+    protected virtual bool EmergencyAbility(IAction next, out IAction? act) { act = null; return false; }
+}
+partial class VprRotation : CustomRotation
+{
+    // VPR ACTIONS
+    public bool AbilityPrio2 = true, UFGhosting = true, IsBurst = true, MedicineUncoiledFury, BurstUncoiledFuryHold = true, BurstMed;
+    public static int SerpentCombo; public static bool NoAbilityReady => SerpentCombo == 0; public static bool HasPoisedFang => SerpentCombo == 2; public static bool HasPoisedBlood => SerpentCombo == 1;
+    public static int RattlingCoilStacks = 3; int MaxRattling = 3, MaxUncoiledStacksUser = 3, SerpentOffering, _coilChoice; bool HasHostilesInRange => World.BossHere && World.InMelee;
+    bool HasReadyToReawaken, WillSwiftEnd, WillHunterEnd, PitActive, DreadActive, HasReawakenedActive, HasGrimHunter, HasGrimSkin, HasHind, HasFlank, HasHindstung, HasHindsbane, HasFlankstung, HasFlanksbane, HasSteel, HasReavers, HasFellHuntersVenom, HasFellSkinsVenom, HasHunterVenom, HasSwiftVenom;
+    bool HasHunterAndSwift = true, IsSwift = true, IsHunter = true; bool NODREAD => true; float LiveComboTime = 28, SwiftTime = 50, HuntersTime = 50; int SwiftTimer = 10, HuntersTimer = 10, ReawakenDelayTimer = 75, AnguineTributeStacks; string? HunterOrSwiftEndsFirst;
+    IBattleChara? CurrentTarget => World.Boss; TimeSpan TimeSinceLastAction => TimeSpan.FromSeconds(Clock.T - World.LastExecutedAt);
+    float GCDTime(int n) => n * 2.12f; bool IsNoActionCombo() => true; bool IsLastComboAction(params ActionID[] i) => false; bool IsLastComboAction(bool b, params BaseAction[] i) => false; bool IsLastGCD(bool b, params BaseAction[] a) => false; bool IsLastGCD(params ActionID[] a) => false; bool CanHitPositional(EnemyPositional p, IBattleChara t) => true; bool UseBurstMedicine(out IAction? a) { a = null; return false; }
+    public VprRotation()
+    {
+        foreach (var gcd in new[] { SteelFangsPvE, UncoiledFuryPvE }) gcd.Info.IsRealGCD = true;
+        SteelFangsPvE.Legal = () => !World.NoGcdLegal && World.InMelee; UncoiledFuryPvE.Legal = () => RattlingCoilStacks > 0 && !World.NoGcdLegal;
+        UncoiledTwinfangPvE.Legal = () => SerpentCombo == 2 && !World.ProcUnusable; UncoiledTwinbloodPvE.Legal = () => SerpentCombo == 1 && !World.ProcUnusable;
+        foreach (var a in new[] { UncoiledTwinfangPvE, UncoiledTwinbloodPvE }) a.Info.IsAbility = true;
+    }
+}
+// Any job that always has a GCD and always has something to weave.
+class GreedyRotation : CustomRotation
+{
+    public readonly BaseAction Filler = World.Action(ActionID.DrillPvE), Weave = World.Action(ActionID.GaussRoundPvE); public bool HoldForever;
+    public GreedyRotation() { Filler.Info.IsRealGCD = true; Filler.Legal = () => !World.NoGcdLegal; Weave.Info.IsAbility = true; Weave.Legal = () => true; Weave.NeedsTarget = false; }
+    protected override bool GeneralGCD(out IAction? act) { act = null; return !HoldForever && Filler.CanUse(out act); }
+    protected override bool EmergencyAbility(IAction next, out IAction? act) => Weave.CanUse(out act);
+}
+static class World
+{
+    public static bool InCombat = true, Dead, BossHere = true, InMelee = true, IdleTotalZero, NoGcdLegal, ProcUnusable, Verbose; public static IBattleChara Boss = new(); public static double Latency = .1; public static List<string> Errors = [];
+    public static Dictionary<uint, BaseAction> Actions = []; public static uint LastExecuted; public static double LastExecutedAt; public static HashSet<uint> Drop = [];
+    public static List<(double At, uint Id, bool Gcd, bool Rsr, double GcdRemain)> Casts = []; public static int LostProcs, LostProcsWithFreeSlot, TwinPresses; public static double CoilAt;
+    public static BaseAction Action(ActionID id) => Actions.TryGetValue((uint)id, out var a) ? a : Actions[(uint)id] = new() { Aid = id };
+    public static bool IsGcd(uint id) => Actions.TryGetValue(id, out var a) && a.Info.IsRealGCD;
+    public static double Recast(uint id) => id == (uint)ActionID.UncoiledFuryPvE ? 3.5 : DataCenter.Job == Job.VPR ? 2.12 : 2.5;
+    // Wildfire-like actions read back as another action from the press until their effect.
+    public static bool Transforms; static bool _changed; public static uint Adjust(uint id) => Transforms && _changed && id == (uint)ActionID.GaussRoundPvE ? (uint)ActionID.DetonatorPvE : id;
+    public static void Changed(uint id, bool on) { if (id == (uint)ActionID.GaussRoundPvE) _changed = on; }
+    public static double BmrPressedAt = -1, T0;
+    // BMR's native executor: real Decide() with the facts IPCProvider passes, and its "blocked when both slots are spent" rule.
+    public static void BmrExecutor(uint id, double from, double to)
+    {
+        var t = Clock.T - T0; if (BmrPressedAt >= 0 || t < from || t > to || Native.Lock > 0) return;
+        var d = PlannedMchUtilityWeave.Decide(true, true, (float)Native.Lock, .6f, (float)(to - t), (float)Native.GcdRemain, DataCenter.CalculatedActionAhead, ActionUpdater.NextGCDAction != null, false);
+        if (d >= 2 && DataCenter.WeaveLimitReached) d = 1;
+        if (d >= 2) { Log("BMR presses " + (ActionID)id + " decision " + d); ActionQueueManager.Location(1, id); BmrPressedAt = Clock.T; }
+    }
+    public static bool DropEffect(uint id) => Drop.Remove(id);
+    public static void Log(string s) { if (Verbose) Console.WriteLine($"    {Clock.T,7:F2} {s} [used={DataCenter.Weaves.Used} twin={VprRotation.SerpentCombo}]"); }
+    public static void Executed(uint type, uint id, bool gcd)
+    {
+        if (gcd && VprRotation.SerpentCombo > 0) { LostProcs += VprRotation.SerpentCombo; if (!DataCenter.Weaves.Exhausted) LostProcsWithFreeSlot += VprRotation.SerpentCombo; VprRotation.SerpentCombo = 0; }
+        if (id == (uint)ActionID.UncoiledFuryPvE) VprRotation.RattlingCoilStacks--;
+        Changed(id, true); Casts.Add((Clock.T, id, gcd, RSCommands.CurrentAction?.ID == id, Native.GcdRemain)); LastExecuted = id; LastExecutedAt = Clock.T; Log($"{(type == 2 ? "item" : ((ActionID)id).ToString())} {(RSCommands.CurrentAction?.ID == id ? "RSR" : "queued/manual")}");
+        if (id == (uint)ActionID.UncoiledTwinfangPvE && VprRotation.SerpentCombo == 2) { VprRotation.SerpentCombo = 1; TwinPresses++; } else if (id == (uint)ActionID.UncoiledTwinbloodPvE && VprRotation.SerpentCombo == 1) { VprRotation.SerpentCombo = 0; TwinPresses++; }
+    }
+    public static void Landed(uint id) { Changed(id, false); if (id == (uint)ActionID.UncoiledFuryPvE) VprRotation.SerpentCombo = 2; }
+}

@@ -1,0 +1,123 @@
+using FightSim; using Repro; using RotationSolver.Commands; using RotationSolver.Engine.Actions; using RotationSolver.Engine.Data; using RotationSolver.Engine.Helpers; using RotationSolver.Engine.State; using RotationSolver.RebornRotations.Magical; using RotationSolver.Rotations.Magical.BlackMage; using RotationSolver.Updaters;
+using static RotationSolver.Engine.Data.ActionID;
+
+static class Scenarios
+{
+	const float Dt = 0.01f;
+	static BLM_SyncPlus R = null!;
+	static BlackMageGauge G => BlackMage.Gauge;
+	static WeaveBudget W => DataCenter.Weaves!;
+
+	static void Setup(int level, float duration, int seed = 0)
+	{
+		var boss = new TimelineActor("1.1", 1u, "Dummy", [[0f, duration]], [[0f, 1f], [duration, .9f]], [[0f, 100f, 100f]], null);
+		var t = new Timeline("synthetic", "BLM", duration, [boss], [[0f, 100f, 90f]], [], [], [], [], [System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement[]>("[0.0,\"x\"]")!], 0, null, [], [], "BLM", ["BLM"]);
+		Game.BaseGcd = 2.5f; Game.Reset(t, new BlackMage(.2f, .2f, t), seed); Game.Level = level; Game.TtkOverride = float.NaN; Game.AverageTtkOverride = 999f;
+		DataCenter.Weaves = new(); DataCenter.BMRReservedUtilityActions.Clear(); DataCenter.BMRUtilityAbilityHold = DataCenter.BMRUtilityGcdHold = false;
+		Native.Reset(); RSCommands.ResetClock(); R = new BLM_SyncPlus { UsePotion = false }; DataCenter.CurrentRotation = R;
+		Game.Step(0); R.OnTerritoryChanged();
+	}
+
+	// One plugin frame: TryInvoke -> CanDoAction -> DoAction, all production bodies.
+	static void Frame()
+	{
+		Game.Step(Dt); Native.Frame();
+		if (!R.IsValid) throw new Exception(R.WhyNotValid);
+		if (R.TryInvoke(out var next, out var gcd)) { ActionUpdater.NextAction = next; ActionUpdater.NextGCDAction = gcd as IBaseAction; } else { ActionUpdater.NextAction = null; ActionUpdater.NextGCDAction = null; }
+		if (ActionUpdater.CanDoAction()) RSCommands.DoAction();
+	}
+
+	static bool IsGcdName(string n) => Enum.TryParse<ActionID>(n, out var id) && Game.Job.Spec(id).IsGcd;
+	/// <summary>Seconds until the next GCD request from now (cap if none), and what the selector wanted meanwhile.</summary>
+	static (float Stall, string Wanted, int Used) UntilGcd(float cap, Func<bool>? until = null)
+	{
+		var from = Game.Now; var n = Native.Log.Count; var wanted = "";
+		while (Game.Now - from < cap && until?.Invoke() != true)
+		{
+			Frame(); wanted = ActionUpdater.NextAction == null ? "null" : ActionUpdater.NextAction + (ActionUpdater.NextGCDAction == ActionUpdater.NextAction ? " (as gcdAction)" : "");
+			if (Native.Log.Skip(n).Any(l => IsGcdName(l.What))) break;
+		}
+		return (Game.Now - from, wanted, W.Used);
+	}
+	static int _seqless = 50; // fixture's own receipts, confirmed: a GCD effect then `used` external oGCD effects
+	static void Receipts(int used)
+	{
+		ushort s = (ushort)++_seqless; W.Reset(); W.Record(true, 16507, 9000u + s, s, Game.Now, 0);
+		for (var i = 0; i < used; i++) { s = (ushort)++_seqless; W.RecordRequest(i == 0 ? 7560u : 157u, s, Game.Now); W.Record(false, i == 0 ? 7560u : 157u, 9000u + s, s, Game.Now, 0); }
+	}
+	static void Elapse(float s) { var to = Game.Now + s; while (Game.Now < to) Frame(); }
+	static void RollGcd(float remain) { Game._gcdTotal = 2.5f; Game._gcdReadyAt = Game.Now + remain; }
+
+	static (float Stall, string Wanted, int Used) EndOfFire(int level, int used, bool reject = false, int reserved = 0)
+	{
+		Setup(level, 400f); Elapse(0); Game.Step(5f);
+		G.Element = 3; BlackMage.Mp = 0; G.Polyglot = 0; G.PolyglotIn = 29f; G.Paradox = false; G.UmbralHearts = 0; G.AstralSoul = 0;
+		Game.Player.Statuses.Clear(); Game.Target!.Statuses[StatusID.HighThunder] = 30f; // dot just refreshed, Thunderhead spent
+		foreach (var id in new[] { AmplifierPvE, LeyLinesPvE, SwiftcastPvE, TriplecastPvE }) Game.Cooldown(id).FullAt = Game.Now + 90f + (Game.Cooldown(id).MaxCharges - 1) * Game.Cooldown(id).OneCharge;
+		RollGcd(.9f); Receipts(used); if (reject) Native.DropEffectOnce.Add(ManafontPvE);
+		var r = UntilGcd(120f); return r;
+	}
+	static (float Stall, string Wanted, int Used) EndOfIce(int used)
+	{
+		Setup(100, 400f); Game.Step(5f);
+		G.Element = -3; BlackMage.Mp = 10000; G.Polyglot = 0; G.PolyglotIn = 29f; G.Paradox = false; G.UmbralHearts = 3; G.AstralSoul = 0;
+		Game.Player.Statuses.Clear(); Game.Player.Statuses[StatusID.Firestarter] = 28f; Game.Target!.Statuses[StatusID.HighThunder] = 30f;
+		foreach (var id in new[] { AmplifierPvE, LeyLinesPvE, SwiftcastPvE, TriplecastPvE }) Game.Cooldown(id).FullAt = Game.Now + 90f + (Game.Cooldown(id).MaxCharges - 1) * Game.Cooldown(id).OneCharge;
+		RollGcd(.9f); Receipts(used); return UntilGcd(120f);
+	}
+	/// <summary>F4 hard cast begun with the previous window full; the player has to move, the cast is cancelled, Triplecast is up.</summary>
+	static (float Stall, string Wanted, int Used, float Total) InterruptedCast(int used, float move)
+	{
+		Setup(100, 400f); Game.Step(5f);
+		G.Element = 3; BlackMage.Mp = 8000; G.Polyglot = 0; G.PolyglotIn = 29f; G.Paradox = false; G.UmbralHearts = 3; G.AstralSoul = 0;
+		Game.Player.Statuses.Clear(); Game.Target!.Statuses[StatusID.HighThunder] = 30f;
+		foreach (var id in new[] { AmplifierPvE, LeyLinesPvE, SwiftcastPvE, ManafontPvE }) Game.Cooldown(id).FullAt = Game.Now + 90f + (Game.Cooldown(id).MaxCharges - 1) * Game.Cooldown(id).OneCharge;
+		RollGcd(.55f); Receipts(used);
+		UntilGcd(5f); Elapse(.5f); Native.Moving = true; Elapse(Dt * 2);
+		var end = Game.Now + move; var r = UntilGcd(60f, () => { if (Game.Now >= end) Native.Moving = false; return false; });
+		return (r.Stall, r.Wanted, r.Used, move);
+	}
+	static void Dump(int last) { foreach (var (t, w) in Native.Log.TakeLast(last)) Console.WriteLine($"      {t,7:F2} {w}"); }
+
+	/// <summary>Closed loop on a dummy; optional random manual utility presses and movement. Longest gap with no GCD running, no cast and not moving.</summary>
+	/// <summary>Moving with no Polyglot, Triplecast or Swiftcast, but a Firestarter and/or Despair in hand: both are legal instants at 100.</summary>
+	static (float Worst, float At, double Idle, int Stalls, int Gcds, string Why) Fight(int level, float dur, int seed, float manualPerMin, float movePerMin, float manafontIn = 0, float ampIn = 0)
+	{
+		Setup(level, dur, seed); var rng = new Random(seed); var idle = 0f; var worst = 0f; var at = 0f; var total = 0d; var stalls = 0; var moveEnd = -1f; var why = ""; var lastWhy = "";
+		if (manafontIn > 0) Game.Cooldown(ManafontPvE).FullAt = manafontIn; if (ampIn > 0) Game.Cooldown(AmplifierPvE).FullAt = ampIn;
+		while (Game.Now < dur - 1)
+		{
+			if (Game.InCombat)
+			{
+				if (rng.NextDouble() < manualPerMin / 60 * Dt) { Native.Manual.Enqueue(("Addle", AddleId)); if (rng.Next(2) == 0) Native.Manual.Enqueue(("Manaward", (ActionID)157)); } // single or double weave, 50/50
+				if (!Native.Moving && rng.NextDouble() < movePerMin / 60 * Dt) { Native.Moving = true; moveEnd = Game.Now + 1f + (float)rng.NextDouble() * 4f; }
+				if (Native.Moving && Game.Now >= moveEnd) Native.Moving = false;
+			}
+			Frame();
+			if (Game.GcdRemain <= 0 && !Native.Casting && !Native.Moving) { idle += Dt; total += Dt; lastWhy = $"{ActionUpdater.NextAction?.ToString() ?? "null"} used={W.Used}"; if (Math.Abs(idle - 1.5f) < Dt / 2) stalls++; if (idle > worst) { worst = idle; at = Game.Now; why = lastWhy; } }
+			else idle = 0;
+		}
+		return (worst, at, total, stalls, Native.Log.Count(l => IsGcdName(l.What)), why);
+	}
+	static readonly ActionID AddleId = (ActionID)7560;
+
+	static int Run(string[] args)
+	{
+		var bad = 0;
+		void Row(string id, string what, float stall, string wanted, int used, float limit) { var ok = stall <= limit; if (!ok) bad++; Console.WriteLine($"{(ok ? "pass" : "FAIL")} {id,-4} {what,-66} next GCD after {stall,6:F2}s (limit {limit:F1}) budget {used}/2, selector last wanted {wanted}"); }
+		if (args.FirstOrDefault() == "trace") { var f = Fight(100, 300, int.Parse(args.ElementAtOrDefault(1) ?? "1"), float.Parse(args.ElementAtOrDefault(2) ?? "0"), float.Parse(args.ElementAtOrDefault(3) ?? "0")); Dump(1000); Console.WriteLine(f); return 0; }
+		foreach (var (lvl, used) in new[] { (100, 0), (100, 1), (100, 2), (60, 0), (60, 1), (60, 2) }) { var r = EndOfFire(lvl, used); Row("B1", $"L{lvl} AF3 0 MP, Manafont ready, {used} utilities already woven", r.Stall, r.Wanted, r.Used, 5f); }
+		foreach (var used in new[] { 0, 1, 2 }) { var r = EndOfIce(used); Row("B1", $"L100 UI3 ready for Transpose+Firestarter, {used} utilities woven", r.Stall, r.Wanted, r.Used, 5f); }
+		{ var r = EndOfFire(100, 0, reject: true); Row("B2", "L100 Manafont request refused by the server once, no utilities", r.Stall, r.Wanted, r.Used, 5f); }
+		{ var r = EndOfFire(60, 0, reject: true); Row("B2", "L60  Manafont request refused by the server once, no utilities", r.Stall, r.Wanted, r.Used, 5f); }
+		foreach (var used in new[] { 0, 1, 2 }) foreach (var move in new[] { 4f, 10f }) { var r = InterruptedCast(used, move); Row("B3", $"cast cancelled by {move:F0}s of movement, {used} woven before it, Triplecast up", r.Stall, r.Wanted, r.Used, 2f); }
+		// 300s on a dummy with about two manual utility presses a minute. --campaign runs 40 seeds of each instead of 8.
+		var seeds = args.Contains("--campaign") ? 40 : 8;
+		foreach (var (name, lvl, man, mov) in new[] { ("no manual input", 100, 0f, 0f), ("heavy movement", 100, 0f, 10f), ("manual presses and movement", 100, 2f, 4f), ("L60, manual presses", 60, 2f, 0f) })
+		{
+			var rs = Enumerable.Range(0, seeds).Select(s => Fight(lvl, 300, s, man, mov, 1f + s * 2.3f, 1f + s * 3.1f)).ToList(); var w = rs.MaxBy(r => r.Worst); var stalled = rs.Count(r => r.Stalls > 0); if (stalled > 0) bad++;
+			Console.WriteLine($"{(stalled == 0 ? "pass" : "FAIL")} 300s {name,-28} fights standing still over 1.5s {stalled}/{seeds}, mean idle {rs.Average(r => r.Idle):F1}s, worst {w.Worst:F1}s at {w.At:F0}s ({w.Why})");
+		}
+		Console.WriteLine($"\n{bad} failing row(s)"); return bad == 0 ? 0 : 1;
+	}
+}

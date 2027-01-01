@@ -62,6 +62,7 @@ public static class Watcher
 			else if (category == ActionRejectedCategory && p2 == 1 && entityId == Player.Object?.EntityId)
 			{
 				DataCenter.AddActionRejected(p3);
+				_ = DataCenter.Weaves.Reject((ushort)p6);
 				if (Service.Config.InDebug)
 				{
 					PluginLog.Debug($"[Watcher] The server rejected action {p3} (log message {p1}).");

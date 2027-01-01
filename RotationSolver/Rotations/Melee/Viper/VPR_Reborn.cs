@@ -346,6 +346,7 @@ public class VPR_Reborn : ViperRotation
 			&& IsFollowupAction((ActionID)last.ActionId))
 		{
 			if (last.Accepted) _followupAcceptedAction = last.ActionId;
+			else if (_followupAcceptedAction == last.ActionId) _followupAcceptedAction = 0; // refused by the server afterwards
 		}
 	}
 
@@ -368,10 +369,6 @@ public class VPR_Reborn : ViperRotation
 		var awaiting = followup && DataCenter.Weaves.IsAwaitingReceipt(selected);
 		var alreadyAccepted = followup && (_followupAcceptedAction == selected
 			|| DataCenter.Weaves.HasConfirmedAfterCurrentGcd(selected));
-		// Do not preempt an actual command or duty ability with this job-specific recovery.
-		if (selectedAbility != null && !followup && !blocked)
-			return false;
-
 		var full = DataCenter.NonUtilityWeaveBlocked;
 		if (DataCenter.DefaultGCDRemain <= 0 && DataCenter.AllHostileTargets.Count > 0
 			&& double.IsNaN(_followupDeadline))
@@ -383,6 +380,9 @@ public class VPR_Reborn : ViperRotation
 				+ (float.IsFinite(observedGcd) && observedGcd > 0 ? Math.Min(observedGcd, 0.9f) : 0);
 		}
 		var expired = DataCenter.WeaveObservationTime >= _followupDeadline;
+		// Do not preempt an actual command or duty ability with this job-specific recovery, but do not wait on one the game keeps refusing.
+		if (selectedAbility != null && !followup && !blocked && !expired)
+			return false;
 		// Preserve actual legal follow-ups within the bounded late-weave opportunity.
 		// A repeated unresolved native attempt cannot renew the deadline.
 		if (followup && !full && !blocked && !awaiting && !alreadyAccepted && !expired)

@@ -325,6 +325,17 @@ internal sealed class WeaveBudget
 		return true;
 	}
 
+	// The server refused this request: no effect will follow, so neither the slot nor the pending entry may outlive it.
+	internal bool Reject(ushort sequence)
+	{
+		var index = sequence == 0 ? -1 : _pending.FindIndex(p => p.Sequence == sequence);
+		if (index < 0) return false;
+		LastUseObservation = new(_pending[index].ActionId, _gcdReceiptBoundary, false);
+		_pending.RemoveAt(index);
+		_used--;
+		return true;
+	}
+
 	internal void Reset()
 	{
 		_used = 0;

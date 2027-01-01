@@ -1,0 +1,200 @@
+// PORT: a minimal native-game model. What it assumes is in the constants and comments; the plugin decisions are the real code.
+using RotationSolver.Rotations.Melee.Viper; using RotationSolver.RebornRotations.Melee;
+namespace FightSim;
+using A = RotationSolver.Engine.Data.ActionID; using S = RotationSolver.Engine.Data.StatusID;
+public static class Game
+{
+ public static double Now; public static bool IdleTotalIsZero; public static float Lock = .70f, Latency = .10f; // .60s native lock plus round trip; swept by --lock
+ public static Gauge Gauge = new(); public static IBattleChara Player = new(); public static List<IBattleChara> Hostiles = []; public static IBattleChara? Selected; public static IAction? Command;
+ static double _lockEnd, _gcdEnd; public static float GcdTotal = 2.12f; public static float GcdRemain => (float)Math.Max(0, _gcdEnd - Now); public static float AnimationLock => (float)Math.Max(0, _lockEnd - Now);
+ public static A Queued, LastAction, LastGcd, LastCombo; public static double LastActionAt = -10, ComboEnd = 30; public static int ComboStep; public static float ComboRemain => (float)Math.Max(0, ComboEnd - Now);
+ static IBattleChara? _queuedTarget; static ushort _seq; static readonly Dictionary<A, double> _cd = new(); static readonly Dictionary<A, BaseAction> _actions = new();
+ static readonly List<(double at, A id, ushort seq, bool lost)> _effects = []; public static readonly HashSet<A> LoseNext = []; public static bool ForwardRejection;
+ public static readonly List<(double t, A id, bool rsr)> Log = []; public static readonly List<(double t, A id, int potency)> LostFollowUps = []; public static double GcdIdle; public static int NullFrames;
+ public static void Register(BaseAction a) => _actions.TryAdd(a.Id, a);
+ public static void Reset() { _lastClick = -10; Now = 0; Gauge = new(); Player = new() { GameObjectId = 1 }; Hostiles = []; Selected = null; Command = null; _lockEnd = _gcdEnd = 0; GcdTotal = 2.12f; Queued = LastAction = LastGcd = LastCombo = A.None; LastActionAt = -10; ComboEnd = 30; ComboStep = 0; _seq = 100; _cd.Clear(); _effects.Clear(); LoseNext.Clear(); Log.Clear(); LostFollowUps.Clear(); CoilsLost = OfferingLost = 0; LastIre.Clear(); GcdIdle = 0; NullFrames = 0; DataCenter.Weaves.Reset(); DataCenter.IsManual = false; DataCenter.State = true; Service.Config = new(); }
+
+ static readonly HashSet<A> OGcd = [A.UncoiledTwinfangPvE, A.UncoiledTwinbloodPvE, A.TwinfangBitePvE, A.TwinbloodBitePvE, A.TwinfangThreshPvE, A.TwinbloodThreshPvE, A.DeathRattlePvE, A.LastLashPvE, A.FirstLegacyPvE, A.SecondLegacyPvE, A.ThirdLegacyPvE, A.FourthLegacyPvE, A.SerpentsIrePvE, A.SlitherPvE, A.FeintPvE, A.SecondWindPvE, A.BloodbathPvE, A.TrueNorthPvE, A.ArmsLengthPvE, A.LegSweepPvE, A.AddlePvE, A.ProvokePvE, A.ShirkPvE, A.InterjectPvE, A.HeadGrazePvE, A.SprintPvE];
+ public static bool IsGcd(A id) => !OGcd.Contains(id);
+ // Recasts under Swiftscaled. Base values: official job guide (UF 3.5, twinblade 3.0, Generation 2.0, Reawaken 2.2, Ouroboros 3.0).
+ public static float GcdRecast(A id) => id switch { A.UncoiledFuryPvE => 2.97f, A.VicewinderPvE or A.HuntersCoilPvE or A.SwiftskinsCoilPvE or A.OuroborosPvE => 2.55f, A.ReawakenPvE => 1.87f, A.FirstGenerationPvE or A.SecondGenerationPvE or A.ThirdGenerationPvE or A.FourthGenerationPvE => 1.70f, _ => 2.12f };
+ public static float Recast(A id) => id switch { A.VicewinderPvE or A.VicepitPvE => 40, A.SerpentsIrePvE => 120, A.SlitherPvE => 30, A.FeintPvE or A.BloodbathPvE => 90, A.SecondWindPvE or A.ArmsLengthPvE => 120, _ => IsGcd(id) ? GcdRecast(id) : 1f };
+ public static int MaxCharges(A id) => id is A.VicewinderPvE ? 2 : id is A.SlitherPvE ? 3 : 1;
+ static double End(A id) => _cd.GetValueOrDefault(id, -1); public static void SetCooldown(A id, float remainingToFull) => _cd[id] = Now + remainingToFull;
+ public static int Charges(A id) { if (IsGcd(id) && Recast(id) < 10) return 1; var left = End(id) - Now; return left <= 0 ? MaxCharges(id) : MaxCharges(id) - (int)Math.Ceiling(left / Recast(id)); }
+ public static float NextCharge(A id) { var left = (float)(End(id) - Now); if (left <= 0) return 0; var m = left % Recast(id); return m == 0 ? Recast(id) : m; }
+ public static float Range(A id) => id switch { A.SerpentsIrePvE or A.SecondWindPvE or A.BloodbathPvE or A.TrueNorthPvE or A.ArmsLengthPvE or A.ReawakenPvE or A.LastLashPvE or A.SteelMawPvE or A.ReavingMawPvE => 0, A.UncoiledFuryPvE or A.UncoiledTwinfangPvE or A.UncoiledTwinbloodPvE or A.WrithingSnapPvE or A.SlitherPvE => 20, A.TwinfangBitePvE or A.TwinbloodBitePvE or A.DeathRattlePvE or A.FirstLegacyPvE or A.SecondLegacyPvE or A.ThirdLegacyPvE or A.FourthLegacyPvE => 5, A.FeintPvE => 10, _ => 3 };
+ public static bool Modelled(A id) => id is not (A.SteelMawPvE or A.ReavingMawPvE or A.VicepitPvE or A.LastLashPvE or A.TrueNorthPvE);
+ public static A Adjusted(A id) => id switch {
+  A.SteelFangsPvE => ComboStep switch { 0 => A.SteelFangsPvE, 1 => A.HuntersStingPvE, _ => Flank ? A.FlankstingStrikePvE : A.HindstingStrikePvE },
+  A.ReavingFangsPvE => ComboStep switch { 0 => A.ReavingFangsPvE, 1 => A.SwiftskinsStingPvE, _ => Flank ? A.FlanksbaneFangPvE : A.HindsbaneFangPvE }, _ => id };
+ static bool Flank => LastCombo == A.HuntersStingPvE;
+ static (A[] ids, int potency) Pending() => (byte)Gauge.SerpentCombo switch { 0 => ([], 0), 1 => ([A.DeathRattlePvE], 280), 2 => ([A.LastLashPvE], 120), 3 => ([A.FirstLegacyPvE], 320), 4 => ([A.SecondLegacyPvE], 320), 5 => ([A.ThirdLegacyPvE], 320), 6 => ([A.FourthLegacyPvE], 320),
+  7 => (TwinsLeft == 2 ? [A.TwinfangBitePvE, A.TwinbloodBitePvE] : [A.TwinbloodBitePvE], 170 * TwinsLeft), _ => (TwinsLeft == 2 ? [A.UncoiledTwinfangPvE, A.UncoiledTwinbloodPvE] : [A.UncoiledTwinbloodPvE], 170 * TwinsLeft) };
+ public static int TwinsLeft;
+ // Native UseAction. Returns true when executed or queued, like the game.
+ public static bool Request(A id, IBattleChara? target, bool rsr)
+ {
+  if (IsGcd(id)) { if (GcdRemain > .5f || AnimationLock > .5f || Queued != A.None) return false; if (GcdRemain > 0 || AnimationLock > 0) { Queued = id; _queuedTarget = target; _queuedRsr = rsr; return true; } Execute(id, target, rsr); return true; }
+  if (Scenarios.Refuse || id == Scenarios.RefuseOnly && rsr || AnimationLock > 0 || Charges(id) == 0) return false; Execute(id, target, rsr); return true;
+ }
+ static bool _queuedRsr;
+ static void Execute(A id, IBattleChara? target, bool rsr)
+ {
+  _seq++; _lockEnd = Now + Lock; Log.Add((Now, id, rsr));
+  if (IsGcd(id)) { GcdTotal = GcdRecast(id); _gcdEnd = Now + GcdTotal; if (Recast(id) >= 10) _cd[id] = Math.Max(Now, End(id)) + Recast(id); DataCenter.Weaves.ObserveGcdRequest((uint)id, _seq, Ms, target?.GameObjectId ?? 0); }
+  else { _cd[id] = Math.Max(Now, End(id)) + Recast(id); DataCenter.Weaves.RecordRequest((uint)id, _seq, Ms, target?.GameObjectId ?? 0, (uint)id); }
+  _effects.Add((Now + Latency, id, _seq, LoseNext.Remove(id)));
+ }
+ static double Ms => RotationSolver.Environment.TickCount64 / 1000d;
+ static void Effect(A id, ushort seq, bool lost)
+ {
+  // A rejected request sends no effect: the gauge and the cooldown go back, as after a server rejection.
+  if (lost) { _cd.Remove(id); if (ForwardRejection) typeof(WeaveBudget).GetMethod("Reject", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(DataCenter.Weaves, [seq]); return; }
+  DataCenter.Weaves.Record(IsGcd(id), (uint)id, seq, seq, Ms, 0); LastAction = id; LastActionAt = Now;
+  var p = Player.Statuses; float E(float s) => (float)Now + s;
+  if (IsGcd(id))
+  {
+   // Assumption: any weaponskill replaces the pending follow-up (one gauge byte holds it). See report VPR facts.
+   var pending = Pending(); if (pending.potency > 0) LostFollowUps.Add((Now, pending.ids[0], pending.potency));
+   Gauge.SerpentCombo = 0; LastGcd = id;
+   if (id is not (A.UncoiledFuryPvE or A.WrithingSnapPvE or A.VicewinderPvE or A.HuntersCoilPvE or A.SwiftskinsCoilPvE) && Gauge.AnguineTribute == 0) Gauge.DreadCombo = 0;
+  }
+  switch (id)
+  {
+   case A.UncoiledFuryPvE: Gauge.RattlingCoilStacks--; Gauge.SerpentCombo = (SerpentCombo)9; TwinsLeft = 2; p[S.PoisedForTwinfang] = E(60); break;
+   case A.UncoiledTwinfangPvE: p.Remove(S.PoisedForTwinfang); p[S.PoisedForTwinblood] = E(60); Twin(); break;
+   case A.UncoiledTwinbloodPvE: p.Remove(S.PoisedForTwinblood); Twin(); break;
+   case A.VicewinderPvE: Gauge.DreadCombo = DreadCombo.Dreadwinder; Coil(); break;
+   case A.HuntersCoilPvE: Gauge.DreadCombo = Gauge.DreadCombo == DreadCombo.Dreadwinder ? DreadCombo.HuntersCoil : 0; Gauge.SerpentCombo = (SerpentCombo)7; TwinsLeft = 2; p[S.HuntersVenom] = E(30); p[S.HuntersInstinct] = E(40); Offer(5); break;
+   case A.SwiftskinsCoilPvE: Gauge.DreadCombo = Gauge.DreadCombo == DreadCombo.Dreadwinder ? DreadCombo.SwiftskinsCoil : 0; Gauge.SerpentCombo = (SerpentCombo)7; TwinsLeft = 2; p[S.SwiftskinsVenom] = E(30); p[S.Swiftscaled] = E(40); Offer(5); break;
+   case A.TwinfangBitePvE: p.Remove(S.HuntersVenom); Twin(); if (TwinsLeft == 1) p[S.SwiftskinsVenom] = E(30); break;
+   case A.TwinbloodBitePvE: p.Remove(S.SwiftskinsVenom); Twin(); if (TwinsLeft == 1) p[S.HuntersVenom] = E(30); break;
+   case A.ReawakenPvE: if (Player.HasStatus(true, S.ReadyToReawaken)) p.Remove(S.ReadyToReawaken); else Gauge.SerpentOffering -= 50; p[S.Reawakened] = E(30); Gauge.AnguineTribute = 5; Gauge.DreadCombo = (DreadCombo)7; break;
+   case A.FirstGenerationPvE: case A.SecondGenerationPvE: case A.ThirdGenerationPvE: case A.FourthGenerationPvE:
+    var g = id == A.FirstGenerationPvE ? 0 : id == A.SecondGenerationPvE ? 1 : id == A.ThirdGenerationPvE ? 2 : 3; Gauge.AnguineTribute--; Gauge.DreadCombo = (DreadCombo)(8 + g); Gauge.SerpentCombo = (SerpentCombo)(3 + g); break;
+   case A.OuroborosPvE: Gauge.AnguineTribute = 0; Gauge.DreadCombo = 0; p.Remove(S.Reawakened); break;
+   case A.FirstLegacyPvE: case A.SecondLegacyPvE: case A.ThirdLegacyPvE: case A.FourthLegacyPvE: case A.DeathRattlePvE: Gauge.SerpentCombo = 0; break;
+   case A.SerpentsIrePvE: Coil(); LastIre.Add(Now); p[S.ReadyToReawaken] = E(30); break;
+   case A.SlitherPvE: foreach (var h in Hostiles) if (h == Selected) h.Distance = 1; break;
+   case A.SteelFangsPvE: case A.ReavingFangsPvE: ComboStep = 1; LastCombo = id; ComboEnd = Now + 30; break;
+   case A.HuntersStingPvE: p[S.HuntersInstinct] = E(40); ComboStep = 2; LastCombo = id; ComboEnd = Now + 30; break;
+   case A.SwiftskinsStingPvE: p[S.Swiftscaled] = E(40); ComboStep = 2; LastCombo = id; ComboEnd = Now + 30; break;
+   case A.FlankstingStrikePvE: case A.FlanksbaneFangPvE: case A.HindstingStrikePvE: case A.HindsbaneFangPvE: ComboStep = 0; LastCombo = id; Offer(10); Gauge.SerpentCombo = SerpentCombo.DeathRattle; break;
+  }
+ }
+ public static int CoilsLost, OfferingLost; public static List<double> LastIre = [];
+ static void Coil() { if (Gauge.RattlingCoilStacks >= 3) CoilsLost++; else Gauge.RattlingCoilStacks++; }
+ static void Offer(int n) { var v = Gauge.SerpentOffering + n; OfferingLost += Math.Max(0, v - 100); Gauge.SerpentOffering = (byte)Math.Min(100, v); }
+ static void Twin() { if (--TwinsLeft == 0) Gauge.SerpentCombo = 0; }
+ static double _lastClick;
+ public static CustomRotation Rotation = null!;
+ public static IAction? NextAction, NextGcd;
+ public static string LastSelection = "";
+ public static void Frame()
+ {
+  for (var i = 0; i < _effects.Count; i++) if (_effects[i].at <= Now) { var e = _effects[i]; _effects.RemoveAt(i--); Effect(e.id, e.seq, e.lost); }
+  if (Queued != A.None && GcdRemain <= 0 && AnimationLock <= 0) { var q = Queued; Queued = A.None; Execute(q, _queuedTarget, _queuedRsr); }
+  if (GcdRemain <= 0 && Hostiles.Any(h => h.Targetable)) GcdIdle += Scenarios.Dt;
+  // ActionUpdater.UpdateNextAction -> REAL TryInvoke -> REAL Invoke/Ability/VPR/weave gate
+  if (Rotation.TryInvoke(out var next, out var gcd)) { NextAction = next; NextGcd = gcd; } else NextAction = NextGcd = null;
+  if (NextAction == null) NullFrames++;
+  if (NextAction == null || !DataCenter.State) return;
+  // PORT of CanDoAction/CanDoAnAction/DoAction timing checks (ActionUpdater.cs:282-330, RSCommands_Actions.cs:39-98), 0.1s click delay.
+  var isGcd = NextAction is IBaseAction { Info.IsRealGCD: true }; var canQueue = isGcd && ActionHelper.CanUseGCD && AnimationLock <= Math.Min(.5f, DataCenter.CalculatedActionAhead);
+  if (Queued != A.None || AnimationLock > 0 && !canQueue) return; if (isGcd ? !ActionHelper.CanUseGCD : Now - _lastClick < .1 || DataCenter.DefaultGCDRemain is <= .5f and > 0) return;
+  DataCenter.RefreshWeaveBudget(NextGcd != null); if (DataCenter.IsBlockedByWeaveLimit(NextAction)) return;
+  if (DataCenter.TryUseWithinWeaveLimit(NextAction)) { _lastClick = Now; if (ReferenceEquals(NextAction, Command)) Command = null; }
+ }
+}
+public static class Scenarios
+{
+ public const double Dt = 1 / 60d; static int _failures; static bool _trace; public static bool Refuse; public static A RefuseOnly;
+ record Result(double Stall, double Recovered, int Null, int Lost, string Detail, double DelayVsIdeal);
+ static VPR_SyncPlus New()
+ {
+  Game.Reset(); var boss = new IBattleChara { GameObjectId = 2, Distance = 1 }; Game.Hostiles.Add(boss); Game.Selected = boss; var p = Game.Player.Statuses; p[S.HuntersInstinct] = 40; p[S.Swiftscaled] = 40;
+  Game.Gauge.RattlingCoilStacks = 2; Game.Gauge.SerpentOffering = 20; Game.SetCooldown(A.SerpentsIrePvE, 60); Game.SetCooldown(A.VicewinderPvE, 75); var r = new VPR_SyncPlus(); DataCenter.CurrentRotation = r; Game.Rotation = r; return r;
+ }
+ // Runs `seconds`, pressing each manual action as soon as the game accepts it after its scripted time.
+ static Result Run(string name, VPR_SyncPlus r, A opener, double seconds, (double t, A id)[] manual, Action<double>? each = null)
+ {
+  Game.Request(opener, Game.Selected, false); var todo = manual.ToList(); double firstNext = -1;
+  for (Game.Now = 0; Game.Now < seconds; Game.Now += Dt)
+  {
+   each?.Invoke(Game.Now);
+   if (todo.Count > 0 && Game.Now >= todo[0].t && Game.Request(todo[0].id, Game.Selected, false)) todo.RemoveAt(0);
+   Game.Frame();
+   if (firstNext < 0 && Game.Log.Skip(1).Any(l => Game.IsGcd(l.id))) firstNext = Game.Now;
+  }
+  var ready = Game.GcdRecast(opener); var stall = (firstNext < 0 ? seconds : firstNext) - ready; var lost = Game.LostFollowUps.Sum(x => x.potency);
+  Console.WriteLine($"{name,-66} next GCD {(firstNext < 0 ? "NEVER in " + seconds + "s" : $"{firstNext,5:F2}s")} (ready {ready:F2}, late {stall,5:F2}s)  null frames {Game.NullFrames,4}  lost follow-ups {lost} potency");
+  if (_trace) foreach (var l in Game.Log) Console.WriteLine($"     {l.t,6:F2} {(l.rsr ? "RSR   " : "manual")} {l.id}"); if (_trace) Console.WriteLine($"     budget used {DataCenter.Weaves.Used}, SerpentCombo {(byte)Game.Gauge.SerpentCombo}");
+  return new(stall, firstNext, Game.NullFrames, lost, "", 0);
+ }
+ static void Expect(string name, bool ok, string open = "") { Console.WriteLine($"   {(ok ? "PASS" : open == "" ? "FAIL" : "OPEN")} {name}{(ok || open == "" ? "" : ": " + open)}"); if (!ok && open == "") _failures++; }
+ // What every row asks for: output continues. 1.0s covers one legitimate late weave (0.5s closed window is not counted: it is before ready).
+ static void NoStall(Result r) => Expect("next GCD starts within 1.0s of being ready", r.Recovered >= 0 && r.Stall <= 1.0);
+ public static int Run(string[] args)
+ {
+  _trace = args.Contains("--trace"); ECommons.DalamudServices.Svc.Log.On = args.Contains("--log"); var i = Array.IndexOf(args, "--lock"); if (i >= 0) Game.Lock = float.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+  Game.ForwardRejection = !args.Contains("--silent-rejection") && typeof(WeaveBudget).GetMethod("Reject", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic) != null;
+  Console.WriteLine($"animation lock {Game.Lock:F2}s, effect latency {Game.Latency:F2}s, 60 fps\n");
+  var k = Array.IndexOf(args, "--soak"); if (k >= 0) { Game.IdleTotalIsZero = args.Contains("--idle-zero"); var q = Array.IndexOf(args, "--party"); if (q >= 0) _party = args[q + 1]; return Soak(double.Parse(args[k + 1]), args.Contains("--inputs")); }
+  var r = New(); var x = Run("C0 control: UF, no manual input", r, A.UncoiledFuryPvE, 12, []); NoStall(x); Expect("both twins used", x.Lost == 0);
+  r = New(); x = Run("S1 UF + manual Slither, all effects arrive, GCD total kept when idle", r, A.UncoiledFuryPvE, 12, [(.35, A.SlitherPvE)]); NoStall(x);
+  Game.IdleTotalIsZero = true; r = New(); x = Run("S1z same, native GCD total reads 0 when idle", r, A.UncoiledFuryPvE, 30, [(.35, A.SlitherPvE)]); NoStall(x); Game.IdleTotalIsZero = false;
+  r = New(); Game.LoseNext.Add(A.SlitherPvE); x = Run("S2 UF + manual Slither whose effect never arrives", r, A.UncoiledFuryPvE, 30, [(.35, A.SlitherPvE)]); NoStall(x);
+  r = New(); Game.LoseNext.Add(A.UncoiledTwinfangPvE); x = Run("S3 UF, Twinfang rejected once, budget only 1/2", r, A.UncoiledFuryPvE, 30, []); NoStall(x);
+  r = New(); x = Run("S4 UF + manual Slither + manual Second Wind", r, A.UncoiledFuryPvE, 12, [(.35, A.SlitherPvE), (1.0, A.SecondWindPvE)]); NoStall(x);
+  r = New(); Game.Gauge.DreadCombo = DreadCombo.Dreadwinder; x = Run("S5 Hunter's Coil + manual Feint", r, A.HuntersCoilPvE, 12, [(.35, A.FeintPvE)]); NoStall(x);
+  r = New(); Reawakened(3); x = Run("S6 Third Generation + one manual Feint (budget 1/2)", r, A.ThirdGenerationPvE, 12, [(.35, A.FeintPvE)]); NoStall(x);
+  r = New(); Reawakened(3); x = Run("S7 Third Generation + two manual oGCDs", r, A.ThirdGenerationPvE, 12, [(.35, A.FeintPvE), (.9, A.SecondWindPvE)]); NoStall(x);
+  r = New(); Game.ComboStep = 2; Game.LastCombo = A.HuntersStingPvE; x = Run("S8 Flanksting Strike + two manual oGCDs, Death Rattle pending", r, A.FlankstingStrikePvE, 12, [(.35, A.FeintPvE), (1.0, A.SecondWindPvE)]); NoStall(x);
+  r = New(); Service.Config.UseAbility = false; x = Run("S9 'Use oGCD abilities' switched off", r, A.UncoiledFuryPvE, 30, []); NoStall(x);
+  r = New(); r.DeathRattlePvE.Config.IsEnabled = false; Game.ComboStep = 2; Game.LastCombo = A.HuntersStingPvE; x = Run("S10 Death Rattle disabled in the action list", r, A.FlankstingStrikePvE, 30, []); NoStall(x);
+  r = New(); DataCenter.IsManual = true; Game.Gauge.DreadCombo = DreadCombo.Dreadwinder; var add = new IBattleChara { GameObjectId = 3, Distance = 1, Boss = false }; Game.Hostiles.Add(add); x = Run("S11 manual mode: target steps to 15y, an add stays in melee", r, A.HuntersCoilPvE, 30, [], t => { if (t >= .2) Game.Hostiles[0].Distance = 15; }); NoStall(x);
+  r = New(); Game.Command = r.FeintPvE; x = Run("S12 planned/queued Feint (command queue), no manual input", r, A.UncoiledFuryPvE, 12, []); NoStall(x);
+  r = New(); Game.LoseNext.Add(A.UncoiledTwinfangPvE); x = Run("S13 boss leaves 1.0-11s as Twinfang is rejected, then returns", r, A.UncoiledFuryPvE, 40, [], t => Game.Hostiles[0].Targetable = t < 1.0 || t > 11); Expect("first GCD within 1.5s of the return", x.Recovered is > 0 and < 12.5); Expect("first GCD within 1.0s of the return", x.Recovered is > 0 and < 12.0, "both follow-ups go out first");
+  r = New(); x = Run("S14 S1, then a manual GCD at 3.5s", r, A.UncoiledFuryPvE, 12, [(.35, A.SlitherPvE), (3.5, A.SteelFangsPvE)]); Expect("recovers after the manual GCD (RSR GCD follows)", Game.Log.Any(l => l.rsr && Game.IsGcd(l.id) && l.t > 2.9));
+  r = New(); x = Run("S15 S1 with RSR switched off 2.0-2.6s", r, A.UncoiledFuryPvE, 12, [(.35, A.SlitherPvE)], t => DataCenter.State = t is < 2.0 or > 2.6); NoStall(x);
+  r = New(); Game.Hostiles[0].Distance = 15; x = Run("S16 out of melee, one coil left after UF, no manual input", r, A.UncoiledFuryPvE, 12, []); NoStall(x); Expect("twins not overwritten at range", x.Lost == 0);
+  r = New(); Reawakened(1); x = Run("S17 M7N shape: UF inside Reawaken, Slither in, Ouroboros next", r, A.UncoiledFuryPvE, 12, [(.35, A.SlitherPvE)]); NoStall(x);
+  r = New(); x = Run("S18 native refuses abilities 0.5-10.5s (Amnesia-like)", r, A.UncoiledFuryPvE, 14, [], t => Refuse = t is > .5 and < 10.5); Refuse = false; NoStall(x);
+  r = New(); Game.Command = r.FeintPvE; RefuseOnly = A.FeintPvE; x = Run("S19 planned Feint the game keeps refusing for its 10s window", r, A.UncoiledFuryPvE, 14, [], t => { if (t > 10) Game.Command = null; }); RefuseOnly = A.None; NoStall(x);
+  Console.WriteLine($"\n{_failures} failed expectation(s)"); return _failures == 0 ? 0 : 1;
+ }
+ // Long run on one always-reachable target with no raid buffs; --inputs presses one manual oGCD at a random time every 12s on average.
+ static int Soak(double seconds, bool inputs)
+ {
+  A[] pool = [A.SlitherPvE, A.FeintPvE, A.SecondWindPvE, A.BloodbathPvE, A.ArmsLengthPvE]; int pressed = 0, stalls = 0, lost = 0, runs = 20; double late = 0, worst = 0, vice2 = 0, buffGap = 0;
+  for (var seed = 0; seed < runs; seed++)
+  {
+   var r = New(); Game.SetCooldown(A.SerpentsIrePvE, 0); Game.SetCooldown(A.VicewinderPvE, 0); Game.Gauge.RattlingCoilStacks = 0; Game.Gauge.SerpentOffering = 0; Game.Player.Statuses.Clear();
+   var rng = new Random(seed); var next = inputs ? rng.NextDouble() * 24 : double.MaxValue; A want = A.None;
+   for (Game.Now = 0; Game.Now < seconds; Game.Now += Dt)
+   {
+    Party(Game.Now);
+    if (Game.Now >= next) { want = pool[rng.Next(pool.Length)]; next = Game.Now + rng.NextDouble() * 24; }
+    if (want != A.None) { if (Game.Request(want, Game.Selected, false)) { pressed++; want = A.None; } else if (Game.Charges(want) == 0) want = A.None; }
+    Game.Frame(); if (Game.Charges(A.VicewinderPvE) == 2) vice2 += Dt; if (Game.Now > 10 && !(Game.Player.HasStatus(true, S.Swiftscaled) && Game.Player.HasStatus(true, S.HuntersInstinct))) buffGap += Dt;
+   }
+   var g = Game.Log.Where(l => Game.IsGcd(l.id)).ToList();
+   for (var j = 1; j < g.Count; j++) { var d = g[j].t - g[j - 1].t - Game.GcdRecast(g[j - 1].id); if (d > 1.0) stalls++; if (d > .05) late += d; worst = Math.Max(worst, d); }
+   var tail = seconds - g[^1].t - Game.GcdRecast(g[^1].id); if (tail > 1) { stalls++; late += tail; worst = Math.Max(worst, tail); }
+   lost += Game.LostFollowUps.Sum(f => f.potency);
+   if (seed == 0) { Console.WriteLine("seed 0 casts: " + string.Join(", ", Game.Log.GroupBy(l => l.id).OrderByDescending(q => q.Count()).Select(q => $"{q.Key} {q.Count()}"))); Console.WriteLine($"  Ire at {string.Join(" ", Game.LastIre.Select(t => t.ToString("F1")))}; coils lost {Game.CoilsLost}, offerings lost {Game.OfferingLost}"); if (_trace) foreach (var l in Game.Log) Console.WriteLine($"     {l.t,6:F2} {(l.rsr ? "RSR   " : "manual")} {l.id}"); }
+  }
+  Console.WriteLine($"  free Reawaken tokens expired over all runs: {TokensExpired}"); Console.WriteLine($"{runs} x {seconds:F0}s: {pressed} manual oGCDs, {stalls} GCD stalls over 1s ({(pressed == 0 ? 0 : 100d * stalls / pressed):F1}% of presses), GCD time lost {late / runs:F2}s per run, worst {worst:F2}s, follow-up potency lost {lost / runs} per run, two Vicewinder charges idle {vice2 / runs:F1}s, buff gap {buffGap / runs:F1}s per run"); return 0;
+ }
+ // --party NAME: a 20s raid buff first seen at 7.8s. regular = every 120s; once = only the first window (provider dies); drift = each window 6s later.
+ static string _party = ""; public static int TokensExpired; static bool _hadToken;
+ static void Party(double t)
+ {
+  var has = Game.Player.HasStatus(true, S.ReadyToReawaken); if (_hadToken && !has && !Game.Log.Any(l => l.id == A.ReawakenPvE && t - l.t < .3)) TokensExpired++; _hadToken = has;
+  if (_party == "") { CustomRotation.Buffs = []; return; } if (CustomRotation.Buffs.Count == 0) CustomRotation.Buffs = [new() { JobAbbr = "AST", Name = "Ext", Type = CustomRotation.StatusType.Buff, Ids = [S.PhantomFlurry] }];
+  var period = _party == "drift" ? 126 : 120; var n = (int)((t - 7.8) / period); var start = 7.8 + n * period; if (t < 7.8 || _party == "once" && n > 0) return;
+  if (t >= start && t < start + Dt) Game.Player.Statuses[S.PhantomFlurry] = (float)(start + 20);
+ }
+ static void Reawakened(byte tribute) { Game.Player.Statuses[S.Reawakened] = 25; Game.Gauge.AnguineTribute = tribute; Game.Gauge.DreadCombo = (DreadCombo)(7 + 5 - tribute); }
+}

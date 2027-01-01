@@ -12,14 +12,15 @@ $dll=Join-Path $dir 'RotationSolver.dll'
 $package=Join-Path $dir 'RotationSolver/latest.zip'
 $names=@('ECommons.dll','RebornMaterial.dll','RotationSolver.deps.json','RotationSolver.dll','RotationSolver.json')
 $testSuites=@(
-  'ActionExecutionTimingCheck','BLMSyncPlusPolicyCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck',
+  'ActionExecutionTimingCheck','BLMSyncPlusPolicyCheck','BLMWeaveCompositionCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck',
   'CommandHandlerCheck','ConfigIpcThreadCheck','CountdownEndCheck','FinalKillCheck',
   'MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
   'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck',
   'OwnedCommandQueueCheck','PartyBuffListCheck','PlannedMchUtilityWeaveCheck',
   'RangedActionSelectionCheck','RotationConfigLifecycleCheck','SAMActionSelectionCheck',
-  'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
-  'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
+  'SAMCycleCheck','SAMSyncPlusPolicyCheck','SAMWeaveCompositionCheck','StatusEffectObservationCheck','SyncTrackingCheck',
+  'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck',
+  'VPRWeaveCompositionCheck','WeaveBudgetCheck','WeaveChainLivenessCheck'
 )
 $extra=@('python-mch-score','python-replay-gate','FightSim-compile','Wildfire-receipts','Bard-Apex','Dot-targeting','Observed-target-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-policy-replay')
 $required=@($testSuites+$extra)

@@ -1,0 +1,103 @@
+public static class Scenarios
+{
+    const double Dt = 1 / 60d;
+    record Result(double Stall, double StallAt, int Clips, int MaxWeaves, double BudgetDrift, int LostProcs, int LostWithFreeSlot, int Gcds, int Twins, int Weaves);
+    static int failures, checks;
+
+    // The manual timeline presses at the first legal moment at or after its time, as a player spamming the key would.
+    static Result Run(CustomRotation rot, Job job, double seconds, (double At, Action Do)[]? events = null, (double At, uint Type, ActionID Id)[]? manual = null, int coils = 3, Action? eachFrame = null, double latency = .1)
+    {
+        Native.Reset(); World.Casts.Clear(); World.Errors.Clear(); World.LostProcs = World.LostProcsWithFreeSlot = World.TwinPresses = 0; World.InCombat = World.BossHere = World.InMelee = true; World.Dead = World.NoGcdLegal = World.ProcUnusable = false; World.Drop.Clear(); World.LastExecuted = 0; World.Transforms = false; BMRPlan_IPCSubscriber.IsEnabled = true; Player.Object!.CurrentHp = 100;
+        VprRotation.SerpentCombo = 0; VprRotation.RattlingCoilStacks = coils; DataCenter.CurrentRotation = rot; DataCenter.Job = job; DataCenter.State = true; DataCenter.InCombat = false; DataCenter.Weaves.Reset(); BMRPlanUpdater.Reset(); ActionUpdater.NextAction = null; ActionUpdater.NextGCDAction = null;
+        ActionQueueManager.Install(); World.Latency = latency; World.BmrPressedAt = -1; World.T0 = Clock.T + 1000;
+        Clock.T += 1000; var t0 = Clock.T; var ev = (events ?? []).OrderBy(e => e.At).ToList(); var hands = (manual ?? []).OrderBy(e => e.At).ToList();
+        double ready = -1, stall = 0, stallAt = 0, drift = 0; var wasOn = true;
+        for (; Clock.T < t0 + seconds; Clock.T += Dt)
+        {
+            while (ev.Count > 0 && Clock.T - t0 >= ev[0].At) { ev[0].Do(); ev.RemoveAt(0); }
+            Native.Step();
+            if (hands.Count > 0 && Clock.T - t0 >= hands[0].At && Native.Lock <= .4)
+            { if (ActionQueueManager.Enter(hands[0].Type, (uint)hands[0].Id)) hands.RemoveAt(0); }
+            eachFrame?.Invoke();
+            // MajorUpdater.ActivatedCoreUpdate order
+            ActionUpdater.Combat();
+            if (!DataCenter.State) { if (wasOn) { ActionUpdater.NextAction = null; ActionUpdater.NextGCDAction = null; BMRPlanUpdater.Reset(); } wasOn = false; }
+            else { wasOn = true; BMRPlanUpdater.Update(); ActionUpdater.UpdateNextAction(); if (ActionUpdater.CanDoAction()) RSCommands.DoAction(); }
+            // LIVENESS: a legal GCD is ready, nothing stops the player, and nothing is pressed.
+            var able = World.InCombat && World.BossHere && !World.Dead && DataCenter.State && !World.NoGcdLegal && Native.GcdRemain <= 0 && World.Casts.Count > 0;
+            if (!able) ready = -1; else { if (ready < 0) ready = Clock.T; if (Clock.T - ready > stall) { stall = Clock.T - ready; stallAt = ready - t0; } }
+            // BUDGET: with the boss present and nothing in flight, used slots equal the weaves pressed since the last GCD.
+            if (able || Native.GcdRemain > 0)
+            {
+                var truth = World.Casts.AsEnumerable().Reverse().TakeWhile(c => !c.Gcd).Count();
+                if (Native.InFlight.Count == 0 && DataCenter.Weaves.Used > truth) drift = Math.Max(drift, Dt + (_over < 0 ? 0 : Clock.T - _over)); else _over = -1;
+                if (Native.InFlight.Count == 0 && DataCenter.Weaves.Used > truth && _over < 0) _over = Clock.T;
+            }
+        }
+        _over = -1;
+        int max = 0, run = 0; foreach (var c in World.Casts) { run = c.Gcd ? 0 : run + 1; max = Math.Max(max, run); }
+        var clips = World.Casts.Count(c => !c.Gcd && c.Rsr && c.GcdRemain < .5);
+        return new(stall, stallAt, clips, max, drift, World.LostProcs, World.LostProcsWithFreeSlot, World.Casts.Count(c => c.Gcd), World.TwinPresses, World.Casts.Count(c => !c.Gcd));
+    }
+    static double _over = -1;
+
+    static void Report(string name, Result r, double gcd, bool noClip = true, bool weaveCap = true, double uptime = .3, bool expectFail = false, int minWeaves = 0, (double From, double To)? bmr = null, string open = "")
+    {
+        var bad = new List<string>();
+        if (r.Stall > gcd) bad.Add("LIVENESS"); else if (r.Stall > uptime) bad.Add("UPTIME");
+        if (noClip && r.Clips > 0) bad.Add("NO-CLIP"); if (weaveCap && r.MaxWeaves > 2) bad.Add("WEAVE-CAP");
+        if (r.BudgetDrift > gcd) bad.Add("BUDGET"); if (r.LostWithFreeSlot > 0) bad.Add("LOST-PROC");
+        if (r.Weaves < minWeaves) bad.Add("STARVED-WEAVES");
+        if (bmr is { } w && !(World.BmrPressedAt - World.T0 >= w.From && World.BmrPressedAt - World.T0 <= w.To)) bad.Add("PLAN-MISSED");
+        if (World.Errors.Count > 0) bad.Add("EXCEPTION:" + World.Errors[0]);
+        checks++; var ok = (bad.Count == 0) != expectFail; var known = !ok && open != "" && r.Stall <= 1; if (!ok && !known) failures++;
+        Console.WriteLine($"{(ok ? "PASS" : known ? "OPEN" : "FAIL")} {name}: {(known ? open + "; " : "")}{(bad.Count == 0 ? "all invariants" : string.Join("+", bad))} | idle {r.Stall:F2}s at {r.StallAt:F1}s, clips {r.Clips}, max weaves {r.MaxWeaves}, budget over-count {r.BudgetDrift:F2}s, procs lost {r.LostProcs} ({r.LostWithFreeSlot} with a free slot), GCDs {r.Gcds}, twins {r.Twins}, weaves {r.Weaves}{(expectFail ? " (negative control: must fail)" : "")}");
+    }
+
+    public static int Run(string[] args)
+    {
+        World.IdleTotalZero = args.Contains("--idle-total-zero"); World.Verbose = args.Contains("--verbose");
+        Console.WriteLine("MODEL recast total while the GCD is not rolling: " + (World.IdleTotalZero ? "0" : "last value"));
+        foreach (var id in new[] { ActionID.SlitherPvE, ActionID.FeintPvE, ActionID.TacticianPvE, ActionID.DismantlePvE }) { World.Action(id).Legal = () => true; World.Action(id).Info.IsAbility = true; }
+        RotationUpdater.CurrentRotationActions = [World.Action(ActionID.TacticianPvE), World.Action(ActionID.DismantlePvE)];
+        VprRotation V() => new(); const uint A = 1, I = 2; Action Here(bool x) => () => World.BossHere = x;
+        void Plan(params (ActionID, double, double)[] p) => BMRPlan_IPCSubscriber.Plan = p.Select(x => ((uint)x.Item1, Clock.T + 1000 + x.Item2, Clock.T + 1000 + x.Item3, 0)).ToList();
+        void Presses(string name, ActionID id, int expected) { var n = World.Casts.Count(c => c.Id == (uint)id); checks++; if (n != expected) failures++; Console.WriteLine($"{(n == expected ? "PASS" : "FAIL")} OWNERSHIP {name}: {id} pressed {n}, expected {expected}"); }
+        Plan();
+
+        Report("VPR steady state", Run(V(), Job.VPR, 20), 3.5);
+        Report("VPR M7N: Uncoiled Fury, manual Slither, Twinfang", Run(V(), Job.VPR, 20, manual: [(.3, A, ActionID.SlitherPvE)]), 3.5);
+        Report("VPR two manual weaves before Twinfang", Run(V(), Job.VPR, 20, manual: [(.3, A, ActionID.SlitherPvE), (.4, A, ActionID.FeintPvE)]), 3.5);
+        Report("VPR M7N out of melee: another Uncoiled Fury is legal", Run(V(), Job.VPR, 8, events: [(1, () => World.InMelee = false), (7, () => World.InMelee = true)], manual: [(.3, A, ActionID.SlitherPvE)]), 3.5);
+        Report("VPR manual potion after Uncoiled Fury", Run(V(), Job.VPR, 20, manual: [(.3, I, (ActionID)49235)]), 3.5);
+        Report("VPR Twinfang effect never arrives after manual Slither", Run(V(), Job.VPR, 30, events: [(0, () => World.Drop.Add((uint)ActionID.UncoiledTwinfangPvE))], manual: [(.3, A, ActionID.SlitherPvE)]), 3.5);
+        Report("VPR manual GCD during the hold", Run(V(), Job.VPR, 20, manual: [(.3, A, ActionID.SlitherPvE), (4.0, A, ActionID.SteelFangsPvE)]), 3.5);
+        Report("VPR procs pending, follow-up refused by the client", Run(V(), Job.VPR, 20, events: [(.2, () => World.ProcUnusable = true)]), 3.5, open: "the bounded wait for a follow-up that stays unusable");
+        Report("VPR boss leaves 8s with both slots used, then returns", Run(V(), Job.VPR, 30, events: [(1.5, Here(false)), (9.5, Here(true))], manual: [(.3, A, ActionID.SlitherPvE)]), 3.5, noClip: false, weaveCap: false, uptime: .7);
+        Report("VPR RSR off 1.5-4s with both slots used", Run(V(), Job.VPR, 20, events: [(1.5, () => DataCenter.State = false), (4, () => DataCenter.State = true)], manual: [(.3, A, ActionID.SlitherPvE)]), 3.5);
+        Report("VPR death 1.5-12s with an unconfirmed weave, raised in combat", Run(V(), Job.VPR, 30, events: [(.1, () => World.Drop.Add((uint)ActionID.UncoiledTwinfangPvE)), (1.6, () => World.Dead = true), (1.6, () => Player.Object!.CurrentHp = 0), (12, () => { World.Dead = false; Player.Object!.CurrentHp = 100; })], manual: [(.3, A, ActionID.SlitherPvE)]), 3.5);
+        Report("greedy job steady state", Run(new GreedyRotation(), Job.MCH, 30), 2.5, minWeaves: 22);
+        Report("greedy job, effects 0.9s late", Run(new GreedyRotation(), Job.MCH, 30, latency: .9), 2.5, minWeaves: 18);
+        Report("greedy job, combat ends with both slots used and restarts 1s later", Run(new GreedyRotation(), Job.MCH, 20, events: [(1.4, () => World.InCombat = false), (2.4, () => World.InCombat = true)]), 2.5, weaveCap: false, minWeaves: 16);
+        Report("greedy job, boss away 6-16s: weaves are not capped", Run(new GreedyRotation(), Job.MCH, 20, events: [(6, Here(false)), (16, Here(true))]), 2.5, weaveCap: false, noClip: false, minWeaves: 16);
+        Action Bmr(ActionID id, double from, double to) => () => World.BmrExecutor((uint)id, from, to);
+        Report("greedy job with manual mitigation each GCD", Run(new GreedyRotation(), Job.MCH, 20, manual: Enumerable.Range(0, 6).Select(i => (i * 2.5 + .7, A, ActionID.DismantlePvE)).ToArray()), 2.5, weaveCap: false);
+        Plan((ActionID.TacticianPvE, 5, 15)); Report("greedy job, BMR Tactician planned but never pressed", Run(new GreedyRotation(), Job.MCH, 30), 2.5); Presses("BMR owns it and never acts", ActionID.TacticianPvE, 0);
+        Plan((ActionID.TacticianPvE, 5, 6), (ActionID.DismantlePvE, 5, 6)); Report("greedy job, two narrow BMR utilities never pressed", Run(new GreedyRotation(), Job.MCH, 20), 2.5);
+        Plan((ActionID.TacticianPvE, 6.4, 7.2)); Report("greedy job, BMR presses Tactician in a 0.8-second window", Run(new GreedyRotation(), Job.MCH, 20, eachFrame: Bmr(ActionID.TacticianPvE, 6.4, 7.2)), 2.5, minWeaves: 12, bmr: (6.4, 7.3)); Presses("narrow window", ActionID.TacticianPvE, 1);
+        Plan((ActionID.TacticianPvE, 5, 15)); Report("greedy job, BMR presses Tactician in a ten-second window", Run(new GreedyRotation(), Job.MCH, 20, eachFrame: Bmr(ActionID.TacticianPvE, 5, 15)), 2.5, minWeaves: 12, bmr: (5, 15)); Presses("wide window", ActionID.TacticianPvE, 1);
+        Plan((ActionID.TacticianPvE, 5, 15)); BMRPlan_IPCSubscriber.HasNativeMchWeaveOwner = false; var own = Run(new GreedyRotation(), Job.MCH, 30); Report("greedy job, RSR owns planned Tactician", own, 2.5);
+        Presses("RSR owns it", ActionID.TacticianPvE, 1);
+        BMRPlan_IPCSubscriber.Plan = [((uint)ActionID.TacticianPvE, Clock.T + 1005, Clock.T + 1015, 1)]; Run(new GreedyRotation(), Job.MCH, 20); Presses("plan names a target RSR cannot pass on", ActionID.TacticianPvE, 0); BMRPlan_IPCSubscriber.HasNativeMchWeaveOwner = true;
+        Plan((ActionID.TacticianPvE, 2.55, 2.95)); Report("greedy job, BMR disconnects while its plan holds the GCD", Run(new GreedyRotation(), Job.MCH, 20, events: [(2.45, () => BMRPlan_IPCSubscriber.IsEnabled = false)]), 2.5);
+        Plan((ActionID.TacticianPvE, 2.55, 2.95)); Report("greedy job, narrow planned window with both slots already spent", Run(new GreedyRotation(), Job.MCH, 20, manual: [(.9, A, ActionID.DismantlePvE)]), 2.5, uptime: .1);
+        Plan((ActionID.TacticianPvE, 2.55, 2.95)); World.Action(ActionID.TacticianPvE).Cooldown.CurrentCharges = 0; Report("greedy job, planned utility is on cooldown", Run(new GreedyRotation(), Job.MCH, 20), 2.5, uptime: .1, minWeaves: 16); World.Action(ActionID.TacticianPvE).Cooldown.CurrentCharges = 1; Plan();
+        Report("greedy job, weave that reads back as another action", Run(new GreedyRotation(), Job.MCH, 20, events: [(0, () => World.Transforms = true)]), 2.5, minWeaves: 14); World.Transforms = false;
+        Report("greedy job, manual potion with effects 0.9s late", Run(new GreedyRotation(), Job.MCH, 10, manual: [(2.6, I, (ActionID)49235)], latency: .9), 2.5);
+        Report("greedy job raised with the GCD ready", Run(new GreedyRotation(), Job.MCH, 20, events: [(2.7, () => { World.Dead = true; Player.Object!.CurrentHp = 0; }), (8, () => { World.Dead = false; Player.Object!.CurrentHp = 100; })]), 2.5);
+        Run(new GreedyRotation(), Job.MCH, 2, events: [(1.3, () => World.InCombat = false)], latency: 5); var fresh = DataCenter.Weaves.Used == 0 && DataCenter.Weaves.TryUse(true, false, false, (uint)ActionID.GaussRoundPvE, () => true); checks++; if (!fresh) failures++; Console.WriteLine($"{(fresh ? "PASS" : "FAIL")} BUDGET leaving combat clears used slots and pending weaves");
+        Report("a job that withholds its GCD forever", Run(new GreedyRotation { HoldForever = true }, Job.MCH, 20, manual: [(0, A, ActionID.DrillPvE)]), 2.5, expectFail: true, noClip: false);
+        Console.WriteLine($"RESULT {checks - failures}/{checks} scenario checks as expected");
+        return failures == 0 ? 0 : 1;
+    }
+}

@@ -1,0 +1,119 @@
+// FAKE: the game client. Asynchronous: requests get a sequence at once, effects land after latency / at cast end - 0.5s (slidecast), casts can be interrupted.
+using Dalamud.Game.ClientState.Objects.Types;
+using FightSim; using RotationSolver.Commands; using RotationSolver.Engine.Actions; using RotationSolver.Engine.Data; using RotationSolver.Engine.Helpers; using RotationSolver.Engine.State; using RotationSolver.Rotations; using RotationSolver.Updaters;
+namespace Repro
+{
+	internal unsafe struct ActionManager { public bool ActionQueued; public uint QueuedActionId;
+		static readonly ActionManager* I = (ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager)); public static ActionManager* Instance() => I; }
+	internal static class PlayerFacade { }
+	internal static class Native
+	{
+		public const float Latency = 0.08f;
+		public static bool Moving, SkipCast; public static HashSet<ActionID> DropEffectOnce = [];
+		public static float CastEndsAt = -1, CastTotal; static IAction Queued; static ushort _seq; static uint _eff; static int _castId;
+		static readonly List<(float At, int Cast, System.Action Run)> Effects = [];
+		public static readonly List<(float T, string What)> Log = [];
+		public static bool Casting => Game.Now < CastEndsAt;
+		public static WeaveBudget Budget => DataCenter.Weaves!;
+		public static void Reset() { Moving = false; DropEffectOnce.Clear(); CastEndsAt = -1; CastTotal = 0; Queued = null; _seq = 100; _eff = 0; Effects.Clear(); Log.Clear(); Manual.Clear(); Sync(); }
+		static unsafe void Sync() { var m = ActionManager.Instance(); m->ActionQueued = Queued != null; m->QueuedActionId = Queued?.AdjustedID ?? 0; }
+		public static float CastTime(ActionID id)
+		{
+			var adj = Game.Job.Adjusted(id); var c = BlackMage.BaseCast(adj); var g = BlackMage.Gauge;
+			if (c <= 0 || Game.Player.HasStatus(true, StatusID.Swiftcast, StatusID.Triplecast) || adj == ActionID.FireIiiPvE && Game.Player.HasStatus(true, StatusID.Firestarter)) return 0;
+			if (g.Element == -3 && adj is ActionID.FirePvE or ActionID.FireIiiPvE || g.Element == 3 && adj is ActionID.BlizzardPvE or ActionID.BlizzardIiiPvE) c *= .5f;
+			return c * Game.BaseGcd / 2.5f * Game.Job.HasteFactor;
+		}
+		// ActionManager.UseAction
+		public static bool Use(IAction a)
+		{
+			var gcd = a is IBaseAction b && b.Info.IsRealGCD;
+			if (Queued != null) return false;
+			if (gcd) { if (Game.GcdRemain > 0.5f || (Casting && CastEndsAt - Game.Now > .5f)) return false; if (Game.GcdRemain > 0 || Casting || Game.AnimationLock > 0) { Queued = a; Sync(); return true; } return Start(a, true); }
+			if (Casting || Game.AnimationLock > 0) return false;
+			return Start(a, false);
+		}
+		static bool Start(IAction a, bool gcd)
+		{
+			var id = (ActionID)a.AdjustedID; var raw = a.ID; var spec = Game.Job.Spec(id); var ba = (BaseAction)a;
+			if (gcd && !Game.Job.GameAllows(id)) return false;
+			var cast = CastTime(ba.ActionId); if (gcd && cast > 0 && Moving) return false;
+			var seq = ++_seq; var target = ba.Target.Target; var tid = target?.GameObjectId ?? 0;
+			Game._lastActionAt = Game.Now; Game.LastAction = a; if (gcd) Game.LastGcd = a; else Game.LastAbility = a;
+			Log.Add((Game.Now, id.ToString()));
+			if (gcd) { Budget.ObserveGcdRequest((uint)id, seq, Game.Now, tid); Game._gcdTotal = (float)Math.Round(Game.BaseGcd * Game.Job.HasteFactor, 2); Game._gcdReadyAt = Game.Now + Game._gcdTotal; if (BlackMage.BaseCast(id) > 0) Game.Job.BeginCast(spec); }
+			else { Budget.RecordRequest((uint)id, seq, Game.Now, tid, raw); Game.Cooldown(ba.ActionId).Use(); }
+			var mine = ++_castId;
+			if (cast > 0) { CastTotal = cast; CastEndsAt = Game.Now + cast; } else Game._lockUntil = Game.Now + .6f + Latency;
+			var drop = DropEffectOnce.Remove(id); var oldCd = gcd ? null : Game.Cooldown(ba.ActionId);
+			Effects.Add((Game.Now + (cast > 0 ? Math.Max(Latency, cast - .5f) : Latency), cast > 0 ? mine : 0, () =>
+			{
+				if (drop) { oldCd.FullAt = Game.Now; Log.Add((Game.Now, "REJECTED " + id)); return; } // server refused: client rolls the recast back, no effect packet
+				Game.Job.Execute(spec, target, target == null ? [] : [target]); Budget.Record(gcd, (uint)id, ++_eff, seq, Game.Now, tid);
+			}));
+			return true;
+		}
+		public static void External(string name, ActionID id) // manual or BossMod-issued oGCD through the same hook; utility, no BLM gauge effect
+		{ var seq = ++_seq; Log.Add((Game.Now, "MANUAL " + name)); Budget.RecordRequest((uint)id, seq, Game.Now, 0, (uint)id); Game._lockUntil = Game.Now + .6f + Latency; Effects.Add((Game.Now + Latency, 0, () => Budget.Record(false, (uint)id, ++_eff, seq, Game.Now, 0))); }
+		// Presses a human makes during the animation lock sit in the game's own queue and fire the moment it ends, ahead of the plugin.
+		public static readonly Queue<(string, ActionID)> Manual = [];
+		public static void Frame()
+		{
+			if (Manual.Count > 0 && !Casting && Game.AnimationLock <= 0 && Game.GcdRemain > .7f) { var (n, id) = Manual.Dequeue(); External(n, id); }
+			if (Casting && Moving && CastEndsAt - Game.Now > .5f) { CastEndsAt = -1; Game._gcdReadyAt = Game.Now; Effects.RemoveAll(e => e.Cast == _castId && e.Cast != 0); Log.Add((Game.Now, "INTERRUPTED")); } // cancelled cast gives the GCD back, sends no effect
+			foreach (var e in Effects.Where(e => e.At <= Game.Now).ToList()) { Effects.Remove(e); e.Run(); }
+			Game.Player.TotalCastTime = Casting ? CastTotal : 0; Game.Player.CurrentCastTime = Casting ? CastTotal - (CastEndsAt - Game.Now) : 0; Game.Player.CastActionId = Casting ? 1u : 0u;
+			if (Queued != null && Game.GcdRemain <= 0 && !Casting && Game.AnimationLock <= 0) { var q = Queued; Queued = null; Sync(); Start(q, true); }
+		}
+	}
+}
+namespace RotationSolver.Engine.State
+{
+	using Repro;
+	internal static class Environment { public static long TickCount64 => (long)Math.Round(Game.Now * 1000d) + 1000; }
+	internal static class Player { public static IBattleChara Object => Game.Player; public static float AnimationLock => Game.AnimationLock; }
+	internal static partial class DataCenter
+	{
+		public static bool InCombat => Game.InCombat; public static bool IsPvP => false; public static bool State => true; public static bool IsTargetOnly => false; public static bool DrawingActions => false;
+		public static float AnimationLock => Game.AnimationLock; public static CustomRotation CurrentRotation; public static SpecialMode BMRSpecialModeType => SpecialMode.None; public static IBaseAction CurrentInterceptedAction;
+	}
+	internal enum SpecialMode { None, Pyretic }
+}
+namespace RotationSolver.Rotations
+{
+	public abstract partial class CustomRotation
+	{
+		public bool IsEnabled => true; public bool IsValid = true; public string WhyNotValid = ""; uint _lastNextGCDId; System.DateTime _lastNextGCDChange;
+		int CountingOfLastUsing, CountingOfCombatTimeUsing, CountOfTracking, MaxCountOfLastUsing, MaxCountOfCombatTimeUsing; double AverageCountOfLastUsing, AverageCountOfCombatTimeUsing;
+		void UpdatePreview() { } void LogErrorOnce(string s) => throw new Exception(s);
+		static readonly BaseAction AddlePvE = BaseAction.Create(ActionID.None, (ref ActionSetting _) => { });
+		internal bool TryUseAction(IAction a) => Repro.Native.Use(a);
+		// PORT of CustomRotation.GCD()/Ability(): the same reduction FightSim uses (Emergency+General / Emergency+Attack+General), plus Ability()'s TotalCastTime gate.
+		IAction GCD() => NextGcd();
+		bool Ability(IAction next, out IAction act) { act = null; if (Player.TotalCastTime > 0) return false; act = NextAbility(next); return act != null; }
+	}
+}
+namespace RotationSolver.Updaters
+{
+	using Player = RotationSolver.Engine.State.Player;
+	internal static partial class ActionUpdater
+	{
+		internal static IAction NextAction; internal static IBaseAction NextGCDAction;
+		static bool PlayerHasLockActions() => false;
+		static unsafe bool IsPlayerOccupied() { var am = Repro.ActionManager.Instance(); return am->ActionQueued && NextAction != null && am->QueuedActionId != NextAction.AdjustedID; }
+	}
+}
+namespace RotationSolver.Commands
+{
+	using Player = RotationSolver.Engine.State.Player; using DateTime = RotationSolver.RebornRotations.DateTime;
+	internal static partial class RSCommands
+	{
+		internal static void ResetClock() { _lastClickTime = new DateTime(-1e9); _clickDelay = TimeSpan.Zero; }
+		static DateTime _lastClickTime; static TimeSpan _clickDelay; static bool _lastState = true; static long _lastUsedTick; static uint _lastActionID; static bool _lastActionIsBaseAction; static readonly Random random = new(0);
+		static IBaseAction CurrentAction; enum SpecialCommandType { EndSpecial } static void DoSpecialCommandType(SpecialCommandType t, bool b) { } static void SwitchTargetForAction(IAction a) { } static bool CapturePulseSlots(IAction a) => false; static void PulseSimulation() { } static void ResetSpecial() { }
+		static class NoCastingStatusHelper { public const float ResolveWindow = .5f; public static bool PlayerHasNoCastingStatus(out float t) { t = 0; return false; } }
+		static class PluginLog { public static void Verbose(string s) { } public static void Warning(string s) { } }
+		static class OtherConfiguration { public static Rec RotationSolverRecord = new(); public class Rec { public int ClickingCount; } }
+		static class Environment { public static long TickCount64 => 0; }
+	}
+}

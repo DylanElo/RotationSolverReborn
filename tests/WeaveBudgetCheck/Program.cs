@@ -115,6 +115,21 @@ budget.Record(true, 100, 50, 0, 1002.5);
 Check("stale-counter GCD a full GCD later still reopens the budget", budget.Used == 0);
 
 
+// A request the server refuses never gets an effect, so neither its slot nor its pending entry may outlive the refusal.
+budget.Reset();
+budget.Record(true, 100, 60, 600, 2000);
+Check("request before refusal accepted", budget.TryUse(true, false, false, 101, () => { budget.RecordRequest(101, 601, 2000.7); return true; }, now: 2000.7));
+Check("refusal of an unknown or unsequenced request changes nothing", !budget.Reject(0) && !budget.Reject(700) && budget.Used == 1);
+Check("refused request returns its slot", budget.Reject(601) && budget.Used == 0);
+Check("a refusal settles only once", !budget.Reject(601) && budget.Used == 0);
+Check("the refused action can be requested again", budget.TryUse(true, false, false, 101, () => { budget.RecordRequest(101, 602, 2001.4); return true; }, now: 2001.4));
+budget.Record(false, 101, 61, 602, 2001.5);
+Check("a refusal after the effect cannot return a spent slot", !budget.Reject(602) && budget.Used == 1);
+budget.RecordRequest(102, 603, 2001.9);
+budget.Record(true, 100, 62, 604, 2002.5);
+Check("a refusal from before the last GCD cannot go below zero", !budget.Reject(603) && budget.Used == 0);
+
+
  // Causal receipt regressions (from 2 January architecture audit).
 budget.Reset();
 budget.Record(true, 100, 10000, 400, 0);

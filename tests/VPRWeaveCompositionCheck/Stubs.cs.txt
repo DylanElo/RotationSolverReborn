@@ -1,0 +1,158 @@
+// Fakes: the slice of RotationSolver/Dalamud the compiled production code touches. No decision logic belongs here,
+// except BaseAction.CanUse, a PORT of the checks that matter for weaving (level, toggle, status, cooldown, animation lock, range, target).
+using FightSim;
+using System.Numerics;
+namespace Dalamud.Bindings.ImGui { public static class ImGui { public static void Text(string _) { } public static void Spacing() { } public static void Separator() { } } }
+namespace ECommons.Logging { public static class PluginLog { public static void Error(string s) => throw new Exception(s); public static void Debug(string s) { } } }
+namespace ECommons.DalamudServices { public static class Svc { public static class Log { public static bool On; public static void Info(string s) { if (On) Console.WriteLine("       LOG " + s); } } } }
+namespace ECommons.ExcelServices { public enum Job { ADV, PLD, AST, BLU, NIN, VPR } }
+namespace Dalamud.Game.ClientState.Objects.Types
+{
+ public class IBattleChara
+ {
+  public ulong GameObjectId; public uint BaseId; public float Distance; public bool Targetable = true, Boss = true; public float TTK = 1000, CurrentHp = 1;
+  public float TotalCastTime, CurrentCastTime; public bool IsCasting => false;
+  public Dictionary<StatusID, float> Statuses = new();
+  public bool HasStatus(bool own, params StatusID[] ids) => ids.Any(i => Statuses.GetValueOrDefault(i) > FightSim.Game.Now);
+  public float StatusTime(bool own, params StatusID[] ids) => ids.Select(i => Statuses.GetValueOrDefault(i) - (float)FightSim.Game.Now).Where(t => t > 0).DefaultIfEmpty(0).Min();
+  public float GetTTK() => TTK; public bool IsBossFromIcon() => Boss; public bool IsBossFromTTK() => Boss; public bool IsDying() => false;
+  public float DistanceToPlayer() => Distance;
+ }
+}
+// Simulated clock for production code that reads Environment.TickCount64.
+namespace RotationSolver { internal static class Environment { public static long TickCount64 => 1_000_000 + (long)Math.Round(Game.Now * 1000); } }
+namespace RotationSolver.Engine
+{
+ public static class Statics { public enum EnemyPositional : byte { None, Rear, Flank, Front } }
+}
+namespace RotationSolver.Engine.Attributes
+{
+ public enum ConfigUnitType { None, Seconds, Degree, Yalms, Percent, Pixels } public enum RotationType : byte { Reborn, Evolved }
+ [AttributeUsage(AttributeTargets.Class)] public sealed class RotationAttribute(string n, CombatType t) : Attribute { public string GameVersion { get; set; } = ""; public string Description { get; set; } = ""; public RotationType RotationType { get; set; } }
+ [AttributeUsage(AttributeTargets.Class)] public sealed class SourceCodeAttribute : Attribute { public string Path { get; set; } = ""; }
+ [AttributeUsage(AttributeTargets.All, AllowMultiple = true)] public sealed class RotationDescAttribute(params ActionID[] _) : Attribute { }
+ [AttributeUsage(AttributeTargets.Property)] public sealed class RangeAttribute(float a, float b, ConfigUnitType u, float s = 0.005f) : Attribute { }
+ [AttributeUsage(AttributeTargets.Property)] public sealed class RotationConfigAttribute(CombatType t) : Attribute { public string Name { get; set; } = ""; public string Section { get; set; } = ""; public int Order { get; set; } public string Tooltip { get; set; } = ""; public string Parent { get; set; } = ""; }
+}
+namespace RotationSolver.Engine.Data
+{
+ public enum CombatType : byte { None, PvP, PvE, Both } public enum TerritoryContentType : byte { None, Raids, Dungeons }
+ public sealed record TerritoryInfo(TerritoryContentType ContentType); public enum MedicineType : byte { None, Strength, Dexterity }
+ public enum TargetType : byte { Big, Interrupt, Provoke, Dispel, Heal, BeAttacked, Tank, Move, Death }
+ public enum SpecialActionType : byte { None, MeleeRangedAttack, HostileFriendlyMovingForward }
+ public enum JobRole : byte { None, Tank, Healer, Melee, RangedPhysical, RangedMagical }
+ [Flags] public enum AutoStatus : uint { None = 0, NoCasting = 1, Interrupt = 2, Dispel = 4, Shirk = 8, TankStance = 16, AntiKnockback = 32, Positional = 64, HealAreaAbility = 128, HealSingleAbility = 256, Speed = 512, Provoke = 1024, DefenseArea = 2048, DefenseSingle = 4096, MoveForward = 8192, MoveBack = 16384 }
+ public enum SerpentCombo : byte { None, DeathRattle, LastLash, FirstLegacy, SecondLegacy, ThirdLegacy, FourthLegacy }
+ public enum DreadCombo : byte { None, Dreadwinder, HuntersCoil, SwiftskinsCoil, PitOfDread, HuntersDen, SwiftskinsDen }
+ public class Gauge { public byte RattlingCoilStacks, SerpentOffering, AnguineTribute; public DreadCombo DreadCombo; public SerpentCombo SerpentCombo; }
+}
+namespace RotationSolver.Engine.Actions
+{
+ public interface IAction { uint ID { get; } uint AdjustedID { get; } bool Use(); }
+ public interface IBaseItem : IAction { bool CanUse(out IAction? a, bool b); }
+ public class BaseTrait { public bool EnoughLevel => true; }
+ public class ActionConfig { public bool IsEnabled = true; public bool ShouldCheckStatus = true, ShouldCheckCombo = true; public byte AoeCount = 3; public float TimeToKill; }
+ public class ActionSetting { public Func<bool>? ActionCheck { get; set; } public StatusID[]? StatusProvide { get; set; } public StatusID[]? StatusNeed { get; set; } public SpecialActionType SpecialType { get; set; } public bool IsFriendly { get; set; } public Func<ActionConfig>? CreateConfig { get; set; } public bool IsMudra => false; public bool IgnoreGuard { get; set; } public Func<uint?>? MPOverride { get; set; } }
+ public class ActionInfo { public bool IsRealGCD; }
+ public struct TargetResult { public IBattleChara? Target; public IBattleChara[] AffectedTargets; }
+ public class ActionCooldownInfo(BaseAction a)
+ {
+  public int MaxCharges => Game.MaxCharges(a.Id); public float RecastTimeOneChargeRaw => Game.Recast(a.Id);
+  public int CurrentCharges => Game.Charges(a.Id); public bool HasOneCharge => CurrentCharges > 0; public bool IsCoolingDown => CurrentCharges < MaxCharges;
+  public float RecastTimeRemainOneCharge => Math.Max(0, Game.NextCharge(a.Id)) - DataCenter.DefaultGCDRemain;
+  private float ElapsedRaw => IsCoolingDown ? RecastTimeOneChargeRaw - Game.NextCharge(a.Id) : 0;
+  public bool ElapsedAfter(float t) => IsCoolingDown && t <= ElapsedRaw - DataCenter.DefaultGCDRemain;
+  public bool WillHaveOneCharge(float t) => HasOneCharge || RecastTimeRemainOneCharge <= t;
+  public bool JustUsedAfter(float t) => IsCoolingDown && ElapsedRaw + DataCenter.DefaultGCDRemain < t;
+ }
+ public interface IBaseAction : IAction { ActionSetting Setting { get; } ActionConfig Config { get; } ActionInfo Info { get; } TargetResult Target { get; } ActionCooldownInfo Cooldown { get; } bool CanUse(out IAction? act, bool skipStatusProvideCheck = false, bool skipComboCheck = false, bool usedUp = false, bool skipAoeCheck = false);
+  public static bool IgnoreClipping, ShouldEndSpecial, AutoHealCheck, AllEmpty; public static TargetType? TargetOverride; public static void ResetOverrides() { IgnoreClipping = ShouldEndSpecial = AutoHealCheck = AllEmpty = false; TargetOverride = null; } }
+ public delegate void Modifier(ref ActionSetting s);
+ public class BaseAction : IBaseAction
+ {
+  public ActionID Id; public uint ID => (uint)Id; public uint AdjustedID => ID; public ActionSetting Setting { get; } public ActionConfig Config { get; } public ActionInfo Info { get; } public TargetResult Target { get; private set; } public ActionCooldownInfo Cooldown { get; }
+  public bool EnoughLevel => true; public bool IsEnabled => Config.IsEnabled;
+  BaseAction(ActionID id, ActionSetting s) { Id = id; Setting = s; Config = s.CreateConfig?.Invoke() ?? new(); Info = new() { IsRealGCD = Game.IsGcd(id) }; Cooldown = new(this); Game.Register(this); }
+  public static BaseAction Create(ActionID id, Modifier? m) { var s = new ActionSetting(); m?.Invoke(ref s); return new(id, s); }
+  public bool Use() => Game.Request(Id, Target.Target, rsr: true);
+  public override string ToString() => Id.ToString();
+  public bool CanUse(out IAction? act, bool skipStatusProvideCheck = false, bool skipComboCheck = false, bool usedUp = false, bool skipAoeCheck = false)
+  {
+   act = this;
+   if (!Config.IsEnabled || !Game.Modelled(Id)) return false;
+   if (Setting.StatusNeed != null && !Game.Player.HasStatus(true, Setting.StatusNeed)) return false;
+   if (!skipStatusProvideCheck && Config.ShouldCheckStatus && Setting.StatusProvide != null && Game.Player.StatusTime(true, Setting.StatusProvide) > DataCenter.GCDTime(2)) return false;
+   if (!(Setting.ActionCheck?.Invoke() ?? true)) return false;
+   if (!Info.IsRealGCD && (Game.AnimationLock > 0 || !Cooldown.HasOneCharge)) return false;
+   if (Info.IsRealGCD && Game.Recast(Id) >= 10 && !Cooldown.HasOneCharge) return false;
+   var range = Game.Range(Id);
+   if (range == 0) { Target = new() { Target = Game.Player, AffectedTargets = Game.Hostiles.Where(h => h.Targetable && h.Distance <= 5).ToArray() }; return Setting.CreateConfig == null || Config.AoeCount == 0 || Target.AffectedTargets.Length >= Config.AoeCount || skipAoeCheck && Target.AffectedTargets.Length > 0; }
+   // ActionTargetInfo.GetCanTargets: in manual mode only the selected target qualifies.
+   var t = Game.Hostiles.Where(h => h.Targetable && h.Distance <= range && (!DataCenter.IsManual || h == Game.Selected)).OrderByDescending(h => h == Game.Selected).FirstOrDefault();
+   if (t == null) return false; Target = new() { Target = t, AffectedTargets = [t] }; return true;
+  }
+ }
+ public class Potion : IAction { public static Potion I = new(); public uint ID => 9999; public uint AdjustedID => 9999; public bool Use() => false; }
+}
+namespace RotationSolver.Engine.Helpers
+{
+ public static class StatusHelper
+ {
+  public static bool PlayerHasStatus(bool own, params StatusID[] ids) => Game.Player.HasStatus(own, ids); public static float PlayerStatusTime(bool own, params StatusID[] ids) => Game.Player.StatusTime(own, ids);
+  public static bool PlayerWillStatusEnd(float t, bool own, params StatusID[] ids) => PlayerStatusTime(own, ids) <= t;
+ }
+ public static class ActionComparison { public static bool IsTheSameTo(this IAction a, bool adj, params IAction[] o) => o.Any(x => x.ID == a.ID); }
+ internal readonly struct ForceEnableScope : IDisposable { public void Dispose() { } }
+}
+namespace RotationSolver.Configuration
+{
+ public class Cfg { public float Action6Head = .25f; public bool UseAbility = true, PldlockCasting, AstlockCasting, BlulockCasting, PvpGuardControl; }
+ public static class Service { public static Cfg Config = new(); public static float CountDownTime => 0; public static ActionID GetAdjustedActionId(ActionID id) => Game.Adjusted(id); }
+}
+namespace RotationSolver.Engine.State
+{
+ using ECommons.ExcelServices;
+ public struct ActionRow { public uint RowId; public string Name; } public record struct ActionRec(DateTime UsedTime, ActionRow Action);
+ internal static class Player { public static IBattleChara? Object => Game.Player; }
+ internal unsafe struct ActionManager { public bool ActionQueued; static readonly ActionManager* _i = (ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed(16); public static ActionManager* Instance() { _i->ActionQueued = Game.Queued != ActionID.None; return _i; } }
+ internal static partial class DataCenter
+ {
+  public static bool InCombat = true, IsPvP, IsMoving, Orbonne, State = true, IsManual, BMRHasActiveModule, IsInOccultCrescentOp, IsHostileCastingToTank, DrawingActions; public static string? BMRActiveModuleName = null;
+  public static List<IBattleChara> AllHostileTargets => Game.Hostiles.Where(h => h.Targetable).ToList(); public static bool HasHostilesInRange => AllHostileTargets.Any(h => h.Distance < 3);
+  public static float AnimationLock => Game.AnimationLock; public static IAction? CommandNextAction => Game.Command;
+  // IdleTotalIsZero: whether the native group total reads 0 once the recast has run out. Not verifiable offline; both are run.
+  public static float DefaultGCDTotal => Game.GcdRemain > 0 || !Game.IdleTotalIsZero ? Game.GcdTotal : 0f; public static float DefaultGCDElapsed => DefaultGCDTotal - (Game.GcdRemain > 0 ? Game.GcdRemain : 0);
+  public static class ServiceConfig { } public static float GCDTime(uint n, float o = 0) => n * 2.12f + o;
+  public static CustomRotation? CurrentRotation; public static Job Job => Job.VPR; public static JobRole Role => JobRole.Melee;
+  public static AutoStatus MergedStatus, CommandStatus, AutoStatus; public static TerritoryInfo? Territory = new(TerritoryContentType.Raids); public static uint TerritoryID;
+  public static float CombatTimeRaw => (float)Game.Now; public static ActionRec[] RecordActions = []; public static ActionID LastAction => Game.LastAction;
+  public static int NumberOfPartyMembersInRangeOf(float r) => 1; public static bool IsAgriasCastingSpecialIndicator() => false;
+ }
+}
+namespace RotationSolver.Rotations
+{
+ public class DutyRotation { bool N(out IAction? a) { a = null; return false; } public bool EmergencyAbility(IAction n, out IAction? a) => N(out a); public bool InterruptAbility(IAction n, out IAction? a) => N(out a); public bool DispelAbility(IAction n, out IAction? a) => N(out a); public bool AntiKnockbackAbility(IAction n, out IAction? a) => N(out a); public bool HealAreaAbility(IAction n, out IAction? a) => N(out a); public bool HealSingleAbility(IAction n, out IAction? a) => N(out a); public bool SpeedAbility(IAction n, out IAction? a) => N(out a); public bool ProvokeAbility(IAction n, out IAction? a) => N(out a); public bool DefenseAreaAbility(IAction n, out IAction? a) => N(out a); public bool DefenseSingleAbility(IAction n, out IAction? a) => N(out a); public bool MoveForwardAbility(IAction n, out IAction? a) => N(out a); public bool MoveBackAbility(IAction n, out IAction? a) => N(out a); public bool AttackAbility(IAction n, out IAction? a) => N(out a); public bool GeneralAbility(IAction n, out IAction? a) => N(out a); }
+ public partial class CustomRotation
+ {
+  public enum StatusType { Buff, Debuff } public class StatusInfo { public string JobAbbr = "", Name = ""; public StatusType Type; public StatusID[] Ids = []; }
+  public static List<StatusInfo> Buffs = []; public static int PartyBuffsVersion => 0; public static void StatusList() { }
+  public virtual MedicineType MedicineType => MedicineType.None; public virtual bool IsBursting() => false; public virtual void DisplayBaseStatus() { } public virtual void DisplayRotationStatus() { } public virtual void OnTerritoryChanged() { }
+  public static bool InCombat => DataCenter.InCombat; public static bool IsBurst => true; public static IBattleChara? Player => Game.Player; public static IBattleChara? CurrentTarget => Game.Selected; public static IBattleChara? HostileTarget => Game.Hostiles.FirstOrDefault(h => h.Targetable);
+  public static bool HasHostilesInRange => DataCenter.HasHostilesInRange; public static float WeaponRemain => DataCenter.DefaultGCDRemain; public static float LiveComboTime => Game.ComboRemain; public static float GCDTime(uint n = 0, float o = 0) => DataCenter.GCDTime(n, o);
+  public static TimeSpan TimeSinceLastAction => TimeSpan.FromSeconds(Game.Now - Game.LastActionAt); public static bool IsNoActionCombo() => Game.ComboStep == 0;
+  public static bool IsLastComboAction(params ActionID[] ids) => ids.Contains(Game.LastCombo); public static bool IsLastGCD(params ActionID[] ids) => ids.Contains(Game.LastGcd); public static bool IsLastGCD(bool adj, params IAction[] a) => a.Any(x => (ActionID)x.ID == Game.LastGcd); public static bool IsLastAction(params ActionID[] ids) => ids.Contains(Game.LastAction); public static bool IsLastAbility(bool adj, params IAction[] a) => false;
+  public static bool CanHitPositional(EnemyPositional p, IBattleChara t) => true;
+  public static bool BMRActive => DataCenter.BMRHasActiveModule; public static float BMRDowntimeIn => float.MaxValue; public static float BMRDowntimeEndIn => float.MaxValue; public static float BMRVulnerableIn => float.MaxValue; public static float BMRVulnerableEndIn => float.MaxValue; public static bool BMRDowntimeWithin(float s) => false; public static float FinalKillIn => float.NaN;
+  // Invoke/TryInvoke surroundings
+  public bool IsEnabled = true, IsValid = true; public string WhyNotValid = ""; static uint _lastNextGCDId; static DateTime _lastNextGCDChange; double CountingOfLastUsing, CountingOfCombatTimeUsing, AverageCountOfLastUsing, AverageCountOfCombatTimeUsing, MaxCountOfLastUsing, MaxCountOfCombatTimeUsing; int CountOfTracking = 1;
+  void UpdatePreview() { } void LogErrorOnce(string s) => throw new Exception(s); protected virtual void UpdateInfo() { } protected virtual IAction? CountDownAction(float t) => null;
+  // Real GCD() tries the command queue, duty/heal/defence GCDs, then GeneralGCD; only GeneralGCD applies to Viper here.
+  IAction? GCD() => DataCenter.AllHostileTargets.Count >= 0 && GeneralGCD(out var a) ? a : null;
+  protected virtual bool GeneralGCD(out IAction? a) { a = null; return false; } internal virtual bool TryUseAction(IAction a) => a.Use();
+  protected virtual bool HoldAutomaticAbilities => false; protected static bool WaitingForActionUpdate => false; protected virtual bool ShouldDelayCommandAction(IBaseAction a) => false; static DutyRotation? ActiveDutyRotation => null; static bool HasPVPGuard => false; static bool HasTankStance => false; static BaseAction? TankStance => null;
+  static bool N(out IAction? a) { a = null; return false; }
+  protected virtual bool EmergencyAbility(IAction n, out IAction? a) => N(out a); protected virtual bool MoveForwardAbility(IAction n, out IAction? a) => N(out a); protected virtual bool MoveBackAbility(IAction n, out IAction? a) => N(out a); protected virtual bool HealSingleAbility(IAction n, out IAction? a) => N(out a); protected virtual bool HealAreaAbility(IAction n, out IAction? a) => N(out a); protected virtual bool DefenseAreaAbility(IAction n, out IAction? a) => N(out a); protected virtual bool DefenseSingleAbility(IAction n, out IAction? a) => N(out a); protected virtual bool AntiKnockbackAbility(IAction n, out IAction? a) => N(out a); protected virtual bool InterruptAbility(IAction n, out IAction? a) => N(out a); protected virtual bool DispelAbility(IAction n, out IAction? a) => N(out a); protected virtual bool SpeedAbility(IAction n, out IAction? a) => N(out a); protected virtual bool ProvokeAbility(IAction n, out IAction? a) => N(out a); protected virtual bool AttackAbility(IAction n, out IAction? a) => N(out a); protected virtual bool GeneralAbility(IAction n, out IAction? a) => N(out a);
+  bool MyInterruptAbility(JobRole r, IAction n, out IAction? a) => N(out a); bool AntiKnockback(JobRole r, IAction n, out IAction? a) => N(out a); bool UseHpPotion(IAction n, out IAction? a) => N(out a); bool UseMpPotion(IAction n, out IAction? a) => N(out a); bool GeneralUsingAbility(JobRole r, IAction n, out IAction? a) => N(out a); public bool UseBurstMedicine(out IAction? a) => N(out a);
+  public static bool CanCastHeals => true; public static bool CanHealAreaAbility => false; public static bool CanHealSingleAbility => false;
+ }
+}

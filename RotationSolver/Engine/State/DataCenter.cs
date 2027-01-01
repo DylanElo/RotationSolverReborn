@@ -450,6 +450,9 @@ internal static partial class DataCenter
 	// Troubadour + Arm's Length (10-17).
 	// PvP is exempt: its survival oGCDs (Recuperate, Guard, Purify) sat behind the 2-slot cap while no GCD was resetting it.
 	private static bool WeaveCapActive => InCombat && !IsPvP && AllHostileTargets.Count > 0;
+	// The cap exists so weaves do not clip a rolling GCD. Once the recast has run out there is nothing left to clip, and a job
+	// that is waiting for (or offering) an ability would otherwise wait on the GCD that only that ability can release.
+	private static bool WeaveCapEnforced => WeaveCapActive && DefaultGCDRemain > 0f;
 	internal static bool WeaveLimitReached => WeaveCapActive && Weaves.Exhausted;
 	internal static HashSet<uint> BMRReservedUtilityActions { get; } = [];
 	internal static bool BMRUtilityGcdHold { get; set; }
@@ -459,12 +462,12 @@ internal static partial class DataCenter
 
 	internal static bool IsBlockedByWeaveLimit(IAction action)
 		=> WeaveCapActive && ((BMRUtilityGcdHold && !Weaves.Exhausted && action is IBaseAction held && held.Info.IsRealGCD)
-			|| Weaves.ShouldBlock(action is IBaseAction gcd && gcd.Info.IsRealGCD,
+			|| WeaveCapEnforced && Weaves.ShouldBlock(action is IBaseAction gcd && gcd.Info.IsRealGCD,
 			action is IBaseAction mudra && mudra.Setting.IsMudra,
 			ReservedBmrUtilitySlots, BMRReservedUtilityActions.Contains(action.AdjustedID)));
 
 	internal static bool TryUseWithinWeaveLimit(IAction action)
-		=> !IsBlockedByWeaveLimit(action) && Weaves.TryUse(WeaveCapActive, action is IBaseAction gcd && gcd.Info.IsRealGCD,
+		=> !IsBlockedByWeaveLimit(action) && Weaves.TryUse(WeaveCapEnforced, action is IBaseAction gcd && gcd.Info.IsRealGCD,
 			action is IBaseAction mudra && mudra.Setting.IsMudra, action.AdjustedID,
 			() => CurrentRotation is CustomRotation rotation ? rotation.TryUseAction(action) : action.Use(),
 			ReservedBmrUtilitySlots, BMRReservedUtilityActions.Contains(action.AdjustedID), Environment.TickCount64 / 1000d);
