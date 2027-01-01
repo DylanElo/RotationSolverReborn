@@ -20,8 +20,9 @@ class Trait{public bool EnoughLevel=true;}
 class IBattleChara{
     public ulong GameObjectId;public bool Boss,Enemy=true,Engaged=true,IsTargetable=true;public uint BaseId=0x43AE;public float TTK=100;
     public Dictionary<StatusID,float> Statuses=new();
+    public HashSet<StatusID> SuppressedStatusMatches=new();
     public bool IsEnemy()=>Enemy;public bool InCombat()=>Engaged;public bool IsBossFromIcon()=>Boss;public float GetTTK()=>TTK;
-    public bool HasStatus(bool own,params StatusID[] ids)=>ids.Any(i=>Statuses.GetValueOrDefault(i)>0);
+    public bool HasStatus(bool own,params StatusID[] ids)=>ids.Any(i=>!SuppressedStatusMatches.Contains(i)&&Statuses.GetValueOrDefault(i)>0);
     public float StatusTime(bool own,params StatusID[] ids)=>ids.Select(i=>Statuses.GetValueOrDefault(i)).DefaultIfEmpty(0).Max();
 }
 enum StatusType {Buff,Debuff}

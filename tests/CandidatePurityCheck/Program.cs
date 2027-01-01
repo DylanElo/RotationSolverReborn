@@ -24,7 +24,7 @@ var common=new[]{
     "UpdateDungeonTracker","UpdateExpectedPartyBuffs","CandidateAllowsBurst","EvaluateBurstDecision", "Decision", "UpdateBurstTracker", "ResetPartyBurstAnchor", "OnTerritoryChanged", "IsAnchorWorthy", "_decision","_decisionComputedAt","_decisionComputedInCombat","_decisionComputedTarget","_pendingBurstReason","_pendingBurstActiveBuffs","_pendingBurstExpectedBuffs","_lastReportedReasonKey","_lastEncounterTime","_totalHeldSeconds","_partyBurstWasActive","_anchorWasWorthy","_lastRotationState",
     "_dungeon","_observedPartyBuffs","_expectedPartyBuffs","_lastPartyBuffScanAt","_lastPartyBuffScanInCombat",
     "_lastPartyBuffScanVersion","_lastPartyBuffScanTarget","_activePartyBuffs","_expectedPartyBuffsCount",
-    "_anchorJobActive","_activeAnchorJobs","_expectedAnchorJobs","_shortestActivePartyBuffRemaining","PartyBurstCycle"
+    "_anchorJobActive","_activeAnchorJobs","_expectedAnchorJobs","_shortestActivePartyBuffRemaining","PartyBurstCycle", "ActualSchedulerTarget","CurrentBuffScan","ReserveBossContext","_partyBuffFrame","_candidateBuffScan","RefreshDecision"
 };
 string Members(string file,string prefix,string[] extra,string wrappers) {
     var tree=CSharpSyntaxTree.ParseText(Read(file)).GetRoot();
@@ -33,7 +33,7 @@ string Members(string file,string prefix,string[] extra,string wrappers) {
         var member=cls.Members.SingleOrDefault(m=>m is MethodDeclarationSyntax d&&d.Identifier.Text==name
             ||m is PropertyDeclarationSyntax p&&p.Identifier.Text==name
             ||m is FieldDeclarationSyntax f&&f.Declaration.Variables.Any(v=>v.Identifier.Text==name));
-        if (member==null && name=="UpdateInfo") return ""; // stock SAM has no override; Boundary base models no observation in that case.
+        if(member==null&&new[]{"UpdateInfo","ActualSchedulerTarget","CurrentBuffScan","ReserveBossContext","_partyBuffFrame","_candidateBuffScan","RefreshDecision","_decisionComputedAt","_decisionComputedInCombat","_decisionComputedTarget","_lastPartyBuffScanAt","_lastPartyBuffScanInCombat","_lastPartyBuffScanVersion","_lastPartyBuffScanTarget","_timingComputedAt","_timingComputedTarget","_timingComputedResources","_candidateTimingChoice"}.Contains(name)) return ""; // nominated architecture-specific extraction; other members must exist.
         if (member==null) throw new Exception($"Missing exact production member: {prefix}.{name}");
         // Remove only UI/config attributes from the isolated compilation. No production body edited.
         return member switch {
@@ -55,6 +55,10 @@ string Wrappers(string prefix)=>$@"
     public void Frame(){{if(Enabled)UpdateInfo();}}
     public void TerritoryChanged()=>OnTerritoryChanged();
     public string ReadDecision()=>Decision.Burst.ToString();
+    public string CurrentDecisionText()=>Decision.ToString();
+    public float? ExpectedIn()=>SecondsUntilExpectedPartyBurst;
+    public string EvaluatedDecisionText()=>EvaluateBurstDecision().ToString();
+    public string ObservedText()=>string.Join("","", _observedPartyBuffs.Select(x=>x.Name).OrderBy(x=>x));
     public (int Active,int Expected) Overlap=>(_activePartyBuffs,_expectedPartyBuffsCount);
     public void Scan()=>UpdateExpectedPartyBuffs();
     public bool ReadReserve()=>ReserveBurst;
@@ -71,14 +75,15 @@ var vpr=Members(rel+"VPR_SyncPlus.cs","VPRSyncPlus",
     ["ReawakenExecutionWindow","_partyCadence","_burstReadyAt","BurstHeldFor","ReawakenReady","_learnedBuffWindows",
     "PlannedBurstWindow","ReawakenPayload","ReawakenCycle","ReawakenAdmission","CandidateFinalKillIn","NormalComboPending",
     "TimingChoice","CalculateTimingChoice","LearnedBurstWindows","NormalComboRemaining","PackageRelease","BuildSnapshot",
-    "_timingComputedAt","_timingComputedTarget","_timingComputedResources","_timingChoice","_burstWasReady","_cadenceLastEncounterTime","_cadenceObservedBuffs","UpdateInfo","ObservePartyCadence"],
+    "_timingComputedAt","_timingComputedTarget","_timingComputedResources","_timingChoice","_candidateTimingChoice","_burstWasReady","_cadenceLastEncounterTime","_cadenceObservedBuffs","UpdateInfo","ObservePartyCadence"],
     Wrappers("VPRSyncPlus")+@"
     public VPRSyncPlusObservedWindow Learned(StatusInfo buff)=>_learnedBuffWindows[buff];
     public VPRSyncPlusBuffWindow[] Forecast()=>LearnedBurstWindows();
+    public string LearnedText()=>string.Join("","", _learnedBuffWindows.OrderBy(p=>p.Key.Name).Select(p=>p.Key.Name+"":""+p.Value));
 ");
 var production=shared+sam+vpr;
 var actions=Regex.Matches(production,@"\b\w+PvE\b").Select(m=>m.Value).Distinct().ToArray();
-var statuses=Regex.Matches(production,@"StatusID\.(\w+)").Select(m=>m.Groups[1].Value).Append("Debuff").Distinct().ToArray();
+var statuses=Regex.Matches(production,@"StatusID\.(\w+)").Select(m=>m.Groups[1].Value).Concat(new[]{"Debuff","OtherDebuff","PartyBuff","OtherPartyBuff"}).Distinct().ToArray();
 var boundary=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Boundary.cs.txt"))
     .Replace("// ACTIONS",string.Join('\n',actions.Select(a=>$"public FakeAction {a}=new(ActionID.{a});")));
 var source="using System;using System.Linq;using System.Collections.Generic;using System.ComponentModel;enum ActionID{None,"

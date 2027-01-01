@@ -86,10 +86,6 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 	private bool _ikishotenWasReady;
 	private readonly HashSet<StatusInfo> _observedPartyBuffs = [];
 	private string? _expectedPartyBuffs;
-	private float _lastPartyBuffScanAt = -1f;
-	private bool _lastPartyBuffScanInCombat;
-	private int _lastPartyBuffScanVersion = -1;
-	private ulong _lastPartyBuffScanTarget;
 	private readonly SyncDungeonTracker _dungeon = new("[SAM Sync] Dungeon state: ", "Ikishoten");
 	private int _activePartyBuffs;
 	private int _expectedPartyBuffsCount;
@@ -98,9 +94,6 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 	private int _expectedAnchorJobs;
 	private float _shortestActivePartyBuffRemaining = float.MaxValue;
 	private SAMSyncPlusDecision _decision = SAMSyncPlusDecision.Default;
-	private float _decisionComputedAt = float.MinValue;
-	private bool _decisionComputedInCombat;
-	private ulong _decisionComputedTarget;
 	private readonly List<SAMSyncPlusBurstUse> _burstUses = [];
 	private float _totalHeldSeconds;
 	private string _lastReportedReasonKey = string.Empty;
@@ -110,17 +103,22 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 	#endregion
 
 	private static float EncounterTime => DataCenter.CombatTimeRaw;
-	private bool PartyBurstActive => _activePartyBuffs > 0;
+	private bool PartyBurstActive => CurrentBuffScan.Active > 0;
 	private bool SignificantPartyBurstActive => PartyBurstActive
-		&& SAMSyncPlusPolicy.IsSignificantPartyBurst(_activeAnchorJobs, _expectedAnchorJobs);
-	private bool FullPartyBurstActive => _expectedPartyBuffsCount > 0
-		&& _activePartyBuffs >= _expectedPartyBuffsCount;
+		&& SAMSyncPlusPolicy.IsSignificantPartyBurst(CurrentBuffScan.ActiveAnchorJobs, CurrentBuffScan.ExpectedAnchorJobs);
+	private bool FullPartyBurstActive => CurrentBuffScan.Expected > 0
+		&& CurrentBuffScan.Active >= CurrentBuffScan.Expected;
 	private float SecondsInPartyBurst => _partyBurstStartedAt < 0f ? 0f : EncounterTime - _partyBurstStartedAt;
 	private float IkishotenHeldFor => _ikishotenReadyAt < 0f ? 0f : EncounterTime - _ikishotenReadyAt;
+	private SyncPartyBuffFrame _partyBuffFrame = SyncPartyBuffFrame.Empty;
+	private SyncPartyBuffScan? _candidateBuffScan;
+	private SyncPartyBuffScan CurrentBuffScan => _candidateBuffScan ?? new(
+		_activePartyBuffs, _expectedPartyBuffsCount, _anchorJobActive, _activeAnchorJobs,
+		_expectedAnchorJobs, _shortestActivePartyBuffRemaining, _expectedPartyBuffs ?? string.Empty);
 	private IBattleChara? _burstCandidateTarget;
 	private SAMSyncPlusDecision? _candidateDecision;
-	private IBattleChara? SchedulerTarget => _burstCandidateTarget
-		?? (CurrentTarget?.IsEnemy() == true ? CurrentTarget : HostileTarget);
+	private IBattleChara? ActualSchedulerTarget => CurrentTarget?.IsEnemy() == true ? CurrentTarget : HostileTarget;
+	private IBattleChara? SchedulerTarget => _burstCandidateTarget ?? ActualSchedulerTarget;
 	private bool IsCurrentTargetBoss => SchedulerTarget?.IsBossFromIcon() == true;
 	private bool TargetDying => SchedulerTarget?.IsDying() == true;
 
@@ -134,14 +132,7 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 		}
 	}
 
-	private bool HasPartyBurstSources
-	{
-		get
-		{
-			UpdateExpectedPartyBuffs();
-			return _expectedPartyBuffsCount > 0;
-		}
-	}
+	private bool HasPartyBurstSources => CurrentBuffScan.Expected > 0;
 
 	private bool AutomaticDungeon => SyncPlusBurstPlan == SAMSyncPlusPlan.Automatic
 		&& DataCenter.Territory?.ContentType == TerritoryContentType.Dungeons;
@@ -154,23 +145,18 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 
 	private bool ProtectNextDungeonBossBurst => AutomaticDungeon
 		&& _dungeon.BossCompleted
-		&& !_dungeon.BossEncounter
-		&& !IsCurrentTargetBoss
+		&& !ReserveBossContext
 		&& IkishotenPvE.EnoughLevel
 		&& IkishotenPvE.Cooldown.WillHaveOneCharge(30f);
 
-	private bool ReserveBurst
-	{
-		get
-		{
-			UpdateDungeonTracker();
-			return SAMSyncPlusPolicy.ShouldReserve(
-				IsBurst,
-				AutomaticDungeon && _dungeon.BankBurst,
-				ProtectNextDungeonBossBurst,
-				_dungeon.BossEncounter || IsCurrentTargetBoss);
-		}
-	}
+	private bool ReserveBossContext => _dungeon.BossEncounter
+		|| (_burstCandidateTarget != null && IsCurrentTargetBoss);
+
+	private bool ReserveBurst => SAMSyncPlusPolicy.ShouldReserve(
+		IsBurst,
+		AutomaticDungeon && _dungeon.BankBurst,
+		ProtectNextDungeonBossBurst,
+		ReserveBossContext);
 
 	private float? SecondsUntilExpectedPartyBurst
 	{
@@ -188,43 +174,29 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 		}
 	}
 
-	private SAMSyncPlusDecision Decision
+	private SAMSyncPlusDecision Decision => _candidateDecision ?? _decision;
+
+	private void RefreshDecision()
 	{
-		get
+		var now = EncounterTime;
+		_decision = EvaluateBurstDecision();
+
+		if (_decision.Burst == SAMSyncPlusBurstGate.Commit && IkishotenPvE.Cooldown.HasOneCharge)
 		{
-			if (_candidateDecision.HasValue) return _candidateDecision.Value;
-			var now = EncounterTime;
-			var inCombat = InCombat;
-			var targetId = SchedulerTarget?.GameObjectId ?? 0;
-			if (now == _decisionComputedAt && inCombat == _decisionComputedInCombat
-				&& targetId == _decisionComputedTarget) return _decision;
-
-			_decisionComputedAt = now;
-			_decisionComputedInCombat = inCombat;
-			_decisionComputedTarget = targetId;
-			UpdateBurstTracker();
-			UpdateDungeonTracker();
-
-			_decision = EvaluateBurstDecision();
-
-			if (_decision.Burst == SAMSyncPlusBurstGate.Commit && IkishotenPvE.Cooldown.HasOneCharge)
-			{
-				_pendingBurstReason = _decision.Reason;
-				_pendingBurstActiveBuffs = _activePartyBuffs;
-				_pendingBurstExpectedBuffs = _expectedPartyBuffsCount;
-			}
-
-			var reasonKey = SAMSyncPlusPolicy.StableDecisionReason(_decision.Reason);
-			if (LogBurstReport && reasonKey != _lastReportedReasonKey && InCombat)
-			{
-				_lastReportedReasonKey = reasonKey;
-				Svc.Log.Info($"[SAM Sync] {now:F1}s {_decision.Burst}/{_decision.Resources}: {_decision.Reason} (buffs {_activePartyBuffs}/{_expectedPartyBuffsCount}, Kenki {Kenki}, Sen {SenCount})");
-			}
-
-			RecordBurstCasts();
-			LogRotationState();
-			return _decision;
+			_pendingBurstReason = _decision.Reason;
+			_pendingBurstActiveBuffs = _activePartyBuffs;
+			_pendingBurstExpectedBuffs = _expectedPartyBuffsCount;
 		}
+
+		var reasonKey = SAMSyncPlusPolicy.StableDecisionReason(_decision.Reason);
+		if (LogBurstReport && reasonKey != _lastReportedReasonKey && InCombat)
+		{
+			_lastReportedReasonKey = reasonKey;
+			Svc.Log.Info($"[SAM Sync] {now:F1}s {_decision.Burst}/{_decision.Resources}: {_decision.Reason} (buffs {_activePartyBuffs}/{_expectedPartyBuffsCount}, Kenki {Kenki}, Sen {SenCount})");
+		}
+
+		RecordBurstCasts();
+		LogRotationState();
 	}
 
 	private SAMSyncPlusDecision EvaluateBurstDecision()
@@ -247,7 +219,7 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 				BurstPayloadWindow,
 				MaximumBurstHoldSeconds,
 				SAMSyncPlusPolicy.EffectiveOverlapWait(
-					_shortestActivePartyBuffRemaining,
+					CurrentBuffScan.ShortestActiveRemaining,
 					BurstPayloadWindow,
 					OverlapWaitSeconds),
 				LookAheadSeconds));
@@ -439,10 +411,12 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 
 		var previousTarget = _burstCandidateTarget;
 		var previousDecision = _candidateDecision;
+		var previousBuffScan = _candidateBuffScan;
 		try
 		{
 			_burstCandidateTarget = candidate;
-			UpdateExpectedPartyBuffs();
+			_candidateBuffScan = _partyBuffFrame.Project(candidate.GameObjectId);
+			_candidateDecision = null;
 			_candidateDecision = EvaluateBurstDecision();
 			return allowed();
 		}
@@ -450,7 +424,7 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 		{
 			_burstCandidateTarget = previousTarget;
 			_candidateDecision = previousDecision;
-			UpdateExpectedPartyBuffs();
+			_candidateBuffScan = previousBuffScan;
 		}
 	}
 
@@ -517,15 +491,31 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 	{
 		_lastObservedPartyBurstAt = -1f;
 		_observedPartyBurstCycle = 0;
-		_lastPartyBuffScanAt = -1f;
-		_lastPartyBuffScanVersion = -1;
 	}
 
 	public override void OnTerritoryChanged()
 	{
 		base.OnTerritoryChanged();
+		ResetPartyBurstAnchor();
 		_lastEncounterTime = float.MaxValue;
-		_decisionComputedAt = float.MinValue;
+		_dungeon.ResetObservation();
+		_partyBuffFrame = SyncPartyBuffFrame.Empty;
+		_observedPartyBuffs.Clear();
+		_activePartyBuffs = _expectedPartyBuffsCount = _activeAnchorJobs = _expectedAnchorJobs = 0;
+		_anchorJobActive = false;
+		_shortestActivePartyBuffRemaining = float.MaxValue;
+		_expectedPartyBuffs = null;
+		_decision = SAMSyncPlusDecision.Default;
+	}
+
+	protected override void UpdateInfo()
+	{
+		base.UpdateInfo();
+		if (InCombat && _lastEncounterTime >= 0f && EncounterTime < _lastEncounterTime)
+			_dungeon.ResetObservation();
+		UpdateBurstTracker();
+		UpdateDungeonTracker();
+		RefreshDecision();
 	}
 
 	private void UpdateBurstTracker()
@@ -649,23 +639,11 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 	{
 		StatusList();
 		var encounterTime = EncounterTime;
-		var buffsVersion = PartyBuffsVersion;
-		var targetId = SchedulerTarget?.GameObjectId ?? 0;
-		if (encounterTime == _lastPartyBuffScanAt
-			&& InCombat == _lastPartyBuffScanInCombat
-			&& buffsVersion == _lastPartyBuffScanVersion
-			&& targetId == _lastPartyBuffScanTarget)
-		{
-			return;
-		}
-
-		_lastPartyBuffScanAt = encounterTime;
-		_lastPartyBuffScanInCombat = InCombat;
-		_lastPartyBuffScanVersion = buffsVersion;
-		_lastPartyBuffScanTarget = targetId;
-		var scan = SyncPartyBuffs.Scan(Buffs, SchedulerTarget, CurrentTarget, HostileTarget, Player != null, InCombat,
+		var targetId = ActualSchedulerTarget?.GameObjectId ?? 0;
+		_partyBuffFrame = SyncPartyBuffFrame.CaptureAndObserve(Buffs, CurrentTarget, HostileTarget, Player != null, InCombat,
 			AnchorJob == SAMSyncPlusAnchorJob.Automatic ? null : AnchorJob.ToString(), _observedPartyBuffs,
 			observed => SAMSyncPlusPolicy.ShouldExpectPartyBuff(encounterTime, observed));
+		var scan = _partyBuffFrame.Project(targetId);
 
 		_activePartyBuffs = scan.Active;
 		_expectedPartyBuffsCount = scan.Expected;
@@ -674,11 +652,8 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 		_expectedAnchorJobs = scan.ExpectedAnchorJobs;
 		_shortestActivePartyBuffRemaining = scan.ShortestActiveRemaining;
 
-		// The scan-cache guard above only skips redundant work; whether to log is decided here,
-		// by comparing the actual result, not a proxy for it.
 		var expectedNames = scan.ExpectedNames;
 		if (expectedNames == _expectedPartyBuffs) return;
-
 		_expectedPartyBuffs = expectedNames;
 		Svc.Log.Info($"[SAM Sync] Watching party buffs: {(expectedNames.Length == 0 ? "none; personal burst" : expectedNames)}");
 	}
@@ -693,7 +668,12 @@ public sealed class SAM_SyncPlus : SAM_Reborn
 			: SAMSyncPlusPolicy.IsSignificantPartyBurst(_activeAnchorJobs, _expectedAnchorJobs);
 
 	private void UpdateDungeonTracker()
-		=> _dungeon.Update(AutomaticDungeon, DataCenter.TerritoryID, InCombat, IsCurrentTargetBoss, EncounterTime);
+	{
+		var actor = ActualSchedulerTarget;
+		var observedBoss = InCombat && actor is { IsTargetable: true }
+			&& actor.IsEnemy() && actor.InCombat() && actor.IsBossFromIcon();
+		_dungeon.Update(AutomaticDungeon, DataCenter.TerritoryID, InCombat, observedBoss, EncounterTime);
+	}
 
 	private string _lastRotationState = string.Empty;
 	private void LogRotationState()

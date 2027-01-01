@@ -195,14 +195,15 @@ public static int Run(){
             });
         }
     }
-    foreach(var mode in new[]{"live-B-unlearned","unknown-B","actual-switch-B","immutable-sampled-B","nested-window"}){
+    foreach(var mode in new[]{"live-B-unlearned","unknown-B","actual-switch-B","immutable-sampled-B","nested-window","pending-sentinel-B","inactive-positive-time-B"}){
         Check("VPR observed/projection "+mode,()=>{
             var (a,b)=World(bBoss:true,dungeon:false);a.Boss=true;
             var r=new VPRSyncPlusFixture();r.Mode(false);
             var buff=new StatusInfo();r.Buffs.Add(buff);
             DataCenter.CombatTimeRaw=80;a.Statuses[StatusID.Debuff]=25;r.Frame();r.Scan();
             DataCenter.CombatTimeRaw=100;a.Statuses[StatusID.Debuff]=5;
-            b.Statuses[StatusID.Debuff]=mode=="unknown-B"?0:10;
+            b.Statuses[StatusID.Debuff]=mode=="unknown-B"?0:mode=="pending-sentinel-B"?float.MaxValue:10;
+            if(mode=="inactive-positive-time-B")b.SuppressedStatusMatches.Add(StatusID.Debuff);
             r.Frame();r.Scan();
             var before=r.Learned(buff);if(before!=new VPRSyncPlusObservedWindow(80,25,a.GameObjectId))throw new Exception("invalid setup");
             if(mode=="actual-switch-B"){
@@ -213,7 +214,7 @@ public static int Run(){
             bool correctInside=false,innerCorrect=true;
             var denied=!r.Probe(Admitted(b),()=>{
                 var windows=r.Forecast();
-                correctInside=mode=="unknown-B"?windows.Length==0:
+                correctInside=mode is "unknown-B" or "pending-sentinel-B" or "inactive-positive-time-B"?windows.Length==0:
                     windows.Length==1&&windows[0]==new VPRSyncPlusBuffWindow(0,10);
                 // Even while evaluating marked B, no B history is invented or A history overwritten.
                 correctInside &= r.Learned(buff)==before;
@@ -224,6 +225,146 @@ public static int Run(){
             });
             var after=r.Learned(buff);
             return denied&&correctInside&&innerCorrect&&after==before&&r.TargetId==a.GameObjectId&&r.ContextRestored;
+        });
+    }
+
+
+    // Independent old Scan oracle: sample a fixed world, then compare pure projection for
+    // each observed actor and no target. Random statuses deliberately include both Ninja
+    // sources, personal buffs, another raid debuff, and missing-player/anchor cases.
+    Check("Shared projection parity with legacy Scan (500 samples, 2000 projections)",()=>{
+        var frameType=typeof(SyncPartyBuffs).Assembly.GetType("SyncPartyBuffFrame");
+        if(frameType==null)return false;
+        const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+        var capture=frameType.GetMethod("CaptureAndObserve",flags)!;
+        var project=frameType.GetMethod("Project",flags)!;
+        var rng=new Random(71977);
+        for(var i=0;i<500;i++){
+            var (a,b)=World(bBoss:i%2==0,dungeon:false);
+            var c=new IBattleChara{GameObjectId=3,Boss=i%3==0};
+            DataCenter.AllHostileTargets=[a,b,c];
+            var buffs=new List<StatusInfo>{
+                new(){JobAbbr="NIN",Name="N1",Type=StatusType.Debuff,Ids=[StatusID.Debuff]},
+                new(){JobAbbr="NIN",Name="N2",Type=StatusType.Debuff,Ids=[StatusID.OtherDebuff]},
+                new(){JobAbbr="BRD",Name="B1",Type=StatusType.Buff,Ids=[StatusID.PartyBuff]},
+                new(){JobAbbr="SCH",Name="S1",Type=StatusType.Debuff,Ids=[StatusID.OtherPartyBuff]},
+                new(){JobAbbr="BRD",Name="B2",Type=StatusType.Buff,Ids=[StatusID.OtherPartyBuff]},
+            };
+            foreach(var actor in new[]{a,b,c})
+                foreach(var id in new[]{StatusID.Debuff,StatusID.OtherDebuff,StatusID.OtherPartyBuff})
+                    actor.Statuses[id]=rng.Next(0,2)==0?0:rng.Next(1,22);
+            foreach(var id in new[]{StatusID.PartyBuff,StatusID.OtherPartyBuff})
+                StatusHelper.Statuses[id]=rng.Next(0,2)==0?0:rng.Next(1,22);
+            bool hasPlayer=i%7!=0,inCombat=i%5!=0,late=i%3==0;
+            var current=i%11==0?null:a;
+            var hostile=i%13==0?null:b;
+            string? anchor=i%4==0?"nin":i%4==1?"BRD":null;
+            var initial=new HashSet<StatusInfo>(buffs.Where(_=>rng.Next(0,2)==0));
+            var observed=new HashSet<StatusInfo>(initial);
+            Func<bool,bool> expect=x=>!late||x;
+            var frame=capture.Invoke(null,[buffs,current,hostile,hasPlayer,inCombat,anchor,observed,expect])!;
+            var afterCapture=new HashSet<StatusInfo>(observed);
+            foreach(var actor in new IBattleChara?[]{a,b,c,null}){
+                var legacyObserved=new HashSet<StatusInfo>(initial);
+                var expected=SyncPartyBuffs.Scan(buffs,actor,current,hostile,hasPlayer,inCombat,anchor,legacyObserved,expect);
+                var actual=(SyncPartyBuffScan)project.Invoke(frame,[actor?.GameObjectId??0UL])!;
+                if(actual!=expected||!observed.SetEquals(afterCapture)||!observed.SetEquals(legacyObserved)){
+                    Console.WriteLine($"  sample={i} actor={actor?.GameObjectId??0} old={expected} new={actual}");
+                    return false;
+                }
+            }
+        }
+        return true;
+    });
+    foreach(var kind in new[]{"SAM","VPR"}){
+        Check(kind+" territory event clears stale displayed overlap",()=>{
+            var (a,b)=World(bBoss:true,dungeon:false);a.Boss=true;
+            var sam=kind=="SAM"?new SAMSyncPlusFixture():null;
+            var vpr=kind=="VPR"?new VPRSyncPlusFixture():null;
+            Boundary r=sam!=null?sam:vpr!;
+            if(sam!=null)sam.Mode(false);else vpr!.Mode(false);
+            var buff=new StatusInfo();r.Buffs.Add(buff);
+            DataCenter.CombatTimeRaw=80;a.Statuses[StatusID.Debuff]=25;
+            if(sam!=null){sam.Frame();sam.Scan();}else{vpr!.Frame();vpr.Scan();}
+            var before=sam!=null?sam.Overlap:vpr!.Overlap;
+            if(before!=(1,1))return false;
+            DataCenter.TerritoryID++;DataCenter.CombatTimeRaw=0;
+            if(sam!=null)sam.TerritoryChanged();else vpr!.TerritoryChanged();
+            var after=sam!=null?sam.Overlap:vpr!.Overlap;
+            var horizon=sam!=null?sam.ExpectedIn():vpr!.ExpectedIn();
+            return after==(0,0)&&horizon==null&&(vpr==null||vpr.Forecast().Length==0);
+        });
+    }
+    Check("VPR actual B reapply after completed window creates its own interval",()=>{
+        var (a,b)=World(bBoss:true,dungeon:false);a.Boss=true;
+        var r=new VPRSyncPlusFixture();r.Mode(false);var buff=new StatusInfo();r.Buffs.Add(buff);
+        DataCenter.CombatTimeRaw=80;a.Statuses[StatusID.Debuff]=25;r.Frame();r.Scan();
+        Boundary.CurrentTarget=Boundary.HostileTarget=b;DataCenter.CombatTimeRaw=100;
+        a.Statuses[StatusID.Debuff]=0;b.Statuses[StatusID.Debuff]=10;r.Frame();
+        if(r.Learned(buff)!=new VPRSyncPlusObservedWindow(100,10,b.GameObjectId))return false;
+        b.Statuses[StatusID.Debuff]=0;DataCenter.CombatTimeRaw=112;r.Frame();
+        b.Statuses[StatusID.Debuff]=15;DataCenter.CombatTimeRaw=220;r.Frame();
+        return r.Learned(buff)==new VPRSyncPlusObservedWindow(220,15,b.GameObjectId);
+    });
+
+    // Metamorphic gate property: identical real frame stream, one instance evaluated
+    // against extra rejected/nested candidates, one not. Compare complete emitted and
+    // freshly evaluated decision, reserve, learned intervals, overlap and history.
+    foreach(var kind in new[]{"SAM","VPR"}){
+        Check(kind+" no-probe vs rejected-permutation actual decisions (100 x 8 samples)",()=>{
+            for(var seed=0;seed<100;seed++){
+                var rng=new Random(seed+1700);
+                var (a,b)=World(bBoss:true,dungeon:seed%2==0);var c=new IBattleChara{GameObjectId=3,Boss=seed%3==0};
+                DataCenter.AllHostileTargets.Add(c);
+                Boundary test=kind=="SAM"?new SAMSyncPlusFixture():new VPRSyncPlusFixture();
+                Boundary control=kind=="SAM"?new SAMSyncPlusFixture():new VPRSyncPlusFixture();
+                var n=new StatusInfo(){Name="NIN"};
+                var s=new StatusInfo(){JobAbbr="SCH",Name="SCH",Ids=[StatusID.OtherDebuff]};
+                var p=new StatusInfo(){JobAbbr="BRD",Name="BRD",Type=StatusType.Buff,Ids=[StatusID.PartyBuff]};
+                test.Buffs.AddRange([n,s,p]);control.Buffs.AddRange([n,s,p]);
+                void SetMode(Boundary rot,bool automatic){if(rot is SAMSyncPlusFixture sam)sam.Mode(automatic);else ((VPRSyncPlusFixture)rot).Mode(automatic);}
+                void Frame(Boundary rot){if(rot is SAMSyncPlusFixture sam)sam.Frame();else ((VPRSyncPlusFixture)rot).Frame();}
+                bool Probe(Boundary rot,IBattleChara actor,Func<bool> allowed)=>rot is SAMSyncPlusFixture sam?sam.Probe(Admitted(actor),allowed):((VPRSyncPlusFixture)rot).Probe(Admitted(actor),allowed);
+                string Trace(Boundary rot)=>rot is SAMSyncPlusFixture sam?
+                    $"{sam.DungeonState}|{sam.ReadReserve()}|{sam.Overlap}|{sam.CurrentDecisionText()}|{sam.EvaluatedDecisionText()}|{sam.ObservedText()}":
+                    VprTrace((VPRSyncPlusFixture)rot);
+                string VprTrace(VPRSyncPlusFixture r)=>$"{r.DungeonState}|{r.ReadReserve()}|{r.Overlap}|{r.CurrentDecisionText()}|{r.EvaluatedDecisionText()}|{r.ObservedText()}|{r.LearnedText()}|{string.Join(',',r.Forecast())}";
+                var targets=new[]{a,b,c};
+                for(var sample=0;sample<8;sample++){
+                    var actual=targets[rng.Next(3)];
+                    Boundary.CurrentTarget=Boundary.HostileTarget=actual;
+                    DataCenter.CombatTimeRaw=sample==0||sample==3?0:sample*21;
+                    var inCombat=sample!=0&&sample!=3;var auto=rng.Next(2)==0;
+                    var burst=rng.Next(2)==0;var bmr=rng.Next(2)==0;var gauge=rng.Next(3)*50;
+                    var downtime=rng.Next(3)==0?8f:float.MaxValue;
+                    var free=rng.Next(2)==0;
+                    foreach(var actor in targets){
+                        actor.Engaged=rng.Next(3)!=0;
+                        actor.Statuses[StatusID.Debuff]=rng.Next(2)==0?0:rng.Next(1,26);
+                        actor.Statuses[StatusID.OtherDebuff]=rng.Next(2)==0?0:rng.Next(1,26);
+                    }
+                    StatusHelper.Statuses[StatusID.PartyBuff]=rng.Next(2)==0?0:rng.Next(1,26);
+                    foreach(var rot in new[]{test,control}){
+                        SetMode(rot,auto);rot.InCombat=inCombat;rot.IsBurst=burst;
+                        rot.BMRActive=bmr;rot.BMRDowntimeIn=downtime;
+                        rot.SerpentOffering=gauge;rot.HasReadyToReawaken=free;Frame(rot);
+                    }
+                    var expected=Trace(control);
+                    if(Trace(test)!=expected)return false;
+                    var other=targets.Where(x=>x!=actual).ToArray();
+                    foreach(var pair in new[]{(other[0],other[1]),(other[1],other[0])}){
+                        if(Probe(test,pair.Item1,()=>{
+                            try { Probe(test,pair.Item2,()=>{throw new InvalidOperationException("reject nested");}); }
+                            catch(InvalidOperationException e) when(e.Message=="reject nested"){}
+                            return false;
+                        }))return false;
+                    }
+                    if(Trace(test)!=expected){
+                        Console.WriteLine($"  {kind} seed={seed} sample={sample} test={Trace(test)} control={expected}");return false;
+                    }
+                }
+            }
+            return true;
         });
     }
 

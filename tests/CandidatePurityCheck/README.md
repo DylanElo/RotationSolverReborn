@@ -23,3 +23,29 @@ Scenarios use fixture method wrappers to run the actual private observation, can
 6. Risk: moving tracker writes can alter time of legitimate observed boss or first-out-of-combat reset; preserve exact pre-probe actor selection definition and validate update ordering/territory/mode lifecycle, not assume any boss icon in object list is always present encounter. Changing learned snapshot keys/observation moment could affect real overlaps or prediction after refresh; keep these separated and shadow trace old/new actual observation. No runtime patch, no full native build, no push, merge or installation. User's native approval/rollback gates remain.
 
 The minimal fix is behavioral separation (authoritative observation vs local projection), not adding more conditions to the candidate finally block.
+
+## Candidate implementation test gate (review-only)
+
+The pinned expanded red is `6fda3376a`: 13/40 pass with 27 expected failures.
+The implementation evaluates candidates against a captured numeric party-buff
+sample, while the real invocation owns history, dungeon classification,
+cadence and actual decision refresh. It does not move or bypass native CanUse.
+The completed focused source-light gate is 48/48:
+- Lifecycle, rejected and throwing/nested candidates, actual engaged boss
+  versus prepull selection, deliberate mode/territory/clock resets.
+- VPR actual B learn/reapply, live unlearned B projection, unknown B must not
+  borrow A future, immutable sampled debuff duration, nested timing.
+- 500 fixed synthetic party-buff worlds × four actor projections = 2,000
+  comparisons to the unchanged legacy Scan arithmetic and observed set.
+- Twin actual world sequences, 100 seeds × 8 samples per job (SAM and VPR):
+  one no-probe control versus rejected/nested alternate candidates, compared
+  for complete emitted and freshly evaluated decision, reserve, dungeon
+  history, party overlap, observed buffs, and VPR learned windows/forecast.
+
+The territory event stale SAM cadence-horizon check was red at 45/46 before
+explicit SAM ResetPartyBurstAnchor and green afterward. Two additional negative controls (46/48 red before the guard) ensure the newly admitted unlearned VPR candidate interval is not fabricated from native predicted ApplyStatus MaxValue or an inactive actor with positive remaining time; the legacy learned-match path is intentionally unchanged. No stale scan baseline
+rewrite. The native runtime is not invoked; fake target/native admission,
+combat engagement and status facts are explicit. These checks do not prove
+live per-frame scheduler integration, targetability correctness, or DPS.
+See SyncTrackingCheck's independent old-source ablations and untouched default
+golden. Not ready to merge/deploy merely because focused tests pass.

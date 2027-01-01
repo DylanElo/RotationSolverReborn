@@ -157,6 +157,128 @@ internal static class SyncPartyBuffs
 	}
 }
 
+
+// Numeric observation facts only. No retained live actor wrappers: preview/candidate
+// evaluation cannot advance history or read a newly changed target status mid-sample.
+internal readonly record struct SyncPartyBuffActorFact(bool Active, float Remaining);
+internal sealed record SyncPartyBuffFact(StatusInfo Buff, bool Expected, bool AnchorActive,
+    SyncPartyBuffActorFact Player, IReadOnlyDictionary<ulong, SyncPartyBuffActorFact> Actors)
+{
+    internal SyncPartyBuffActorFact On(ulong actor) => Buff.Type == StatusType.Buff ? Player
+        : Actors.TryGetValue(actor, out var fact) ? fact : default;
+}
+
+internal sealed class SyncPartyBuffFrame
+{
+    private readonly SyncPartyBuffFact[] _facts;
+    private readonly string? _anchorJob;
+    internal static SyncPartyBuffFrame Empty { get; } = new([], null);
+    private SyncPartyBuffFrame(SyncPartyBuffFact[] facts, string? anchorJob)
+    {
+        _facts = facts;
+        _anchorJob = anchorJob;
+    }
+
+    // Called only from the real observation owner, never from a policy getter/probe.
+    // Keep the legacy anchor semantics: current/hostile actors or any sampled boss
+    // can mark cadence, but only the candidate actor supplies its damage debuff.
+    internal static SyncPartyBuffFrame CaptureAndObserve(IReadOnlyList<StatusInfo> buffs,
+        IBattleChara? current, IBattleChara? hostile, bool hasPlayer, bool inCombat,
+        string? anchorJob, HashSet<StatusInfo> observed, Func<bool, bool> shouldExpect)
+    {
+        if (buffs.Count == 0) return Empty;
+        var actors = new Dictionary<ulong, IBattleChara>();
+        foreach (var actor in DataCenter.AllHostileTargets) actors.TryAdd(actor.GameObjectId, actor);
+        if (current != null) actors[current.GameObjectId] = current;
+        if (hostile != null) actors[hostile.GameObjectId] = hostile;
+        var currentId = current?.GameObjectId ?? 0;
+        var hostileId = hostile?.GameObjectId ?? 0;
+        var anchorActors = new HashSet<ulong>();
+        foreach (var (actorId, actor) in actors)
+            if (actorId == currentId || actorId == hostileId || actor.IsBossFromIcon()) anchorActors.Add(actorId);
+        var facts = new List<SyncPartyBuffFact>(buffs.Count);
+        foreach (var buff in buffs)
+        {
+            var byActor = new Dictionary<ulong, SyncPartyBuffActorFact>();
+            var player = default(SyncPartyBuffActorFact);
+            var anchorActive = false;
+            if (buff.Type == StatusType.Buff)
+            {
+                player = new(hasPlayer && StatusHelper.PlayerHasStatus(false, buff.Ids),
+                    hasPlayer ? StatusHelper.PlayerStatusTime(false, buff.Ids) : 0f);
+                anchorActive = player.Active;
+            }
+            else
+            {
+                foreach (var (actorId, actor) in actors)
+                {
+                    var active = actor.HasStatus(false, buff.Ids);
+                    byActor.Add(actorId, new(active, actor.StatusTime(false, buff.Ids)));
+                    if (active && anchorActors.Contains(actorId))
+                        anchorActive = true;
+                }
+            }
+            if (inCombat && anchorActive) observed.Add(buff);
+            facts.Add(new(buff, shouldExpect(observed.Contains(buff)), anchorActive, player, byActor));
+        }
+        return new(facts.ToArray(), anchorJob);
+    }
+
+    internal IEnumerable<(StatusInfo Buff, float Remaining)> ActiveOn(ulong target)
+        => _facts.Where(f => f.On(target).Active).Select(f => (f.Buff, f.On(target).Remaining));
+
+    internal IEnumerable<(StatusInfo Buff, SyncPartyBuffActorFact Sample)> ExpectedOn(ulong target)
+        => _facts.Where(f => f.Expected).Select(f => (f.Buff, f.On(target)));
+
+    // This exactly mirrors legacy Scan counting, but has no onActive callback or
+    // mutable observed set. MCH/BLM retain legacy Scan until separately verified.
+    internal SyncPartyBuffScan Project(ulong target)
+    {
+        var active = 0;
+        var expected = 0;
+        var ninjaActive = false;
+        var ninjaExpected = false;
+        var shortest = float.MaxValue;
+        var names = new List<string>(_facts.Length);
+        var activeJobs = new HashSet<string>();
+        var expectedJobs = new HashSet<string>();
+        var anchorActive = false;
+        foreach (var fact in _facts)
+        {
+            var buff = fact.Buff;
+            var sample = fact.On(target);
+            if (fact.Expected)
+            {
+                names.Add($"{buff.JobAbbr} {buff.Name}");
+                expectedJobs.Add(buff.JobAbbr);
+            }
+            if (fact.AnchorActive)
+            {
+                activeJobs.Add(buff.JobAbbr);
+                anchorActive |= _anchorJob != null &&
+                    string.Equals(buff.JobAbbr, _anchorJob, StringComparison.OrdinalIgnoreCase);
+            }
+            if (sample.Active) shortest = Math.Min(shortest, sample.Remaining);
+            if (buff.JobAbbr == "NIN")
+            {
+                ninjaActive |= sample.Active;
+                ninjaExpected |= fact.Expected;
+                continue;
+            }
+            if (!fact.Expected) continue;
+            expected++;
+            if (sample.Active) active++;
+        }
+        if (ninjaExpected)
+        {
+            expected++;
+            if (ninjaActive) active++;
+        }
+        return new(active, expected, anchorActive, activeJobs.Count, expectedJobs.Count, shortest,
+            string.Join(", ", names));
+    }
+}
+
 /// <summary>
 /// Follows a dungeon pull by pull, so the two-minute burst can be kept from trash for the boss.
 /// </summary>
@@ -189,6 +311,16 @@ internal sealed class SyncDungeonTracker(string logPrefix, string reservedAction
 
 	/// <summary>A trash pull has ended: keep the burst until the boss.</summary>
 	internal bool BankBurst { get; private set; }
+
+	// A combat clock rollback without an observed end is not proof of a boss completion.
+	// The new observation owner can invalidate uncertain pull history rather than carry it.
+	internal void ResetObservation()
+	{
+		_territory = 0;
+		_wasInCombat = false;
+		BossEncounter = BossCompleted = BankBurst = false;
+		_lastLogState = string.Empty;
+	}
 
 	internal void Update(bool automaticDungeon, uint territory, bool inCombat, bool targetIsBoss, float combatTime)
 	{

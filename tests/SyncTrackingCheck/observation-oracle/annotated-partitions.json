@@ -1,0 +1,2390 @@
+{
+  "SAM": {
+    "adjacent_differences": [
+      {
+        "counts": {
+          "rows": 50522
+        },
+        "examples": [
+          {
+            "delta": {
+              "active": [
+                "1",
+                "0"
+              ],
+              "shortest": [
+                "17.009699",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.41",
+            "labels": [
+              "alternate",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "0"
+              ],
+              "activeAnchorJobs": [
+                "3",
+                "0"
+              ],
+              "shortest": [
+                "10.671754",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.42",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "0"
+              ],
+              "activeAnchorJobs": [
+                "3",
+                "0"
+              ],
+              "shortest": [
+                "10.671754",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.43",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "0"
+              ],
+              "activeAnchorJobs": [
+                "3",
+                "0"
+              ],
+              "shortest": [
+                "10.671754",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.44",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "0"
+              ],
+              "activeAnchorJobs": [
+                "3",
+                "0"
+              ],
+              "shortest": [
+                "10.671754",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.45",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "0"
+              ],
+              "activeAnchorJobs": [
+                "3",
+                "0"
+              ],
+              "shortest": [
+                "10.671754",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.46",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "2",
+                "1"
+              ],
+              "shortest": [
+                "10.410793",
+                "4.20756"
+              ]
+            },
+            "id": "r0.63",
+            "labels": [
+              "alternate",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "1",
+                "0"
+              ],
+              "shortest": [
+                "4.20756",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.70",
+            "labels": [
+              "alternate",
+              "changed-clock",
+              "combat",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "1"
+              ],
+              "shortest": [
+                "4.218851",
+                "7.3352737"
+              ]
+            },
+            "id": "r0.84",
+            "labels": [
+              "alternate",
+              "same-clock",
+              "combat",
+              "Personal",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "shortest": [
+                "4.218851",
+                "7.3352737"
+              ]
+            },
+            "id": "r0.85",
+            "labels": [
+              "actual",
+              "same-clock",
+              "combat",
+              "Personal",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "seen-reset"
+            ]
+          }
+        ],
+        "fields": {
+          "active": 30219,
+          "activeAnchorJobs": 23574,
+          "anchorActive": 1219,
+          "anchorWorthy": 7286,
+          "bank": 1413,
+          "bossEncounter": 2090,
+          "completed": 1338,
+          "dungeonLog": 4005,
+          "expected": 1799,
+          "expectedAnchorJobs": 1743,
+          "expectedNames": 1878,
+          "log": 2847,
+          "obs": 5955,
+          "shortest": 29411
+        },
+        "from": "C0",
+        "metadata": {
+          "Automatic": 20151,
+          "Dungeons": 32610,
+          "Personal": 15297,
+          "Trials": 17912,
+          "TrustParty": 15074,
+          "actual": 30335,
+          "alternate": 20187,
+          "anchor-reset": 465,
+          "changed-clock": 7849,
+          "combat": 16182,
+          "combat-edge": 1255,
+          "debuff-status-write": 11184,
+          "hostile-list-edge": 5156,
+          "idle": 34340,
+          "mode-edge": 541,
+          "no-anchor-reset": 50057,
+          "no-combat-edge": 49267,
+          "no-debuff-status-write": 39338,
+          "no-hostile-list-edge": 45366,
+          "no-mode-edge": 49981,
+          "no-player-edge": 49187,
+          "no-player-status-write": 26188,
+          "no-roster-edge": 50000,
+          "no-seen-reset": 50034,
+          "no-target-edge": 41532,
+          "no-territory-edge": 49849,
+          "player-edge": 1335,
+          "player-status-write": 24334,
+          "roster-edge": 522,
+          "same-clock": 42673,
+          "seen-reset": 488,
+          "target-edge": 8990,
+          "territory-edge": 673
+        },
+        "to": "C1"
+      },
+      {
+        "counts": {
+          "rows": 139469
+        },
+        "examples": [
+          {
+            "delta": {
+              "activeAnchorJobs": [
+                "1",
+                "0"
+              ],
+              "anchorWorthy": [
+                "True",
+                "False"
+              ]
+            },
+            "id": "r0.27",
+            "labels": [
+              "actual",
+              "same-clock",
+              "combat",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "activeAnchorJobs": [
+                "1",
+                "0"
+              ],
+              "anchorWorthy": [
+                "True",
+                "False"
+              ]
+            },
+            "id": "r0.28",
+            "labels": [
+              "actual",
+              "same-clock",
+              "combat",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "hostile-list-edge",
+              "player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "activeAnchorJobs": [
+                "1",
+                "0"
+              ],
+              "anchorWorthy": [
+                "True",
+                "False"
+              ]
+            },
+            "id": "r0.29",
+            "labels": [
+              "actual",
+              "same-clock",
+              "combat",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "0",
+                "3"
+              ],
+              "activeAnchorJobs": [
+                "0",
+                "3"
+              ],
+              "shortest": [
+                "3.4028235E+38",
+                "10.671754"
+              ]
+            },
+            "id": "r0.42",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "0",
+                "3"
+              ],
+              "activeAnchorJobs": [
+                "0",
+                "3"
+              ],
+              "shortest": [
+                "3.4028235E+38",
+                "10.671754"
+              ]
+            },
+            "id": "r0.43",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "0",
+                "3"
+              ],
+              "activeAnchorJobs": [
+                "0",
+                "3"
+              ],
+              "shortest": [
+                "3.4028235E+38",
+                "10.671754"
+              ]
+            },
+            "id": "r0.44",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "0",
+                "3"
+              ],
+              "activeAnchorJobs": [
+                "0",
+                "3"
+              ],
+              "shortest": [
+                "3.4028235E+38",
+                "10.671754"
+              ]
+            },
+            "id": "r0.45",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "0",
+                "3"
+              ],
+              "activeAnchorJobs": [
+                "0",
+                "3"
+              ],
+              "shortest": [
+                "3.4028235E+38",
+                "10.671754"
+              ]
+            },
+            "id": "r0.46",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "shortest": [
+                "10.671754",
+                "14.986749"
+              ]
+            },
+            "id": "r0.54",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "shortest": [
+                "10.671754",
+                "14.986749"
+              ]
+            },
+            "id": "r0.55",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          }
+        ],
+        "fields": {
+          "active": 80548,
+          "activeAnchorJobs": 90279,
+          "anchorActive": 4794,
+          "anchorWorthy": 27719,
+          "expected": 12204,
+          "expectedAnchorJobs": 11905,
+          "expectedNames": 12632,
+          "log": 7158,
+          "obs": 38319,
+          "shortest": 71761
+        },
+        "from": "C1",
+        "metadata": {
+          "Automatic": 47203,
+          "Dungeons": 84071,
+          "Personal": 46015,
+          "Trials": 55398,
+          "TrustParty": 46251,
+          "actual": 131436,
+          "alternate": 8033,
+          "anchor-reset": 1380,
+          "changed-clock": 11486,
+          "combat": 38989,
+          "combat-edge": 1719,
+          "debuff-status-write": 33116,
+          "hostile-list-edge": 15156,
+          "idle": 100480,
+          "mode-edge": 1649,
+          "no-anchor-reset": 138089,
+          "no-combat-edge": 137750,
+          "no-debuff-status-write": 106353,
+          "no-hostile-list-edge": 124313,
+          "no-mode-edge": 137820,
+          "no-player-edge": 133215,
+          "no-player-status-write": 65997,
+          "no-roster-edge": 138746,
+          "no-seen-reset": 138241,
+          "no-target-edge": 118673,
+          "no-territory-edge": 137619,
+          "player-edge": 6254,
+          "player-status-write": 73472,
+          "roster-edge": 723,
+          "same-clock": 127983,
+          "seen-reset": 1228,
+          "target-edge": 20796,
+          "territory-edge": 1850
+        },
+        "to": "C2"
+      },
+      {
+        "counts": {
+          "rows": 6700
+        },
+        "examples": [
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Ikishoten reserved for boss"
+              ],
+              "log": [
+                "[SAM Sync] Dungeon state: boss detected; full burst allowed",
+                "[SAM Sync] Dungeon state: first trash burst allowed; Ikishoten reserved for boss"
+              ]
+            },
+            "id": "r3.50",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "mode-edge",
+              "no-roster-edge",
+              "target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Ikishoten reserved for boss"
+              ]
+            },
+            "id": "r3.51",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Ikishoten reserved for boss"
+              ]
+            },
+            "id": "r3.52",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Ikishoten reserved for boss"
+              ]
+            },
+            "id": "r3.53",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Ikishoten reserved for boss"
+              ]
+            },
+            "id": "r3.54",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Ikishoten reserved for boss"
+              ]
+            },
+            "id": "r3.55",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Ikishoten reserved for boss"
+              ]
+            },
+            "id": "r3.56",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Ikishoten reserved for boss"
+              ]
+            },
+            "id": "r3.57",
+            "labels": [
+              "alternate",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Ikishoten reserved for boss"
+              ]
+            },
+            "id": "r3.58",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Ikishoten reserved for boss"
+              ]
+            },
+            "id": "r3.59",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          }
+        ],
+        "fields": {
+          "bank": 236,
+          "bossEncounter": 6157,
+          "completed": 322,
+          "dungeonLog": 6305,
+          "log": 650
+        },
+        "from": "C2",
+        "metadata": {
+          "Automatic": 6693,
+          "Dungeons": 6696,
+          "Personal": 2,
+          "Trials": 4,
+          "TrustParty": 5,
+          "actual": 6313,
+          "alternate": 387,
+          "anchor-reset": 65,
+          "changed-clock": 503,
+          "combat": 689,
+          "combat-edge": 283,
+          "debuff-status-write": 1376,
+          "hostile-list-edge": 691,
+          "idle": 6011,
+          "mode-edge": 179,
+          "no-anchor-reset": 6635,
+          "no-combat-edge": 6417,
+          "no-debuff-status-write": 5324,
+          "no-hostile-list-edge": 6009,
+          "no-mode-edge": 6521,
+          "no-player-edge": 6582,
+          "no-player-status-write": 3578,
+          "no-roster-edge": 6572,
+          "no-seen-reset": 6610,
+          "no-target-edge": 5146,
+          "no-territory-edge": 6470,
+          "player-edge": 118,
+          "player-status-write": 3122,
+          "roster-edge": 128,
+          "same-clock": 6197,
+          "seen-reset": 90,
+          "target-edge": 1554,
+          "territory-edge": 230
+        },
+        "to": "C3"
+      },
+      {
+        "counts": {},
+        "examples": [],
+        "fields": {},
+        "from": "C3",
+        "metadata": {},
+        "to": "Candidate"
+      }
+    ],
+    "all_metadata": {
+      "Automatic": 201020,
+      "Dungeons": 363926,
+      "Personal": 199599,
+      "Trials": 236074,
+      "TrustParty": 199381,
+      "actual": 565188,
+      "alternate": 34812,
+      "anchor-reset": 5865,
+      "changed-clock": 163596,
+      "combat": 282478,
+      "combat-edge": 30147,
+      "debuff-status-write": 129657,
+      "hostile-list-edge": 59843,
+      "idle": 317522,
+      "mode-edge": 7038,
+      "no-anchor-reset": 594135,
+      "no-combat-edge": 569853,
+      "no-debuff-status-write": 470343,
+      "no-hostile-list-edge": 540157,
+      "no-mode-edge": 592962,
+      "no-player-edge": 588053,
+      "no-player-status-write": 322697,
+      "no-roster-edge": 587934,
+      "no-seen-reset": 593971,
+      "no-target-edge": 464475,
+      "no-territory-edge": 592012,
+      "player-edge": 11947,
+      "player-status-write": 277303,
+      "roster-edge": 12066,
+      "same-clock": 436404,
+      "seen-reset": 6029,
+      "target-edge": 135525,
+      "territory-edge": 7988
+    },
+    "baseline_annotated_stripped_mismatches": 0,
+    "hash_baseline_random": "1e53709cd0add8aaccf80de81370e15540c69891e29fcda0e69b7bd2bf36267f",
+    "hash_final_candidate_random": "5162c6001687d76ac9f5bee36a99481a37220ee7bb2c8e5750cd86378f66ed36",
+    "hash_previous_candidate_random": "5162c6001687d76ac9f5bee36a99481a37220ee7bb2c8e5750cd86378f66ed36",
+    "old_to_new_changed": 140233,
+    "previous_candidate_mismatches": 0,
+    "rows": 600000,
+    "step_change_bit_patterns": {
+      "0000": 438809,
+      "0010": 4258,
+      "0100": 104919,
+      "0110": 1492,
+      "1000": 17183,
+      "1010": 281,
+      "1100": 32389,
+      "1110": 669
+    }
+  },
+  "VPR": {
+    "adjacent_differences": [
+      {
+        "counts": {
+          "rows": 171958
+        },
+        "examples": [
+          {
+            "delta": {
+              "active": [
+                "1",
+                "0"
+              ],
+              "shortest": [
+                "17.009699",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.41",
+            "labels": [
+              "alternate",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "0"
+              ],
+              "activeAnchorJobs": [
+                "3",
+                "0"
+              ],
+              "shortest": [
+                "10.671754",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.42",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "0"
+              ],
+              "activeAnchorJobs": [
+                "3",
+                "0"
+              ],
+              "shortest": [
+                "10.671754",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.43",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "0"
+              ],
+              "activeAnchorJobs": [
+                "3",
+                "0"
+              ],
+              "shortest": [
+                "10.671754",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.44",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "0"
+              ],
+              "activeAnchorJobs": [
+                "3",
+                "0"
+              ],
+              "shortest": [
+                "10.671754",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.45",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "3",
+                "0"
+              ],
+              "activeAnchorJobs": [
+                "3",
+                "0"
+              ],
+              "shortest": [
+                "10.671754",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.46",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "2",
+                "1"
+              ],
+              "shortest": [
+                "10.410793",
+                "4.20756"
+              ]
+            },
+            "id": "r0.63",
+            "labels": [
+              "alternate",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "1",
+                "0"
+              ],
+              "learn": [
+                "103:VPRSyncPlusObservedWindow { Start = 200.34875, Duration = 4.20756, Target = 11 },107:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 15.596746, Target = 0 },108:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 14.986749, Target = 0 },109:VPRSyncPlusObservedWindow { Start = 76.89577, Duration = 15.134201, Target = 11 },111:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 10.671754, Target = 0 },112:VPRSyncPlusObservedWindow { Start = 74.99678, Duration = 4.8235884, Target = 0 }",
+                "103:VPRSyncPlusObservedWindow { Start = 76.89577, Duration = 32.79064, Target = 11 },107:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 15.596746, Target = 0 },108:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 14.986749, Target = 0 },109:VPRSyncPlusObservedWindow { Start = 76.89577, Duration = 15.134201, Target = 11 },111:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 10.671754, Target = 0 },112:VPRSyncPlusObservedWindow { Start = 74.99678, Duration = 4.8235884, Target = 0 }"
+              ],
+              "shortest": [
+                "4.20756",
+                "3.4028235E+38"
+              ]
+            },
+            "id": "r0.70",
+            "labels": [
+              "alternate",
+              "changed-clock",
+              "combat",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "learn": [
+                "103:VPRSyncPlusObservedWindow { Start = 200.34875, Duration = 4.20756, Target = 11 },107:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 15.596746, Target = 0 },108:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 14.986749, Target = 0 },109:VPRSyncPlusObservedWindow { Start = 76.89577, Duration = 15.134201, Target = 11 },111:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 10.671754, Target = 0 },112:VPRSyncPlusObservedWindow { Start = 74.99678, Duration = 4.8235884, Target = 0 }",
+                "103:VPRSyncPlusObservedWindow { Start = 76.89577, Duration = 32.79064, Target = 11 },107:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 15.596746, Target = 0 },108:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 14.986749, Target = 0 },109:VPRSyncPlusObservedWindow { Start = 76.89577, Duration = 15.134201, Target = 11 },111:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 10.671754, Target = 0 },112:VPRSyncPlusObservedWindow { Start = 74.99678, Duration = 4.8235884, Target = 0 }"
+              ]
+            },
+            "id": "r0.71",
+            "labels": [
+              "actual",
+              "changed-clock",
+              "combat",
+              "Personal",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "learn": [
+                "103:VPRSyncPlusObservedWindow { Start = 200.34875, Duration = 4.20756, Target = 11 },107:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 15.596746, Target = 0 },108:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 14.986749, Target = 0 },109:VPRSyncPlusObservedWindow { Start = 76.89577, Duration = 15.134201, Target = 11 },111:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 10.671754, Target = 0 },112:VPRSyncPlusObservedWindow { Start = 74.99678, Duration = 4.8235884, Target = 0 }",
+                "103:VPRSyncPlusObservedWindow { Start = 76.89577, Duration = 32.79064, Target = 11 },107:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 15.596746, Target = 0 },108:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 14.986749, Target = 0 },109:VPRSyncPlusObservedWindow { Start = 76.89577, Duration = 15.134201, Target = 11 },111:VPRSyncPlusObservedWindow { Start = 149.39478, Duration = 10.671754, Target = 0 },112:VPRSyncPlusObservedWindow { Start = 74.99678, Duration = 4.8235884, Target = 0 }"
+              ]
+            },
+            "id": "r0.72",
+            "labels": [
+              "actual",
+              "changed-clock",
+              "combat",
+              "Personal",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          }
+        ],
+        "fields": {
+          "active": 30248,
+          "activeAnchorJobs": 23698,
+          "anchorActive": 1213,
+          "anchorWorthy": 7340,
+          "bank": 1387,
+          "bossEncounter": 2116,
+          "completed": 1291,
+          "dungeonLog": 4041,
+          "expected": 1834,
+          "expectedAnchorJobs": 1781,
+          "expectedNames": 1923,
+          "learn": 142209,
+          "log": 2887,
+          "obs": 6093,
+          "shortest": 29421
+        },
+        "from": "C0",
+        "metadata": {
+          "Automatic": 59126,
+          "Dungeons": 105878,
+          "Personal": 56227,
+          "Trials": 66080,
+          "TrustParty": 56605,
+          "actual": 148933,
+          "alternate": 23025,
+          "anchor-reset": 1685,
+          "changed-clock": 46992,
+          "combat": 83128,
+          "combat-edge": 7449,
+          "debuff-status-write": 37373,
+          "hostile-list-edge": 17370,
+          "idle": 88830,
+          "mode-edge": 1951,
+          "no-anchor-reset": 170273,
+          "no-combat-edge": 164509,
+          "no-debuff-status-write": 134585,
+          "no-hostile-list-edge": 154588,
+          "no-mode-edge": 170007,
+          "no-player-edge": 168333,
+          "no-player-status-write": 91462,
+          "no-roster-edge": 168910,
+          "no-seen-reset": 170243,
+          "no-target-edge": 135937,
+          "no-territory-edge": 169673,
+          "player-edge": 3625,
+          "player-status-write": 80496,
+          "roster-edge": 3048,
+          "same-clock": 124966,
+          "seen-reset": 1715,
+          "target-edge": 36021,
+          "territory-edge": 2285
+        },
+        "to": "C1"
+      },
+      {
+        "counts": {
+          "rows": 252742
+        },
+        "examples": [
+          {
+            "delta": {
+              "activeAnchorJobs": [
+                "1",
+                "0"
+              ],
+              "anchorWorthy": [
+                "True",
+                "False"
+              ]
+            },
+            "id": "r0.27",
+            "labels": [
+              "actual",
+              "same-clock",
+              "combat",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "activeAnchorJobs": [
+                "1",
+                "0"
+              ],
+              "anchorWorthy": [
+                "True",
+                "False"
+              ]
+            },
+            "id": "r0.28",
+            "labels": [
+              "actual",
+              "same-clock",
+              "combat",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "hostile-list-edge",
+              "player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "activeAnchorJobs": [
+                "1",
+                "0"
+              ],
+              "anchorWorthy": [
+                "True",
+                "False"
+              ]
+            },
+            "id": "r0.29",
+            "labels": [
+              "actual",
+              "same-clock",
+              "combat",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "0",
+                "3"
+              ],
+              "activeAnchorJobs": [
+                "0",
+                "3"
+              ],
+              "shortest": [
+                "3.4028235E+38",
+                "10.671754"
+              ]
+            },
+            "id": "r0.42",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "0",
+                "3"
+              ],
+              "activeAnchorJobs": [
+                "0",
+                "3"
+              ],
+              "shortest": [
+                "3.4028235E+38",
+                "10.671754"
+              ]
+            },
+            "id": "r0.43",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "0",
+                "3"
+              ],
+              "activeAnchorJobs": [
+                "0",
+                "3"
+              ],
+              "shortest": [
+                "3.4028235E+38",
+                "10.671754"
+              ]
+            },
+            "id": "r0.44",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "0",
+                "3"
+              ],
+              "activeAnchorJobs": [
+                "0",
+                "3"
+              ],
+              "shortest": [
+                "3.4028235E+38",
+                "10.671754"
+              ]
+            },
+            "id": "r0.45",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "active": [
+                "0",
+                "3"
+              ],
+              "activeAnchorJobs": [
+                "0",
+                "3"
+              ],
+              "shortest": [
+                "3.4028235E+38",
+                "10.671754"
+              ]
+            },
+            "id": "r0.46",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "shortest": [
+                "10.671754",
+                "14.986749"
+              ]
+            },
+            "id": "r0.54",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "shortest": [
+                "10.671754",
+                "14.986749"
+              ]
+            },
+            "id": "r0.55",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Personal",
+              "Trials",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          }
+        ],
+        "fields": {
+          "active": 80113,
+          "activeAnchorJobs": 90832,
+          "anchorActive": 4829,
+          "anchorWorthy": 27927,
+          "expected": 12254,
+          "expectedAnchorJobs": 11958,
+          "expectedNames": 12690,
+          "learn": 171112,
+          "log": 7207,
+          "obs": 38631,
+          "shortest": 71599
+        },
+        "from": "C1",
+        "metadata": {
+          "Automatic": 84025,
+          "Dungeons": 151580,
+          "Personal": 84612,
+          "Trials": 101162,
+          "TrustParty": 84105,
+          "actual": 238188,
+          "alternate": 14554,
+          "anchor-reset": 2534,
+          "changed-clock": 53946,
+          "combat": 106810,
+          "combat-edge": 8494,
+          "debuff-status-write": 56974,
+          "hostile-list-edge": 26111,
+          "idle": 145932,
+          "mode-edge": 2899,
+          "no-anchor-reset": 250208,
+          "no-combat-edge": 244248,
+          "no-debuff-status-write": 195768,
+          "no-hostile-list-edge": 226631,
+          "no-mode-edge": 249843,
+          "no-player-edge": 245172,
+          "no-player-status-write": 128905,
+          "no-roster-edge": 249320,
+          "no-seen-reset": 250179,
+          "no-target-edge": 204004,
+          "no-territory-edge": 249398,
+          "player-edge": 7570,
+          "player-status-write": 123837,
+          "roster-edge": 3422,
+          "same-clock": 198796,
+          "seen-reset": 2563,
+          "target-edge": 48738,
+          "territory-edge": 3344
+        },
+        "to": "C2"
+      },
+      {
+        "counts": {
+          "rows": 6555
+        },
+        "examples": [
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Reawaken reserved for boss"
+              ],
+              "log": [
+                "[VPR Sync] Dungeon state: boss detected; full burst allowed",
+                "[VPR Sync] Dungeon state: first trash burst allowed; Reawaken reserved for boss"
+              ]
+            },
+            "id": "r3.50",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "mode-edge",
+              "no-roster-edge",
+              "target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Reawaken reserved for boss"
+              ]
+            },
+            "id": "r3.51",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Reawaken reserved for boss"
+              ]
+            },
+            "id": "r3.52",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Reawaken reserved for boss"
+              ]
+            },
+            "id": "r3.53",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Reawaken reserved for boss"
+              ]
+            },
+            "id": "r3.54",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Reawaken reserved for boss"
+              ]
+            },
+            "id": "r3.55",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Reawaken reserved for boss"
+              ]
+            },
+            "id": "r3.56",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "debuff-status-write",
+              "no-anchor-reset",
+              "seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Reawaken reserved for boss"
+              ]
+            },
+            "id": "r3.57",
+            "labels": [
+              "alternate",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "no-player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Reawaken reserved for boss"
+              ]
+            },
+            "id": "r3.58",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "target-edge",
+              "no-player-edge",
+              "no-hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          },
+          {
+            "delta": {
+              "bossEncounter": [
+                "True",
+                "False"
+              ],
+              "dungeonLog": [
+                "boss detected; full burst allowed",
+                "first trash burst allowed; Reawaken reserved for boss"
+              ]
+            },
+            "id": "r3.59",
+            "labels": [
+              "actual",
+              "same-clock",
+              "idle",
+              "Automatic",
+              "Dungeons",
+              "no-combat-edge",
+              "no-territory-edge",
+              "no-mode-edge",
+              "no-roster-edge",
+              "no-target-edge",
+              "no-player-edge",
+              "hostile-list-edge",
+              "player-status-write",
+              "no-debuff-status-write",
+              "no-anchor-reset",
+              "no-seen-reset"
+            ]
+          }
+        ],
+        "fields": {
+          "bank": 239,
+          "bossEncounter": 6016,
+          "completed": 325,
+          "dungeonLog": 6167,
+          "log": 629
+        },
+        "from": "C2",
+        "metadata": {
+          "Automatic": 6549,
+          "Dungeons": 6550,
+          "Personal": 2,
+          "Trials": 5,
+          "TrustParty": 4,
+          "actual": 6176,
+          "alternate": 379,
+          "anchor-reset": 61,
+          "changed-clock": 510,
+          "combat": 706,
+          "combat-edge": 277,
+          "debuff-status-write": 1348,
+          "hostile-list-edge": 678,
+          "idle": 5849,
+          "mode-edge": 173,
+          "no-anchor-reset": 6494,
+          "no-combat-edge": 6278,
+          "no-debuff-status-write": 5207,
+          "no-hostile-list-edge": 5877,
+          "no-mode-edge": 6382,
+          "no-player-edge": 6444,
+          "no-player-status-write": 3511,
+          "no-roster-edge": 6432,
+          "no-seen-reset": 6469,
+          "no-target-edge": 5036,
+          "no-territory-edge": 6334,
+          "player-edge": 111,
+          "player-status-write": 3044,
+          "roster-edge": 123,
+          "same-clock": 6045,
+          "seen-reset": 86,
+          "target-edge": 1519,
+          "territory-edge": 221
+        },
+        "to": "C3"
+      },
+      {
+        "counts": {},
+        "examples": [],
+        "fields": {},
+        "from": "C3",
+        "metadata": {},
+        "to": "Candidate"
+      }
+    ],
+    "all_metadata": {
+      "Automatic": 201020,
+      "Dungeons": 363926,
+      "Personal": 199599,
+      "Trials": 236074,
+      "TrustParty": 199381,
+      "actual": 564828,
+      "alternate": 35172,
+      "anchor-reset": 5865,
+      "changed-clock": 163596,
+      "combat": 282478,
+      "combat-edge": 30147,
+      "debuff-status-write": 129657,
+      "hostile-list-edge": 59843,
+      "idle": 317522,
+      "mode-edge": 7038,
+      "no-anchor-reset": 594135,
+      "no-combat-edge": 569853,
+      "no-debuff-status-write": 470343,
+      "no-hostile-list-edge": 540157,
+      "no-mode-edge": 592962,
+      "no-player-edge": 588053,
+      "no-player-status-write": 322697,
+      "no-roster-edge": 587934,
+      "no-seen-reset": 593971,
+      "no-target-edge": 464475,
+      "no-territory-edge": 592012,
+      "player-edge": 11947,
+      "player-status-write": 277303,
+      "roster-edge": 12066,
+      "same-clock": 436404,
+      "seen-reset": 6029,
+      "target-edge": 135525,
+      "territory-edge": 7988
+    },
+    "baseline_annotated_stripped_mismatches": 0,
+    "hash_baseline_random": "3fbb5eeea85d6cd0f9646afb90c4f66f0404808cc812269f88c38501728c690f",
+    "hash_final_candidate_random": "b2a1cf692a91df9cb0e25cfd846f07e1cd7bdb7fae113c4a09faef264bdabb22",
+    "hash_previous_candidate_random": "b2a1cf692a91df9cb0e25cfd846f07e1cd7bdb7fae113c4a09faef264bdabb22",
+    "old_to_new_changed": 302717,
+    "previous_candidate_mismatches": 0,
+    "rows": 600000,
+    "step_change_bit_patterns": {
+      "0000": 276221,
+      "0010": 2946,
+      "0100": 147134,
+      "0110": 1741,
+      "1000": 67472,
+      "1010": 619,
+      "1100": 102618,
+      "1110": 1249
+    }
+  }
+}

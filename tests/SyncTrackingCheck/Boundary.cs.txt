@@ -11,8 +11,8 @@ public enum StatusID : uint { None }
 public class StatusInfo { public string JobAbbr, Name; public StatusType Type; public StatusID[] Ids; }
 public class IBattleChara
 {
-	public ulong GameObjectId; public bool Boss, Enemy = true; public Dictionary<StatusID, float> Statuses = new();
-	public bool IsBossFromIcon() => Boss; public bool IsEnemy() => Enemy;
+	public ulong GameObjectId; public bool Boss, Enemy = true, IsTargetable = true; public Dictionary<StatusID, float> Statuses = new();
+	public bool IsBossFromIcon() => Boss; public bool IsEnemy() => Enemy; public bool InCombat() => World.InCombat; // legacy trace engagement assumption
 	public bool HasStatus(bool own, params StatusID[] ids) => ids.Any(i => Statuses.GetValueOrDefault(i) > 0);
 	public float StatusTime(bool own, params StatusID[] ids) => ids.Select(i => Statuses.GetValueOrDefault(i)).DefaultIfEmpty(0).Max();
 }
@@ -96,13 +96,13 @@ public static class Scenarios
 		StatusHelper.Mine.Clear(); DataCenter.TerritoryID = 1; DataCenter.Territory = new(); DataCenter.AllHostileTargets = new(); DataCenter.CombatTimeRaw = 0; Svc.Log.Lines.Clear();
 	}
 
-	public static void Run(TextWriter w, string[] fights)
+	public static void Run(TextWriter w, string[] fights, bool annotated, bool includeRandom)
 	{
-		Random_(w);
+		if (includeRandom) Random_(w, annotated);
 		foreach (var fight in fights) Fight(w, fight);
 	}
 
-	static void Random_(TextWriter w)
+	static void Random_(TextWriter w, bool annotated)
 	{
 		for (var seed = 0; seed < 4000; seed++)
 		{
@@ -120,7 +120,19 @@ public static class Scenarios
 			r.LogBurstReport = P(0.3);
 			for (var step = 0; step < 150; step++)
 			{
-				if (P(0.05)) World.InCombat = !World.InCombat;
+				var formerClock = DataCenter.CombatTimeRaw;
+                var formerCombat = World.InCombat;
+                var formerTerritory = DataCenter.TerritoryID;
+                var formerMode = r.SyncPlusBurstPlan;
+                var formerContent = DataCenter.Territory.ContentType;
+                var formerVersion = World.Version;
+                var formerHard = World.Current?.GameObjectId ?? 0;
+                var formerHostile = World.Hostile?.GameObjectId ?? 0;
+                var formerPlayer = World.Player != null;
+                var formerHostiles = DataCenter.AllHostileTargets;
+                var playerTouched = false; var debuffTouched = false;
+                var resetAnchor = false; var resetSeen = false;
+                if (P(0.05)) World.InCombat = !World.InCombat;
 				if (P(0.5)) clock += (float)rng.NextDouble() * (P(0.05) ? 120 : 6);
 				if (P(0.01)) clock = 0;
 				DataCenter.CombatTimeRaw = World.InCombat ? clock : 0;
@@ -131,22 +143,44 @@ public static class Scenarios
 				IBattleChara Pick() => P(0.25) ? null : mobs[rng.Next(mobs.Count)];
 				if (P(0.15)) World.Current = P(0.05) ? new IBattleChara { GameObjectId = 99, Enemy = false } : Pick();
 				if (P(0.15)) World.Hostile = Pick();
-				typeof(Rot).GetField("_burstCandidateTarget", F)?.SetValue(r, P(0.1) ? Pick() : null);
+				var candidateField = typeof(Rot).GetField("_burstCandidateTarget", F);
+                IBattleChara candidate = null;
+                if (candidateField != null) { candidate = P(0.1) ? Pick() : null; candidateField.SetValue(r, candidate); }
 				if (P(0.1)) DataCenter.AllHostileTargets = mobs.Where(_ => P(0.5)).ToList();
 				if (P(0.02)) { World.Buffs = all.Where(_ => P(0.4)).ToList(); World.Version++; }
 				foreach (var b in all)
 				{
-					if (b.Type == StatusType.Buff) { if (P(0.06)) StatusHelper.Mine[b.Ids[0]] = P(0.5) ? (float)rng.NextDouble() * 20 : 0; }
-					else foreach (var m in mobs) if (P(0.02)) m.Statuses[b.Ids[0]] = P(0.5) ? (float)rng.NextDouble() * 20 : 0;
+					if (b.Type == StatusType.Buff) { if (P(0.06)) { playerTouched = true; StatusHelper.Mine[b.Ids[0]] = P(0.5) ? (float)rng.NextDouble() * 20 : 0; } }
+					else foreach (var m in mobs) if (P(0.02)) { debuffTouched = true; m.Statuses[b.Ids[0]] = P(0.5) ? (float)rng.NextDouble() * 20 : 0; }
 				}
 				var order = rng.Next(3);
 				if (order == 0) Call(r, "UpdateDungeonTracker");
 				Call(r, "UpdateExpectedPartyBuffs");
 				if (order == 1) Call(r, "UpdateDungeonTracker");
 				if (order == 2 && P(0.5)) { Call(r, "UpdateDungeonTracker"); Call(r, "UpdateExpectedPartyBuffs"); }
-				if (P(0.01)) Call(r, "ResetPartyBurstAnchor");
-				if (P(0.01)) ((HashSet<StatusInfo>)Get(r, "_observedPartyBuffs")).Clear();
-				w.WriteLine($"r{seed}.{step} {State(r)}");
+				if (P(0.01)) { resetAnchor = true; Call(r, "ResetPartyBurstAnchor"); }
+				if (P(0.01)) { resetSeen = true; ((HashSet<StatusInfo>)Get(r, "_observedPartyBuffs")).Clear(); }
+				var state = State(r);
+                if (annotated)
+                {
+                    var schedulerTarget = "__TAG__" == "SAM" && World.Current?.IsEnemy() != true ? World.Hostile : World.Current ?? World.Hostile;
+                    var candidateId = candidate?.GameObjectId ?? 0;
+                    var actualId = schedulerTarget?.GameObjectId ?? 0;
+                    var label = string.Join(',', candidateId != 0 && candidateId != actualId ? "alternate" : "actual",
+                        formerClock == DataCenter.CombatTimeRaw ? "same-clock" : "changed-clock",
+                        World.InCombat ? "combat" : "idle", r.SyncPlusBurstPlan, DataCenter.Territory.ContentType,
+                        formerCombat != World.InCombat ? "combat-edge" : "no-combat-edge",
+                        formerTerritory != DataCenter.TerritoryID ? "territory-edge" : "no-territory-edge",
+                        formerMode != r.SyncPlusBurstPlan || formerContent != DataCenter.Territory.ContentType ? "mode-edge" : "no-mode-edge",
+                        formerVersion != World.Version ? "roster-edge" : "no-roster-edge",
+                        formerHard != (World.Current?.GameObjectId ?? 0) || formerHostile != (World.Hostile?.GameObjectId ?? 0) ? "target-edge" : "no-target-edge",
+                        formerPlayer != (World.Player != null) ? "player-edge" : "no-player-edge",
+                        !ReferenceEquals(formerHostiles, DataCenter.AllHostileTargets) ? "hostile-list-edge" : "no-hostile-list-edge",
+                        playerTouched ? "player-status-write" : "no-player-status-write", debuffTouched ? "debuff-status-write" : "no-debuff-status-write",
+                        resetAnchor ? "anchor-reset" : "no-anchor-reset", resetSeen ? "seen-reset" : "no-seen-reset");
+                    w.WriteLine($"r{seed}.{step} {state} ||META {label}");
+                }
+                else w.WriteLine($"r{seed}.{step} {state}");
 			}
 		}
 	}

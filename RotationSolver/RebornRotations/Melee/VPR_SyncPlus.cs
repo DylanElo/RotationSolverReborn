@@ -90,10 +90,6 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	private readonly HashSet<StatusInfo> _observedPartyBuffs = [];
 	private readonly Dictionary<StatusInfo, VPRSyncPlusObservedWindow> _learnedBuffWindows = [];
 	private string? _expectedPartyBuffs;
-	private float _lastPartyBuffScanAt = -1f;
-	private bool _lastPartyBuffScanInCombat;
-	private int _lastPartyBuffScanVersion = -1;
-	private ulong _lastPartyBuffScanTarget;
 	private readonly SyncDungeonTracker _dungeon = new("[VPR Sync] Dungeon state: ", "Reawaken");
 	private int _activePartyBuffs;
 	private int _expectedPartyBuffsCount;
@@ -102,13 +98,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	private int _expectedAnchorJobs;
 	private float _shortestActivePartyBuffRemaining = float.MaxValue;
 	private VPRSyncPlusDecision _decision = VPRSyncPlusDecision.Default;
-	private float _timingComputedAt = float.MinValue;
-	private ulong _timingComputedTarget;
-	private int _timingComputedResources;
 	private VPRSyncPlusTimingChoice _timingChoice;
-	private float _decisionComputedAt = float.MinValue;
-	private bool _decisionComputedInCombat;
-	private ulong _decisionComputedTarget;
 	private readonly List<VPRSyncPlusBurstUse> _burstUses = [];
 	private float _totalHeldSeconds;
 	private string _lastReportedReasonKey = string.Empty;
@@ -118,16 +108,22 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	#endregion
 
 	private static float EncounterTime => DataCenter.CombatTimeRaw;
-	private bool PartyBurstActive => _activePartyBuffs > 0;
+	private bool PartyBurstActive => CurrentBuffScan.Active > 0;
 	private bool SignificantPartyBurstActive => PartyBurstActive
-		&& VPRSyncPlusPolicy.IsSignificantPartyBurst(_activeAnchorJobs, _expectedAnchorJobs);
-	private bool FullPartyBurstActive => _expectedPartyBuffsCount > 0
-		&& _activePartyBuffs >= _expectedPartyBuffsCount;
+		&& VPRSyncPlusPolicy.IsSignificantPartyBurst(CurrentBuffScan.ActiveAnchorJobs, CurrentBuffScan.ExpectedAnchorJobs);
+	private bool FullPartyBurstActive => CurrentBuffScan.Expected > 0
+		&& CurrentBuffScan.Active >= CurrentBuffScan.Expected;
 	private float SecondsInPartyBurst => _partyBurstStartedAt < 0f ? 0f : EncounterTime - _partyBurstStartedAt;
 	private float BurstHeldFor => _burstReadyAt < 0f ? 0f : EncounterTime - _burstReadyAt;
+	private SyncPartyBuffFrame _partyBuffFrame = SyncPartyBuffFrame.Empty;
+	private SyncPartyBuffScan? _candidateBuffScan;
+	private SyncPartyBuffScan CurrentBuffScan => _candidateBuffScan ?? new(
+		_activePartyBuffs, _expectedPartyBuffsCount, _anchorJobActive, _activeAnchorJobs,
+		_expectedAnchorJobs, _shortestActivePartyBuffRemaining, _expectedPartyBuffs ?? string.Empty);
 	private IBattleChara? _burstCandidateTarget;
 	private VPRSyncPlusDecision? _candidateDecision;
-	private IBattleChara? SchedulerTarget => _burstCandidateTarget ?? CurrentTarget ?? HostileTarget;
+	private IBattleChara? ActualSchedulerTarget => CurrentTarget ?? HostileTarget;
+	private IBattleChara? SchedulerTarget => _burstCandidateTarget ?? ActualSchedulerTarget;
 	private bool IsCurrentTargetBoss => SchedulerTarget?.IsBossFromIcon() == true;
 	private bool TargetDying => SchedulerTarget?.IsDying() == true;
 
@@ -141,14 +137,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		}
 	}
 
-	private bool HasPartyBurstSources
-	{
-		get
-		{
-			UpdateExpectedPartyBuffs();
-			return _expectedPartyBuffsCount > 0;
-		}
-	}
+	private bool HasPartyBurstSources => CurrentBuffScan.Expected > 0;
 
 	private bool AutomaticDungeon => SyncPlusBurstPlan == VPRSyncPlusPlan.Automatic
 		&& DataCenter.Territory?.ContentType == TerritoryContentType.Dungeons;
@@ -161,23 +150,18 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 
 	private bool ProtectNextDungeonBossBurst => AutomaticDungeon
 		&& _dungeon.BossCompleted
-		&& !_dungeon.BossEncounter
-		&& !IsCurrentTargetBoss
+		&& !ReserveBossContext
 		&& SerpentsIrePvE.EnoughLevel
 		&& SerpentsIrePvE.Cooldown.WillHaveOneCharge(30f);
 
-	private bool ReserveBurst
-	{
-		get
-		{
-			UpdateDungeonTracker();
-			return VPRSyncPlusPolicy.ShouldReserve(
-				IsBurst,
-				AutomaticDungeon && _dungeon.BankBurst,
-				ProtectNextDungeonBossBurst,
-				_dungeon.BossEncounter || IsCurrentTargetBoss);
-		}
-	}
+	private bool ReserveBossContext => _dungeon.BossEncounter
+		|| (_burstCandidateTarget != null && IsCurrentTargetBoss);
+
+	private bool ReserveBurst => VPRSyncPlusPolicy.ShouldReserve(
+		IsBurst,
+		AutomaticDungeon && _dungeon.BankBurst,
+		ProtectNextDungeonBossBurst,
+		ReserveBossContext);
 
 	private float? SecondsUntilExpectedPartyBurst
 		=> _partyCadence.ExpectedIn(EncounterTime, PartyBurstCycle, MaximumBurstHoldSeconds);
@@ -196,24 +180,9 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	private bool NormalComboPending => IsLastComboAction(ActionID.SteelFangsPvE, ActionID.ReavingFangsPvE,
 		ActionID.HuntersStingPvE, ActionID.SwiftskinsStingPvE, ActionID.SteelMawPvE, ActionID.ReavingMawPvE,
 		ActionID.HuntersBitePvE, ActionID.SwiftskinsBitePvE);
-	private VPRSyncPlusTimingChoice TimingChoice
-	{
-		get
-		{
-			if (!IsBurst || ReserveBurst || NormalComboPending || !NODREAD || HasReawakenedActive || AnguineTributeStacks > 0
-				|| !SynchronizePartyBurst || SyncPlusBurstPlan == VPRSyncPlusPlan.TrustParty) return default;
-			var target = SchedulerTarget?.GameObjectId ?? 0;
-			var resources = HashCode.Combine(SerpentOffering, RattlingCoilStacks, HasReadyToReawaken, NoAbilityReady,
-				StatusHelper.PlayerStatusTime(true, StatusID.Medicated), StatusHelper.PlayerStatusTime(true, StatusID.ReadyToReawaken),
-				NormalComboRemaining, GCDTime(1));
-			if (_timingComputedAt == EncounterTime && _timingComputedTarget == target && _timingComputedResources == resources)
-				return _timingChoice;
-			_timingComputedAt = EncounterTime;
-			_timingComputedTarget = target;
-			_timingComputedResources = resources;
-			return _timingChoice = CalculateTimingChoice();
-		}
-	}
+	private VPRSyncPlusTimingChoice? _candidateTimingChoice;
+	private VPRSyncPlusTimingChoice TimingChoice => _candidateTimingChoice ?? _timingChoice;
+
 	private VPRSyncPlusTimingChoice CalculateTimingChoice()
 	{
 		if (!IsBurst || ReserveBurst || NormalComboPending || !NODREAD || HasReawakenedActive || AnguineTributeStacks > 0 || !SynchronizePartyBurst || SyncPlusBurstPlan == VPRSyncPlusPlan.TrustParty
@@ -236,7 +205,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			? 0f
 			: PartyBurstActive
 				? FullPartyBurstActive ? 0f : Math.Max(0f, VPRSyncPlusPolicy.EffectiveOverlapWait(
-					_shortestActivePartyBuffRemaining, legacyWindow, OverlapWaitSeconds) - SecondsInPartyBurst)
+					CurrentBuffScan.ShortestActiveRemaining, legacyWindow, OverlapWaitSeconds) - SecondsInPartyBurst)
 				: SecondsUntilExpectedPartyBurst ?? float.NaN;
 		var ireIn = SerpentsIrePvE.EnoughLevel && SerpentsIrePvE.IsEnabled && RattlingCoilStacks < MaxRattling
 			? SerpentsIrePvE.Cooldown.RecastTimeRemainOneCharge : float.MaxValue;
@@ -269,15 +238,19 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		// A disputed epoch must not leak a second speculative forecast through learned per-buff windows.
 		if (_partyCadence.IsDisputed) return [];
 		var result = new List<VPRSyncPlusBuffWindow>();
-		foreach (var buff in Buffs)
+		var targetId = SchedulerTarget?.GameObjectId ?? 0;
+		foreach (var (buff, sample) in _partyBuffFrame.ExpectedOn(targetId))
 		{
-			if (!VPRSyncPlusPolicy.ShouldExpectPartyBuff(EncounterTime, _observedPartyBuffs.Contains(buff))) continue;
-			if (!_learnedBuffWindows.TryGetValue(buff, out var observed)) return [];
-			if (buff.Type == StatusType.Debuff && observed.Target != (SchedulerTarget?.GameObjectId ?? 0)) return [];
-			if (SyncPartyBuffs.Remaining(buff, SchedulerTarget, Player != null) is > 0f and float remaining)
-				result.Add(new(0f, remaining));
+			var learnedMatch = _learnedBuffWindows.TryGetValue(buff, out var observed)
+				&& (buff.Type != StatusType.Debuff || observed.Target == targetId);
+			// A new candidate actor may expose an already-live interval, but a predicted
+			// ApplyStatus (MaxValue) or an inactive status is not evidence of its duration.
+			// Existing learned-match semantics remain unchanged in this scoped refactor.
+			if (sample.Remaining > 0f && (learnedMatch || (sample.Active && sample.Remaining < float.MaxValue)))
+				result.Add(new(0f, sample.Remaining));
 			else
 			{
+				if (!learnedMatch) return [];
 				var start = observed.Start + PartyBurstCycle - EncounterTime;
 				while (start < -MaximumBurstHoldSeconds) start += PartyBurstCycle;
 				if (start < 0f) return [];
@@ -305,43 +278,29 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	private bool FinishNormalCombo => VPRSyncPlusPolicy.ShouldFinishNormalCombo(
 		NormalComboPending, NormalComboRemaining, PlannedBurstWindow, GCDTime(1));
 
-	private VPRSyncPlusDecision Decision
+	private VPRSyncPlusDecision Decision => _candidateDecision ?? _decision;
+
+	private void RefreshDecision()
 	{
-		get
+		var now = EncounterTime;
+		_decision = EvaluateBurstDecision();
+
+		if (_decision.Burst == VPRSyncPlusBurstGate.Commit && ReawakenReady)
 		{
-			if (_candidateDecision.HasValue) return _candidateDecision.Value;
-			var now = EncounterTime;
-			var inCombat = InCombat;
-			var targetId = SchedulerTarget?.GameObjectId ?? 0;
-			if (now == _decisionComputedAt && inCombat == _decisionComputedInCombat
-				&& targetId == _decisionComputedTarget) return _decision;
-
-			_decisionComputedAt = now;
-			_decisionComputedInCombat = inCombat;
-			_decisionComputedTarget = targetId;
-			UpdateBurstTracker();
-			UpdateDungeonTracker();
-
-			_decision = EvaluateBurstDecision();
-
-			if (_decision.Burst == VPRSyncPlusBurstGate.Commit && ReawakenReady)
-			{
-				_pendingBurstReason = _decision.Reason;
-				_pendingBurstActiveBuffs = _activePartyBuffs;
-				_pendingBurstExpectedBuffs = _expectedPartyBuffsCount;
-			}
-
-			var reasonKey = VPRSyncPlusPolicy.StableDecisionReason(_decision.Reason);
-			if (LogBurstReport && reasonKey != _lastReportedReasonKey && InCombat)
-			{
-				_lastReportedReasonKey = reasonKey;
-				Svc.Log.Info($"[VPR Sync] {now:F1}s {_decision.Burst}/{_decision.Resources}: {_decision.Reason} (buffs {_activePartyBuffs}/{_expectedPartyBuffsCount}, Gauge {SerpentOffering}, Anguine {AnguineTributeStacks})");
-			}
-
-			RecordBurstCasts();
-			LogRotationState();
-			return _decision;
+			_pendingBurstReason = _decision.Reason;
+			_pendingBurstActiveBuffs = _activePartyBuffs;
+			_pendingBurstExpectedBuffs = _expectedPartyBuffsCount;
 		}
+
+		var reasonKey = VPRSyncPlusPolicy.StableDecisionReason(_decision.Reason);
+		if (LogBurstReport && reasonKey != _lastReportedReasonKey && InCombat)
+		{
+			_lastReportedReasonKey = reasonKey;
+			Svc.Log.Info($"[VPR Sync] {now:F1}s {_decision.Burst}/{_decision.Resources}: {_decision.Reason} (buffs {_activePartyBuffs}/{_expectedPartyBuffsCount}, Gauge {SerpentOffering}, Anguine {AnguineTributeStacks})");
+		}
+
+		RecordBurstCasts();
+		LogRotationState();
 	}
 
 	private VPRSyncPlusSnapshot BuildSnapshot(float plannedWindow)
@@ -364,7 +323,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 				ReawakenExecutionWindow,
 				MaximumBurstHoldSeconds,
 				VPRSyncPlusPolicy.EffectiveOverlapWait(
-					_shortestActivePartyBuffRemaining,
+					CurrentBuffScan.ShortestActiveRemaining,
 					plannedWindow,
 					OverlapWaitSeconds),
 				LookAheadSeconds,
@@ -574,10 +533,14 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 
 		var previousTarget = _burstCandidateTarget;
 		var previousDecision = _candidateDecision;
+		var previousBuffScan = _candidateBuffScan;
+		var previousTiming = _candidateTimingChoice;
 		try
 		{
 			_burstCandidateTarget = candidate;
-			UpdateExpectedPartyBuffs();
+			_candidateBuffScan = _partyBuffFrame.Project(candidate.GameObjectId);
+			_candidateDecision = null;
+			_candidateTimingChoice = CalculateTimingChoice();
 			_candidateDecision = EvaluateBurstDecision();
 			return allowed();
 		}
@@ -585,7 +548,8 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		{
 			_burstCandidateTarget = previousTarget;
 			_candidateDecision = previousDecision;
-			UpdateExpectedPartyBuffs();
+			_candidateBuffScan = previousBuffScan;
+			_candidateTimingChoice = previousTiming;
 		}
 	}
 
@@ -645,13 +609,11 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	#region Tracking and Diagnostics
 	private void ResetPartyBurstAnchor()
 	{
-		_timingComputedAt = float.MinValue;
+		_timingChoice = default;
 		_partyCadence = VPRSyncPlusCadence.Empty;
 		_cadenceLastEncounterTime = -1f;
 		_cadenceObservedBuffs.Clear();
 		_anchorWasWorthy = false;
-		_lastPartyBuffScanAt = -1f;
-		_lastPartyBuffScanVersion = -1;
 	}
 
 	public override void OnTerritoryChanged()
@@ -659,13 +621,27 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		base.OnTerritoryChanged();
 		ResetPartyBurstAnchor();
 		_lastEncounterTime = float.MaxValue;
-		_decisionComputedAt = float.MinValue;
+		_dungeon.ResetObservation();
+		_partyBuffFrame = SyncPartyBuffFrame.Empty;
+		_observedPartyBuffs.Clear();
+		_activePartyBuffs = _expectedPartyBuffsCount = _activeAnchorJobs = _expectedAnchorJobs = 0;
+		_anchorJobActive = false;
+		_shortestActivePartyBuffRemaining = float.MaxValue;
+		_expectedPartyBuffs = null;
+		_learnedBuffWindows.Clear();
+		_decision = VPRSyncPlusDecision.Default;
 	}
 
 	protected override void UpdateInfo()
 	{
 		base.UpdateInfo();
 		ObservePartyCadence();
+		if (InCombat && _lastEncounterTime >= 0f && EncounterTime < _lastEncounterTime)
+			_dungeon.ResetObservation();
+		UpdateBurstTracker();
+		UpdateDungeonTracker();
+		_timingChoice = CalculateTimingChoice();
+		RefreshDecision();
 	}
 
 	// TryInvoke calls UpdateInfo before UpdatePreview or action selection. Keep this
@@ -691,8 +667,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			if (next != _partyCadence)
 			{
 				_partyCadence = next;
-				_timingComputedAt = float.MinValue;
-				_decisionComputedAt = float.MinValue;
+				_timingChoice = default;
 			}
 		}
 		_anchorWasWorthy = anchorWorthy;
@@ -706,9 +681,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		{
 			ReportFight();
 			// Cadence has its own observation-clock reset in UpdateInfo. Do not erase a new opener edge here.
-			_timingComputedAt = float.MinValue;
-			_lastPartyBuffScanAt = -1f;
-			_lastPartyBuffScanVersion = -1;
+			_timingChoice = default;
 			_lastEncounterTime = -1f;
 			_partyBurstStartedAt = -1f;
 			_burstReadyAt = -1f;
@@ -794,35 +767,24 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	{
 		StatusList();
 		var encounterTime = EncounterTime;
-		var buffsVersion = PartyBuffsVersion;
-		var targetId = SchedulerTarget?.GameObjectId ?? 0;
-		if (encounterTime == _lastPartyBuffScanAt
-			&& InCombat == _lastPartyBuffScanInCombat
-			&& buffsVersion == _lastPartyBuffScanVersion
-			&& targetId == _lastPartyBuffScanTarget)
-		{
-			return;
-		}
-
-		_lastPartyBuffScanAt = encounterTime;
-		_lastPartyBuffScanInCombat = InCombat;
-		_lastPartyBuffScanVersion = buffsVersion;
-		_lastPartyBuffScanTarget = targetId;
-		var scan = SyncPartyBuffs.Scan(Buffs, SchedulerTarget, CurrentTarget, HostileTarget, Player != null, InCombat,
+		var targetId = ActualSchedulerTarget?.GameObjectId ?? 0;
+		_partyBuffFrame = SyncPartyBuffFrame.CaptureAndObserve(Buffs, CurrentTarget, HostileTarget, Player != null, InCombat,
 			AnchorJob == VPRSyncPlusAnchorJob.Automatic ? null : AnchorJob.ToString(), _observedPartyBuffs,
-			observed => VPRSyncPlusPolicy.ShouldExpectPartyBuff(encounterTime, observed),
-			(buff, remaining) =>
-			{
-			if (InCombat && remaining > 0f)
-			{
-				if (!_learnedBuffWindows.TryGetValue(buff, out var learned)
-					|| encounterTime > learned.Start + learned.Duration + 1f
-					|| (buff.Type == StatusType.Debuff && learned.Target != targetId))
-					_learnedBuffWindows[buff] = new(encounterTime, remaining, buff.Type == StatusType.Buff ? 0 : targetId);
-				else
-					_learnedBuffWindows[buff] = learned with { Duration = Math.Max(learned.Duration, encounterTime - learned.Start + remaining) };
-			}
-			});
+			observed => VPRSyncPlusPolicy.ShouldExpectPartyBuff(encounterTime, observed));
+		var scan = _partyBuffFrame.Project(targetId);
+
+		// The actual observed actor alone can create/update history. Candidate projections
+		// use sampled active intervals and never call this loop.
+		foreach (var (buff, remaining) in _partyBuffFrame.ActiveOn(targetId))
+		{
+			if (!InCombat || !(remaining > 0f)) continue;
+			if (!_learnedBuffWindows.TryGetValue(buff, out var learned)
+				|| encounterTime > learned.Start + learned.Duration + 1f
+				|| (buff.Type == StatusType.Debuff && learned.Target != targetId))
+				_learnedBuffWindows[buff] = new(encounterTime, remaining, buff.Type == StatusType.Buff ? 0 : targetId);
+			else
+				_learnedBuffWindows[buff] = learned with { Duration = Math.Max(learned.Duration, encounterTime - learned.Start + remaining) };
+		}
 
 		_activePartyBuffs = scan.Active;
 		_expectedPartyBuffsCount = scan.Expected;
@@ -831,11 +793,8 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		_expectedAnchorJobs = scan.ExpectedAnchorJobs;
 		_shortestActivePartyBuffRemaining = scan.ShortestActiveRemaining;
 
-		// The scan-cache guard above only skips redundant work; whether to log is decided here,
-		// by comparing the actual result, not a proxy for it.
 		var expectedNames = scan.ExpectedNames;
 		if (expectedNames == _expectedPartyBuffs) return;
-
 		_expectedPartyBuffs = expectedNames;
 		Svc.Log.Info($"[VPR Sync] Watching party buffs: {(expectedNames.Length == 0 ? "none; personal burst" : expectedNames)}");
 	}
@@ -850,7 +809,12 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			: VPRSyncPlusPolicy.IsSignificantPartyBurst(activeJobs, expectedJobs);
 
 	private void UpdateDungeonTracker()
-		=> _dungeon.Update(AutomaticDungeon, DataCenter.TerritoryID, InCombat, IsCurrentTargetBoss, EncounterTime);
+	{
+		var actor = ActualSchedulerTarget;
+		var observedBoss = InCombat && actor is { IsTargetable: true }
+			&& actor.IsEnemy() && actor.InCombat() && actor.IsBossFromIcon();
+		_dungeon.Update(AutomaticDungeon, DataCenter.TerritoryID, InCombat, observedBoss, EncounterTime);
+	}
 
 	private string _lastRotationState = string.Empty;
 	private void LogRotationState()

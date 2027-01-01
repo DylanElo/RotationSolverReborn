@@ -1,4 +1,4 @@
-﻿static class Scenarios {
+static class Scenarios {
  public static int Run(){
   int failures=0;
   void Check(string name,bool ok){Console.WriteLine((ok?"PASS ":"FAIL ")+name);if(!ok)failures++;}
@@ -43,8 +43,8 @@
   s=New();s.HasReadyToReawaken=false;s.RattlingCoilStacks=1;a=s.GCD();Check("new free-token exception does not broaden no-token one-coil dump",a?.ID==ActionID.SteelFangsPvE);
   s=New();s.Buffs.Add(new());s.Downtime=100;s.ReawakenPvE.Available=true;s.ReawakenPvE.Resolve=()=>Boundary.Player;s.ReawakenPvE.Target.AffectedTargets=[boss];s.Scan();a=s.GCD();Check("self-centred native target preserved when affected boss qualifies",a?.ID==ActionID.ReawakenPvE&&s.ReawakenPvE.Target.Target==Boundary.Player);
   s=New();s.Buffs.Add(new());s.Downtime=100;s.ReawakenPvE.Available=true;s.ReawakenPvE.Resolve=()=>Boundary.Player;s.Scan();a=s.GCD();Check("self-centred action with no affected hostile is withheld",a?.ID==ActionID.SteelFangsPvE);
-  s=New();s.Buffs.Add(new());s.Downtime=100;s.Scan();var first=s.ReadDecision();var cached=s.ReadDecision();Check("actual production Decision cache computes once per unchanged target",first.Burst==VPRSyncPlusBurstGate.Commit&&cached==first&&s.DecisionComputations==1);
-  Boundary.CurrentTarget=target;var switched=s.ReadDecision();Check("actual production Decision cache recomputes at same time after switch",switched.Burst==VPRSyncPlusBurstGate.Hold&&s.DecisionComputations==2);
+  s=New();s.Buffs.Add(new());s.Downtime=100;s.Scan();s.Frame();var first=s.ReadDecision();var cached=s.ReadDecision();Check("actual production Decision getter is read-only after one invocation",first.Burst==VPRSyncPlusBurstGate.Commit&&cached==first&&s.DecisionComputations==1);
+  Boundary.CurrentTarget=target;s.Frame();var switched=s.ReadDecision();Check("actual production Decision recomputes at same clock on actual invocation after switch",switched.Burst==VPRSyncPlusBurstGate.Hold&&s.DecisionComputations==2);
   Boundary.CurrentTarget=boss;s=New();s.Buffs.Add(new());s.Downtime=100;s.Scan();s.UncoiledFuryPvE.Target.Target=target;
   var candidateGate=typeof(Sync).GetMethod("CandidateAllowsBurst",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
   if(candidateGate==null) Check("candidate exception scope exists",false);
@@ -82,9 +82,9 @@
   s=PotionReady();s.ReawakenPvE.Available=false;a=s.GCD();medicine=a==null?null:s.Weave(a);Check("unselected Reawaken cannot consume potion",a?.ID!=ActionID.ReawakenPvE&&medicine==null&&s.PotionAttempts==0);
   s=PotionReady();s.PotionAvailable=false;a=s.GCD();medicine=a==null?null:s.Weave(a);Check("candidate-aware potion retains native medicine availability",a?.ID==ActionID.ReawakenPvE&&medicine==null&&s.PotionAttempts==1);
   Sync Opener(){var p=New();p.UseOpenerMedicine=true;p.EncounterTime=8;p.SerpentsIrePvE.Cooldown.IsCoolingDown=true;return p;}
-  s=Opener();medicine=s.Weave(new FakeAction(ActionID.SteelFangsPvE));Check("opener potion is weaved after Serpent's Ire",medicine==s.Potion);
-  s=Opener();s.SerpentsIrePvE.Cooldown.IsCoolingDown=false;medicine=s.Weave(new FakeAction(ActionID.SteelFangsPvE));Check("opener potion waits for Serpent's Ire to be used",medicine==null&&s.PotionAttempts==0);
-  s=Opener();s.NoAbilityReady=false;medicine=s.Weave(new FakeAction(ActionID.SteelFangsPvE));Check("opener potion cannot overwrite mandatory followup",medicine==null&&s.PotionAttempts==0);
+  s=Opener();s.Frame();medicine=s.Weave(new FakeAction(ActionID.SteelFangsPvE));Check("opener potion is weaved after Serpent's Ire",medicine==s.Potion);
+  s=Opener();s.SerpentsIrePvE.Cooldown.IsCoolingDown=false;s.Frame();medicine=s.Weave(new FakeAction(ActionID.SteelFangsPvE));Check("opener potion waits for Serpent's Ire to be used",medicine==null&&s.PotionAttempts==0);
+  s=Opener();s.NoAbilityReady=false;s.Frame();medicine=s.Weave(new FakeAction(ActionID.SteelFangsPvE));Check("opener potion cannot overwrite mandatory followup",medicine==null&&s.PotionAttempts==0);
   Boundary.CurrentTarget=target;Boundary.HostileTarget=target;target.Statuses.Clear();
   Sync Package(){var p=New();p.Downtime=1000;p.HasReadyToReawaken=false;p.ReawakenPvE.Available=true;p.ReawakenReady=true;p.RattlingCoilStacks=1;p.SerpentsIrePvE.Cooldown.Elapsed=83.5f;p.SerpentsIrePvE.Cooldown.RecastTimeRemainOneCharge=36.5f;p.SecondsUntilExpectedPartyBurst=44;return p;}
   s=Package();StatusHelper.Statuses[StatusID.Medicated]=16.75f;a=s.GCD();Check("Light 325.974 potion package releases paid 50 gauge",a?.ID==ActionID.ReawakenPvE);
@@ -145,20 +145,20 @@
   s=DueIre(7);Check("Vicewinder is not started when its Coils would run into Ire",Flag(s,"HoldViceForIre"));
   s=DueIre(8);Check("Vicewinder is free when its Coils finish before Ire",!Flag(s,"HoldViceForIre"));
   Sync AwayIre(float returnsIn){var p=LateIre();p.HasHostilesInRange=false;p.Downtime=100;p.BMRDowntimeEndIn=returnsIn;return p;}
-  s=AwayIre(20);Check("Ire is used while the boss is away if the free Reawaken survives",s.General(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
-  s=AwayIre(29);Check("Ire waits when the free Reawaken would expire before the boss returns",s.General(s.SteelFangsPvE)==null);
-  s=AwayIre(20);s.Downtime=10;Check("a future downtime is not mistaken for a running one",s.General(s.SteelFangsPvE)==null);
-  s=AwayIre(20);s.HasHostilesInRange=true;Check("Ire keeps its normal weave while the boss is in range",s.General(s.SteelFangsPvE)==null);
+  s=AwayIre(20);s.Frame();Check("Ire is used while the boss is away if the free Reawaken survives",s.General(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
+  s=AwayIre(29);s.Frame();Check("Ire waits when the free Reawaken would expire before the boss returns",s.General(s.SteelFangsPvE)==null);
+  s=AwayIre(20);s.Downtime=10;s.Frame();Check("a future downtime is not mistaken for a running one",s.General(s.SteelFangsPvE)==null);
+  s=AwayIre(20);s.HasHostilesInRange=true;s.Frame();Check("Ire keeps its normal weave while the boss is in range",s.General(s.SteelFangsPvE)==null);
   Sync LateIre(){var p=Package();p.SerpentsIrePvE.Available=true;p.HasReadyToReawaken=false;p.RattlingCoilStacks=0;p.WeaponRemain=1.4f;p.SteelFangsPvE.Target.Target=target;target.TTK=6;target.BaseId=0x4C32;DataCenter.TerritoryID=1363;return p;}
-  s=LateIre();Check("Ire saves an unusable phase token until the next target when return is unknown",s.Attack(s.SteelFangsPvE)?.ID!=ActionID.SerpentsIrePvE);
-  s=LateIre();s.Downtime=6;s.BMRDowntimeEndIn=20;Check("known short return preserves a carryable Ire token",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
-  s=LateIre();s.Downtime=6;s.BMRDowntimeEndIn=29;Check("late return reserves a full GCD entry margin before the Ire token expires",s.Attack(s.SteelFangsPvE)?.ID!=ActionID.SerpentsIrePvE);
-  s=LateIre();s.Downtime=6;s.BMRDowntimeEndIn=34;Check("known long return cannot justify creating an unusable phase token",s.Attack(s.SteelFangsPvE)?.ID!=ActionID.SerpentsIrePvE);
-  s=LateIre();target.TTK=float.NaN;Check("unknown boss lifetime preserves native Ire cadence",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
-  s=LateIre();target.TTK=30;Check("sufficient current boss lifetime admits Ire normally",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
-  s=LateIre();target.BaseId=0x4C37;s.FinalKillIn=6;Check("verified terminal kill preserves Ire's last coil even without a full Reawaken",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
-  s=LateIre();s.SerpentsLineageTrait.EnoughLevel=false;Check("pre-token Ire levels retain coil spending on a dying boss",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
-  s=LateIre();var healthyResolved=new IBattleChara{GameObjectId=55,TTK=60};s.SteelFangsPvE.Target.Target=healthyResolved;Check("Ire safety values the actual queued GCD target rather than the expiring default boss",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);target.TTK=1000;target.BaseId=0x43AE;DataCenter.TerritoryID=1232;
+  s=LateIre();s.Frame();Check("Ire saves an unusable phase token until the next target when return is unknown",s.Attack(s.SteelFangsPvE)?.ID!=ActionID.SerpentsIrePvE);
+  s=LateIre();s.Downtime=6;s.BMRDowntimeEndIn=20;s.Frame();Check("known short return preserves a carryable Ire token",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
+  s=LateIre();s.Downtime=6;s.BMRDowntimeEndIn=29;s.Frame();Check("late return reserves a full GCD entry margin before the Ire token expires",s.Attack(s.SteelFangsPvE)?.ID!=ActionID.SerpentsIrePvE);
+  s=LateIre();s.Downtime=6;s.BMRDowntimeEndIn=34;s.Frame();Check("known long return cannot justify creating an unusable phase token",s.Attack(s.SteelFangsPvE)?.ID!=ActionID.SerpentsIrePvE);
+  s=LateIre();target.TTK=float.NaN;s.Frame();Check("unknown boss lifetime preserves native Ire cadence",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
+  s=LateIre();target.TTK=30;s.Frame();Check("sufficient current boss lifetime admits Ire normally",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
+  s=LateIre();target.BaseId=0x4C37;s.FinalKillIn=6;s.Frame();Check("verified terminal kill preserves Ire's last coil even without a full Reawaken",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
+  s=LateIre();s.SerpentsLineageTrait.EnoughLevel=false;s.Frame();Check("pre-token Ire levels retain coil spending on a dying boss",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);
+  s=LateIre();var healthyResolved=new IBattleChara{GameObjectId=55,TTK=60};s.SteelFangsPvE.Target.Target=healthyResolved;s.Frame();Check("Ire safety values the actual queued GCD target rather than the expiring default boss",s.Attack(s.SteelFangsPvE)?.ID==ActionID.SerpentsIrePvE);target.TTK=1000;target.BaseId=0x43AE;DataCenter.TerritoryID=1232;
   Sync EarnedCap(){var p=Package();p.ReawakenReady=false;p.ReawakenPvE.Available=false;p.HasReadyToReawaken=false;p.SerpentOffering=40;p.RattlingCoilStacks=3;p.VicewinderPvE.Available=true;p.ReawakenPvE.Cooldown.RecastTimeOneChargeRaw=1.87f;p.FirstGenerationPvE.Cooldown.RecastTimeOneChargeRaw=1.7f;p.HuntersCoilPvE.Cooldown.RecastTimeOneChargeRaw=2.55f;p.OuroborosPvE.Cooldown.RecastTimeOneChargeRaw=2.55f;p.UncoiledFuryPvE.Cooldown.RecastTimeOneChargeRaw=3;p.FinalKillIn=18;return p;}
   s=EarnedCap();a=s.GCD();Check("earned final Vice is dispatched ahead of the capped-Fury branch",a?.ID==ActionID.VicewinderPvE);
   s=EarnedCap();s.VicewinderPvE.Available=false;a=s.GCD();Check("native-unavailable earned Vice preserves Fury fallback",a?.ID==ActionID.UncoiledFuryPvE);
