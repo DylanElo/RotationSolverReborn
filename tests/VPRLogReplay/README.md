@@ -64,3 +64,23 @@ dotnet run --project tests/VPRLogReplay -c Release -- --fixtures tests/FightSim/
 ```
 
 The historical control and the causal-prefix property run only modeled policy. A full causal replay that stalls or finishes with an incomplete sequence remains a failure to investigate, not a reason to relax the historical guard or configure a made-up downtime estimate.
+
+## Optional observed-HP diagnostic (external inputs stay local)
+
+The causal fixture carries only a low-HP flag, not the HP history present in some original captures. The separate `observed-hp` observation mode accepts a local sidecar directory via `--hp-samples <directory>`; the file for each fixture must be named `<label>.json`. This is an opt-in input, **not** a new historical baseline or source-generated forecast. Example shape with **synthetic** data:
+
+```json
+{"label":"sample","samples":[{"t":0,"target":1,"ratio":0.8},{"t":1,"target":1,"ratio":0.7},{"t":2,"target":1,"ratio":0.6}]}
+```
+
+Here `t` is encounter-relative seconds at observation/receipt, `target` is the fixture-local integer (not a native or account ID), and `ratio` is the observed HP fraction in [0,1]. Only supply records actually observable at those timestamps, never backfill earlier values using later HP. Keep historic sidecars local; don't commit raw events or personal/log identifiers. Running `observed-hp` without its sidecar is an error.
+
+The adapter consumes ordered samples only when their timestamps are reached. It calculates least-squares decline for each actor over up to 30 seconds, keeping the most recent sample at duplicate timestamps and resetting on recorded recovery >1 percentage point or full HP. It requires at least three distinct timestamps spanning one second or more and a latest sample no more than one second old before returning a trend; a nondeclining fit, missing data, stale data, or inadequate sample history returns unknown. A recent observed zero is distinct from a fit. These are explicit diagnostic sufficiency checks, not a calibrated probability of target survival. Real native sampling, event receipt delay, heals/shields and the fight's own damage choices can differ. Exogenous HP is not recalculated when the simulated rotation changes its damage.
+
+The variant exposes the estimated TTK to the **unchanged** production-policy extractor and applies its default 10-second dying threshold alongside existing reached HP flags. The target schedule/estimated movement, roster/status-duration limitations and absence of future BMR forecasts still match causal mode. A declining HP trend is not a time-to-untargetable forecast (a target may disappear with substantial HP). `<label>-hp-actions.json` records as-of estimate quality, number of samples, span, freshness and ratio at each modeled action with a target; written even if the existing hard sequence/legality assertion later fails. The synthetic adapter checks run in ordinary CI without any local data. With `--check-causal-prefix`, the opt-in mode additionally checks observed prefixes near intermediate transitions, mutating only suffix HP times/values and future environmental events. It requires the same modeled actions, HP estimates and observations in the unchanged prefixes.
+
+```powershell
+dotnet run --project tests/VPRLogReplay -c Release -- --fixtures <local-fixture-directory> --output <local-output-directory> --observation-mode observed-hp --hp-samples <local-hp-sidecars> --check-causal-prefix
+```
+
+The frozen oracle parity gate and the causal-only missing-data mode are unchanged. All full-run sequence/stall/illegal-cast failures remain hard errors. Compare the modes to isolate a missing observation, not to claim a live damage gain or that all late-phase entries can be guaranteed safe with HP alone.

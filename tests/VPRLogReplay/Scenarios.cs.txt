@@ -7,7 +7,8 @@ static class Scenarios {
  record Cast(float t,string name);
  record Fixture(string label,uint territoryId,float duration,int actor,int events,int pages,Dictionary<string,float> timing,Target[] targets,Switch[] switches,Targetability[] targetability,Window[] windows,Cast[] reference,HpDying[] hpDying);
  record Row(float t,string name,int gauge,int coils,bool free,int buffs,bool medicated,string reason,int target,bool hunter,string timing,float finalKillIn,uint territoryId,uint baseId,float candidateFinalKillIn);
- enum ObservationMode { Oracle, Causal }
+ enum ObservationMode { Oracle, Causal, ObservedHp }
+ record ActionHp(float t,string name,int target,HpEstimate estimate);
  const float ExecutionLock=.65f, PollStep=.02f;
  static bool FitsWeave(float now,float nextGcd,float currentGcdTotal)=>nextGcd-now>Math.Max(.5f,currentGcdTotal*.25f);
  static float RetryWeaveAt(float now)=>now+PollStep;
@@ -19,26 +20,38 @@ static class Scenarios {
   if(Select(1.0f,1.5f)||FitsWeave(0,.525f,2.1f))throw new Exception("Ability admitted inside native action-ahead/command cutoff");
  }
  public static int Run(string[] args){
-  CheckLateWeavePolling();
+  CheckLateWeavePolling(); ObservedHp.Check();
   string Arg(string key,string fallback){var i=Array.IndexOf(args,key);return i<0?fallback:args[i+1];}
   var fixtures=Arg("--fixtures","");var output=Arg("--output","");Directory.CreateDirectory(output);
   var mode=Arg("--observation-mode","oracle") switch {
-   "oracle"=>ObservationMode.Oracle, "causal"=>ObservationMode.Causal,
-   _=>throw new ArgumentException("Observation mode must be oracle or causal")};
+   "oracle"=>ObservationMode.Oracle, "causal"=>ObservationMode.Causal, "observed-hp"=>ObservationMode.ObservedHp,
+   _=>throw new ArgumentException("Observation mode must be oracle, causal or observed-hp")};
+  var hpDirectory=Arg("--hp-samples","");
+  if((mode==ObservationMode.ObservedHp)!=!string.IsNullOrWhiteSpace(hpDirectory))
+   throw new ArgumentException("--hp-samples <directory> is required only in observed-hp mode");
   Console.WriteLine("VPR observation mode: "+mode+" (offline modeled policy, not native execution)");
   bool checkPrefix=args.Contains("--check-causal-prefix");
   var summaries=new List<object>();
   foreach(var file in Directory.GetFiles(fixtures,"*.json").OrderBy(x=>x)){
    var f=JsonSerializer.Deserialize<Fixture>(File.ReadAllText(file))!;
-   if(checkPrefix) CheckCausalPrefix(f);
-   var engine=new Engine(f,mode);engine.Run();
+   HpInput? hp=null;
+   if(mode==ObservationMode.ObservedHp){
+    hp=JsonSerializer.Deserialize<HpInput>(File.ReadAllText(Path.Combine(hpDirectory,f.label+".json")))
+      ?? throw new ArgumentException("Missing observed HP input");
+    if(hp.label!=f.label || hp.samples==null || hp.samples.Length==0 || hp.samples.Any(x=>!f.targets.Any(t=>t.id==x.target)))
+     throw new ArgumentException("Observed HP input does not match fixture "+f.label);
+   }
+   if(checkPrefix) CheckCausalPrefix(f,hp);
+   var engine=new Engine(f,mode,hp);engine.Run();
    var counts=engine.Rows.GroupBy(x=>x.name).ToDictionary(g=>g.Key,g=>g.Count());
    var reference=f.reference.GroupBy(x=>x.name).ToDictionary(g=>g.Key,g=>g.Count());
    var packageStats=new{freeReawakens=engine.Rows.Count(r=>r.name=="Reawaken"&&r.free),paidReawakens=engine.Rows.Count(r=>r.name=="Reawaken"&&!r.free),reawakenStartsUnderPotion=engine.Rows.Count(r=>r.name=="Reawaken"&&r.medicated),ouroborosUnderPotion=engine.Rows.Count(r=>r.name=="Ouroboros"&&r.medicated),ouroborosUnderPartyBuff=engine.Rows.Count(r=>r.name=="Ouroboros"&&r.buffs>0),furyUnderPotion=engine.Rows.Count(r=>r.name=="Uncoiled Fury"&&r.medicated),furyUnderPartyBuff=engine.Rows.Count(r=>r.name=="Uncoiled Fury"&&r.buffs>0)};
    var summary=new{packageStats,f.label,f.duration,f.events,f.pages,counts,reference,gauge=engine.Gauge,coils=engine.Coils,free=engine.Free,overcapGauge=engine.GaugeLost,overcapCoils=engine.CoilsLost,unfinished=engine.Gen>0,engine.CombosExpired,engine.TokenExpired,engine.FollowupsExpired,engine.DreadExpired,engine.GenerationExpired,engine.GcdIdleSeconds,engine.Illegal,model=mode==ObservationMode.Oracle
     ?"Oracle; modeled policy with retrospective boss lifetime, downtime return and status durations. No damage/rDPS model."
+    :mode==ObservationMode.ObservedHp ? "As-of external historical HP proxy, no simulated damage feedback; default dying thresholds, unknown forecast/status duration. No native/damage/rDPS certification."
     :"Causal conservative mode; observed events, unknown TTK and forecasts, no unobserved status expiry duration. No native/damage/rDPS certification."};
    summaries.Add(summary);File.WriteAllText(Path.Combine(output,f.label+"-timeline.json"),JsonSerializer.Serialize(engine.Rows,new JsonSerializerOptions{WriteIndented=true}));
+   if(mode==ObservationMode.ObservedHp) File.WriteAllText(Path.Combine(output,f.label+"-hp-actions.json"),JsonSerializer.Serialize(engine.HpActions,new JsonSerializerOptions{WriteIndented=true}));
    Console.WriteLine(f.label+" RA/Ouro/Fury/Ire/Vice "+string.Join("/",new[]{"Reawaken","Ouroboros","Uncoiled Fury","Serpent's Ire","Vicewinder"}.Select(n=>counts.GetValueOrDefault(n)))+" reference "+string.Join("/",new[]{"Reawaken","Ouroboros","Uncoiled Fury","Serpent's Ire","Vicewinder"}.Select(n=>reference.GetValueOrDefault(n)))+" illegal="+engine.Illegal);
    if(engine.GcdIdleSeconds>2)throw new Exception("Unexplained active-target GCD stall "+f.label+" "+engine.GcdIdleSeconds);
    var sequence=false;foreach(var row in engine.Rows){if(row.name=="Reawaken"){if(sequence)throw new Exception("Reawaken restarted before Ouroboros "+f.label);sequence=true;}if(row.name=="Ouroboros"){if(!sequence)throw new Exception("Ouroboros without Reawaken");sequence=false;}}if(sequence)throw new Exception("Unfinished Reawaken sequence "+f.label);
@@ -60,7 +73,7 @@ static class Scenarios {
     .Append(new Window(cutoff+1,cutoff+2,"PrefixNegativeControl","TST",0)).ToArray()
   };
  }
- static void CheckCausalPrefix(Fixture f) {
+ static void CheckCausalPrefix(Fixture f,HpInput? hp=null) {
   // Early and late cutoffs: expose lifetime, phase timing, target switches and active status expiry.
   var cutoffs=new[]{Math.Min(12f,f.duration/4),Math.Max(12f,f.targets.First(t=>t.id==f.switches[0].target).end-5)};
   foreach(var cutoff in cutoffs.Distinct()) {
@@ -75,12 +88,28 @@ static class Scenarios {
    if(oracle.Observations.SequenceEqual(oracleMoved.Observations)) throw new Exception("Oracle control did not detect changed future: "+f.label+" @"+cutoff);
    Console.WriteLine($"Causal prefix PASS {f.label} @{cutoff:F3}s ({original.Rows.Count} actions; oracle changed)");
   }
+  if(hp==null) return;
+  // Additional opt-in checks near intermediate target losses. Their retrospective
+  // cutoffs select test coverage only; no cutoff is supplied as a policy forecast.
+  var nonfinal=f.targets.Where(t=>!t.finalBoss).OrderBy(t=>t.first).ToArray();
+  var hpCutoffs=cutoffs.Concat(nonfinal.Skip(1).Take(1).Concat(nonfinal.TakeLast(1))
+      .Select(t=>Math.Clamp(t.end-2,0,f.duration))).Distinct();
+  foreach(var cutoff in hpCutoffs){
+   var alternate=MoveSuffix(f,cutoff);
+   var alteredHp=hp with {samples=hp.samples.Select(x=>x.t>cutoff?x with {t=x.t+37,ratio=1-x.ratio}:x).ToArray()};
+   Engine RunHp(Fixture input,HpInput h){var e=new Engine(input,ObservationMode.ObservedHp,h);e.Run(cutoff,true);return e;}
+   var originalHp=RunHp(f,hp);var movedHp=RunHp(alternate,alteredHp);
+   if(originalHp.Rows.Count==0 || originalHp.Observations.Count==0)throw new Exception("Vacuous observed HP prefix: "+f.label);
+   if(!originalHp.Observations.SequenceEqual(movedHp.Observations)||!originalHp.Rows.SequenceEqual(movedHp.Rows)||!originalHp.HpActions.SequenceEqual(movedHp.HpActions))
+    throw new Exception("Observed HP prefix changed when only future events changed: "+f.label+" @"+cutoff);
+   Console.WriteLine($"Observed HP prefix PASS {f.label} @{cutoff:F3}s ({originalHp.Rows.Count} actions)");
+  }
  }
  class Engine {
-  readonly Fixture f;readonly ObservationMode mode;readonly Sync s=new();readonly Dictionary<int,IBattleChara> targets=new();readonly List<FakeAction> actions;readonly Queue<ActionID> pending=new();readonly List<float> recharge=new();
+  readonly Fixture f;readonly ObservationMode mode;readonly ObservedHp? hp;readonly Dictionary<int,HpEstimate> hpEstimates=new();public List<ActionHp> HpActions=new();readonly Sync s=new();readonly Dictionary<int,IBattleChara> targets=new();readonly List<FakeAction> actions;readonly Queue<ActionID> pending=new();readonly List<float> recharge=new();
   public List<Row> Rows=new();public List<string> Observations=new();public int Gauge,Coils,Gen,GaugeLost,CoilsLost,CombosExpired,TokenExpired,FollowupsExpired,DreadExpired,GenerationExpired,Illegal;public bool Free;public float GcdIdleSeconds;
   float dreadEnd,generationEnd,pendingDuration=30;float now,nextGcd,currentGcdTotal,ireReady,ireLast=-120,tokenEnd,hunterEnd,swiftEnd,comboEnd,venomEnd,lastAction=-10,nextWeave;int combo,weavesUsed;bool hunterCoil,swiftCoil;ActionID finisher=ActionID.HindsbaneFangPvE;
-  public Engine(Fixture fixture,ObservationMode observationMode=ObservationMode.Oracle){f=fixture;mode=observationMode;DataCenter.TerritoryID=f.territoryId;actions=typeof(Boundary).GetFields().Where(x=>x.FieldType==typeof(FakeAction)).Select(x=>(FakeAction)x.GetValue(s)!).ToList();foreach(var t in f.targets)targets[t.id]=new(){GameObjectId=(ulong)t.id,Boss=t.boss,BaseId=t.baseId};DataCenter.AllHostileTargets=mode==ObservationMode.Oracle?targets.Values.ToList():new();Boundary.Player=new(){GameObjectId=(ulong)f.actor};s.ReplayIsInFru=f.label=="fru";s.UseSecondBurstMedicine=false;s.BurstMed=false;s.LogBurstReport=false;s.SerpentOffering=0;s.RattlingCoilStacks=0;s.BasicGcd=f.timing.GetValueOrDefault("Steel Fangs",2.1f);s.ReawakenDelayTimer=75;s.MaxRattling=3;s.TimelineAvailable=mode==ObservationMode.Oracle;s.SynchronizePartyBurst=true;s.TimelineEnabled=true;s.LookAheadSeconds=8;s.MaximumBurstHoldSeconds=30;s.OverlapWaitSeconds=6;
+  public Engine(Fixture fixture,ObservationMode observationMode=ObservationMode.Oracle,HpInput? observedHp=null){f=fixture;mode=observationMode;hp=observedHp==null?null:new ObservedHp(observedHp.samples);DataCenter.TerritoryID=f.territoryId;actions=typeof(Boundary).GetFields().Where(x=>x.FieldType==typeof(FakeAction)).Select(x=>(FakeAction)x.GetValue(s)!).ToList();foreach(var t in f.targets)targets[t.id]=new(){GameObjectId=(ulong)t.id,Boss=t.boss,BaseId=t.baseId};DataCenter.AllHostileTargets=mode==ObservationMode.Oracle?targets.Values.ToList():new();Boundary.Player=new(){GameObjectId=(ulong)f.actor};s.ReplayIsInFru=f.label=="fru";s.UseSecondBurstMedicine=false;s.BurstMed=false;s.LogBurstReport=false;s.SerpentOffering=0;s.RattlingCoilStacks=0;s.BasicGcd=f.timing.GetValueOrDefault("Steel Fangs",2.1f);s.ReawakenDelayTimer=75;s.MaxRattling=3;s.TimelineAvailable=mode==ObservationMode.Oracle;s.SynchronizePartyBurst=true;s.TimelineEnabled=true;s.LookAheadSeconds=8;s.MaximumBurstHoldSeconds=30;s.OverlapWaitSeconds=6;
    if(mode==ObservationMode.Oracle) foreach(var group in f.windows.Where(w=>w.name!="Medicated").GroupBy(w=>w.name)) AddBuff(group.First());
   }
   void AddBuff(Window w){
@@ -106,7 +135,8 @@ static class Scenarios {
    $"{now:R}:{Boundary.CurrentTarget?.GameObjectId}:{s.Downtime:R}:{s.BMRDowntimeEndIn:R}:{s.FinalKillIn:R}:")
    +string.Join(",",DataCenter.AllHostileTargets.Select(b=>FormattableString.Invariant(
     $"{b.GameObjectId}/{b.TTK:R}/{b.Dying}/")+string.Join("/",b.Statuses.Select(x=>FormattableString.Invariant($"{x.Key}={x.Value:R}")))))
-   +":"+string.Join(",",s.Buffs.Select(b=>b.Name))+":"+string.Join(",",StatusHelper.Statuses.Select(x=>FormattableString.Invariant($"{x.Key}={x.Value:R}")));
+   +":"+string.Join(",",s.Buffs.Select(b=>b.Name))+":"+string.Join(",",StatusHelper.Statuses.Select(x=>FormattableString.Invariant($"{x.Key}={x.Value:R}")))
+   +(hp==null?"":":"+string.Join(",",hpEstimates.OrderBy(x=>x.Key).Select(x=>x.Key+"="+x.Value)));
   // First/last observed hits bound actor presence in the reduced input; these are not native spawn/despawn.
   // Read the latest reached targetability event, never a future player switch or future targetability.
   bool ObservedUp(Target meta){
@@ -114,19 +144,24 @@ static class Scenarios {
    return (last?.on??(meta.first<=now))&&now<=meta.end;
   }
   void Update(){
+   hp?.Advance(now);
    if(Free&&now>=tokenEnd){Free=false;TokenExpired++;}if(combo>0&&now>=comboEnd){combo=0;s.LastCombo=ActionID.None;CombosExpired++;}if(pending.Count>0&&now-lastAction>pendingDuration){FollowupsExpired+=pending.Count;pending.Clear();}if((hunterCoil||swiftCoil)&&now>dreadEnd){hunterCoil=swiftCoil=false;DreadExpired++;}if(Gen>0&&now>generationEnd){Gen=0;GenerationExpired++;}while(recharge.Count>0&&recharge[0]<=now){recharge.RemoveAt(0);}
    var selected=f.switches.LastOrDefault(x=>x.t<=now);var target=selected==null?null:targets[selected.target];var targetMeta=target==null?null:f.targets.First(x=>(ulong)x.id==target.GameObjectId);
    if(target!=null){var change=f.targetability.LastOrDefault(x=>x.target==(int)target.GameObjectId&&x.t<=now);if((change!=null&&!change.on)||now>targetMeta!.end)target=null;}
    Boundary.CurrentTarget=Boundary.HostileTarget=target;
-   if(mode==ObservationMode.Causal)
+   if(mode!=ObservationMode.Oracle)
     DataCenter.AllHostileTargets=f.targets.Where(ObservedUp).Select(meta=>targets[meta.id]).ToList();
    foreach(var b in targets.Values){var meta=f.targets.First(x=>(ulong)x.id==b.GameObjectId);
-    b.TTK=mode==ObservationMode.Oracle?Math.Max(0,meta.end-now):float.NaN;
-    b.Dying=(mode==ObservationMode.Oracle&&b.TTK<=10f)||f.hpDying.LastOrDefault(x=>(ulong)x.target==b.GameObjectId&&x.t<=now)?.dying==true;
+    HpEstimate? estimate=hp?.Estimate(meta.id);
+    if(estimate!=null) hpEstimates[meta.id]=estimate;
+    b.TTK=mode==ObservationMode.Oracle?Math.Max(0,meta.end-now):estimate?.Seconds??float.NaN;
+    // Observed-HP variant uses the native default dying threshold on the exogenous proxy.
+    // Other causal inputs/targetability remain unchanged; this is not damage feedback.
+    b.Dying=((mode==ObservationMode.Oracle||estimate?.Seconds!=null)&&b.TTK<=10f)||f.hpDying.LastOrDefault(x=>(ulong)x.target==b.GameObjectId&&x.t<=now)?.dying==true;
     b.Statuses.Clear();
    }
    // No roster snapshot in reduced fixtures: learn buff kinds as applications are reached.
-   if(mode==ObservationMode.Causal)
+   if(mode!=ObservationMode.Oracle)
     foreach(var w in f.windows.Where(w=>w.name!="Medicated"&&w.start<=now&&w.end>now).OrderBy(w=>w.start).ThenBy(w=>w.name)) AddBuff(w);
    StatusHelper.Statuses.Clear();for(int i=0;i<s.Buffs.Count;i++){var b=s.Buffs[i];foreach(var w in f.windows.Where(x=>x.name==b.Name&&x.start<=now&&x.end>now)){if(w.target==0)StatusHelper.Statuses[b.Ids[0]]=StatusRemaining(w);else targets[w.target].Statuses[b.Ids[0]]=StatusRemaining(w);}}
    foreach(var w in f.windows.Where(x=>x.name=="Medicated"&&x.start<=now&&x.end>now))StatusHelper.Statuses[StatusID.Medicated]=StatusRemaining(w);
@@ -159,6 +194,8 @@ static class Scenarios {
   }
   float CandidateFinal(){var value=s.GetType().GetProperty("CandidateFinalKillIn",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)?.GetValue(s);return value is float t && float.IsFinite(t)?t:-1;}
   void CastAction(ActionID id,bool weave){if(!Ready(id)){Illegal++;return;}if(weave)weavesUsed++;else weavesUsed=0;var name=Name(id);Rows.Add(new((float)Math.Round(now,3),name,Gauge,Coils,Free,s._activePartyBuffs,StatusHelper.PlayerHasStatus(true,StatusID.Medicated),s.ReadDecision().Reason,(int)(Boundary.CurrentTarget?.GameObjectId??0),hunterEnd>now,s.GetType().GetProperty("TimingChoice",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)?.GetValue(s)?.ToString()??"legacy",float.IsNaN(s.FinalKillIn)?-1:s.FinalKillIn,DataCenter.TerritoryID,Boundary.CurrentTarget?.BaseId??0,CandidateFinal()));lastAction=now;
+   if(hp!=null && Boundary.CurrentTarget is { } target && hpEstimates.TryGetValue((int)target.GameObjectId,out var estimate))
+    HpActions.Add(new((float)Math.Round(now,3),name,(int)target.GameObjectId,estimate));
    if(weave&&pending.Count>0&&pending.Peek()==id){pending.Dequeue();return;}
    switch(name){
     case "Serpent's Ire":ireLast=now;ireReady=now+120;Free=true;tokenEnd=now+30;GainCoil();break;
