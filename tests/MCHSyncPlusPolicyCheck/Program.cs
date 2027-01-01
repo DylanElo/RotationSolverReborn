@@ -1038,15 +1038,16 @@ Check("plan: early partial buff with downtime45 cannot steal known opening80", h
 	PlanDecide(80, buffs: true, allBuffs: false, downtimeIn: 45).Gate);
 Check("plan: unavoidable loss of flexible gauge is not needed before distant opening", spend,
 	PlanDecide(80, buffs: true, allBuffs: false, downtimeIn: 45).Plan);
-Check("plan: both recasts fit at earliest slide boundary", commit, PlanDecide(128, buffs: true).Gate);
-Check("plan: next window slide can open before a recovered cooldown", hold, PlanDecide(127.9f, buffs: true).Gate);
-Check("plan: longer Barrel recovery prevents extra Wildfire", hold, PlanDecide(128, buffs: true, barrelRecovery: 121).Gate);
-Check("plan: unknown Barrel recovery prevents extra Wildfire", hold, PlanDecide(140, buffs: true, barrelRecovery: float.NaN).Gate);
+Check("plan: both recasts fit arithmetically but paired optional burst must await receipt-bound ownership", hold, PlanDecide(128, buffs: true).Gate);
+Check("plan: qualifying arithmetic is reported separately from permission", "extra burst awaits dispatch-scoped recovery lease", PlanDecide(128, buffs: true).Reason);
+Check("plan: next window slide can open before a recovered cooldown", "early raid buffs; irreversible burst cannot recover for authored opening", PlanDecide(127.9f, buffs: true).Reason);
+Check("plan: longer Barrel recovery prevents optional pair proposal", "early raid buffs; irreversible burst cannot recover for authored opening", PlanDecide(128, buffs: true, barrelRecovery: 121).Reason);
+Check("plan: unknown Barrel recovery prevents optional pair proposal", "early raid buffs; irreversible burst cannot recover for authored opening", PlanDecide(140, buffs: true, barrelRecovery: float.NaN).Reason);
 Check("plan: unsynced/disabled Barrel is not an extra recovery constraint", commit, PlanDecide(128, buffs: true, barrelRecovery: 0).Gate);
 Check("plan: hidden next phase cannot establish spare burst", hold, PlanDecide(999, buffs: true, hidden: true, fullRemaining: 1000).Gate);
 Check("plan: hidden phase still honors explicit previous window grace", commit, PlanDecide(999, buffs: true, hidden: true, justAfter: true).Gate);
-Check("plan: extra burst partial buff waits for real overlap", hold, PlanDecide(140, buffs: true, allBuffs: false, secondsIn: 1).Gate);
-Check("plan: extra burst partial buff spends after real overlap wait", commit, PlanDecide(140, buffs: true, allBuffs: false, secondsIn: 6).Gate);
+Check("plan: single-action extra burst partial buff waits for real overlap", hold, PlanDecide(140, buffs: true, allBuffs: false, secondsIn: 1, barrelRecovery: 0).Gate);
+Check("plan: single-action extra burst partial buff spends after real overlap wait", commit, PlanDecide(140, buffs: true, allBuffs: false, secondsIn: 6, barrelRecovery: 0).Gate);
 var recoveryRecast = Method(planScheduler, "RecoveryRecast");
 Check("plan: ready original native action exposes recovery recast", 120f, recoveryRecast.Invoke(null, [true, true, 120f]));
 Check("plan: transformed/unready relevant action cannot expose recovery recast", float.NaN, recoveryRecast.Invoke(null, [true, false, 1f]));

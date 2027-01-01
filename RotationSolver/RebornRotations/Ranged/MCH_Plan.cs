@@ -308,7 +308,7 @@ internal static class MCHPlanScheduler
 	private static bool HasReportedOpening(MCHPlanSnapshot s)
 		=> s.WindowKind == MCHPlanWindowKind.Reported && float.IsFinite(s.WindowStartIn) && s.WindowStartIn < float.MaxValue;
 
-	private static bool CanRecoverForNextOpening(MCHPlanSnapshot s)
+	internal static bool HasExtraRecoveryArithmetic(MCHPlanSnapshot s)
 		=> HasReportedOpening(s)
 			&& s.WildfireRecovery is >= 0f and < float.MaxValue
 			&& s.BarrelRecovery is >= 0f and < float.MaxValue
@@ -341,7 +341,16 @@ internal static class MCHPlanScheduler
 			// unknown duration and distant early buffs do not establish that this is the same burst.
 			var fullOverlap = !nearOpening && reportedOpening && s.AllRaidBuffs
 				&& s.FullBuffRemaining is > 0f and < float.MaxValue && s.FullBuffRemaining > s.WindowStartIn;
-			var extraBurst = !nearOpening && !fullOverlap && !s.JustAfterWindow && CanRecoverForNextOpening(s);
+			var extraRecoveryFits = !nearOpening && !fullOverlap && !s.JustAfterWindow && HasExtraRecoveryArithmetic(s);
+			// Recovery arithmetic is not a paired dispatch. Once Barrel is pressed, the next selector
+			// frame must not guess that its unavailable charge belongs to a new optional burst.
+			// MchPlanRecoveryLease defines the receipt-bound continuation contract; native dispatch
+			// ownership/provenance is not yet supplied. Fail closed on optional paired entry.
+			var pairedExtra = extraRecoveryFits && s.WildfireRecovery > 0f && s.BarrelRecovery > 0f;
+			if (pairedExtra)
+				return new(MCHSyncPlusBurstGate.Hold, MCHSyncPlusResourcePlan.Spend,
+					"extra burst awaits dispatch-scoped recovery lease");
+			var extraBurst = extraRecoveryFits; // only one relevant irreversible action (e.g. unsynced Barrel)
 			if (!nearOpening && !fullOverlap && !s.JustAfterWindow && !extraBurst)
 				return new(MCHSyncPlusBurstGate.Hold, MCHSyncPlusResourcePlan.Spend,
 					reportedOpening ? "early raid buffs; irreversible burst cannot recover for authored opening" : "next authored opening is hidden");

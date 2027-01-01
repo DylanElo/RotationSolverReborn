@@ -202,15 +202,16 @@ static class Scenarios {
    var p=New(false,Burst(start));p.PartyBurstActive=p.FullPartyBurstActive=true;
    p.ShortestActivePartyBuffRemaining=remaining;return p;
   }
-  Check("reported opening after two recasts may admit extra burst",FullEarly(135).CommitAllowed());
+  Check("recovery arithmetic without causal dispatch ownership does not admit extra burst",!FullEarly(135).CommitAllowed());
+  Check("qualifying paired recovery explicitly waits for receipt-bound ownership",FullEarly(135).Probe().Reason=="extra burst awaits dispatch-scoped recovery lease");
   Check("earliest slide prevents extra burst when recasts recover too late",!FullEarly(125).CommitAllowed());
   var longBarrel=FullEarly(135);longBarrel.BarrelStabilizerPvE.Cooldown.RecastTimeOneChargeRaw=130;
-  Check("actual Barrel recovery is part of admission",!longBarrel.CommitAllowed());
+  Check("actual Barrel recovery prevents proposal",!longBarrel.CommitAllowed() && longBarrel.Probe().Reason!="extra burst awaits dispatch-scoped recovery lease");
   var detonator=FullEarly(135);detonator.WildfirePvE.OverrideAdjustedID=999;
   detonator.WildfirePvE.Cooldown.RecastTimeOneChargeRaw=1;
-  Check("adjusted Detonator recast is not Wildfire recovery",!detonator.CommitAllowed());
+  Check("adjusted Detonator recast is not Wildfire recovery",!detonator.CommitAllowed() && detonator.Probe().Reason!="extra burst awaits dispatch-scoped recovery lease");
   var barrelNotReady=FullEarly(135);barrelNotReady.BarrelStabilizerPvE.Cooldown.HasOneCharge=false;
-  Check("unready relevant Barrel cannot establish extra burst recovery",!barrelNotReady.CommitAllowed());
+  Check("unready relevant Barrel cannot establish extra burst recovery",!barrelNotReady.CommitAllowed() && barrelNotReady.Probe().Reason!="extra burst awaits dispatch-scoped recovery lease");
   var lowLevel=FullEarly(135);lowLevel.BarrelStabilizerPvE.EnoughLevel=false;lowLevel.BarrelStabilizerPvE.Cooldown.HasOneCharge=false;
   Check("unsynced Barrel is irrelevant to extra recovery",lowLevel.CommitAllowed());
   Check("actual full live buff overlap reaches opening",FullEarly(12,15).CommitAllowed());
