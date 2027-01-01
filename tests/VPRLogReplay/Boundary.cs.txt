@@ -32,7 +32,7 @@ static class StatusHelper {
  public static float PlayerStatusTime(bool own,params StatusID[] ids)=>ids.Select(i=>Statuses.GetValueOrDefault(i)).DefaultIfEmpty(0).Max();
  public static bool PlayerWillStatusEnd(float t,bool own,params StatusID[] ids)=>PlayerStatusTime(own,ids)<=t;
 }
-static class DataCenter {public static uint TerritoryID; public static List<IBattleChara> AllHostileTargets=new();}
+static class DataCenter {public static bool NonUtilityWeaveBlocked;public static uint TerritoryID; public static List<IBattleChara> AllHostileTargets=new();}
 static class Svc { public static Logger Log=new(); public class Logger {public void Info(string s){}} }
 class Trait {public bool EnoughLevel=true;}
 class Boundary {

@@ -324,10 +324,91 @@ public class VPR_Reborn : ViperRotation
 	#endregion
 
 	#region GCD Logic
+	private bool _followupHeldThisSelection;
+	private long _followupGcdBoundary = -1;
+	private double _followupDeadline = double.NaN;
+	private uint _followupAcceptedAction;
+
+	protected override void BeginGcdSelection()
+	{
+		base.BeginGcdSelection();
+		_followupHeldThisSelection = false;
+		var boundary = DataCenter.Weaves.GcdReceiptBoundary;
+		if (_followupGcdBoundary != boundary || NoAbilityReady || !DataCenter.InCombat || !DataCenter.State || !AbilityPrio2)
+		{
+			_followupGcdBoundary = boundary;
+			_followupDeadline = double.NaN;
+			_followupAcceptedAction = 0;
+		}
+		// Only actual native attempts are observations. Repeated CanUse or target changes
+		// are not attempts, and must not renew this lease.
+		if (DataCenter.Weaves.LastUseObservation is { } last && last.GcdBoundary == boundary
+			&& IsFollowupAction((ActionID)last.ActionId))
+		{
+			if (last.Accepted) _followupAcceptedAction = last.ActionId;
+		}
+	}
+
+	private static bool IsFollowupAction(ActionID action)
+		=> action is ActionID.DeathRattlePvE or ActionID.LastLashPvE
+			or ActionID.FirstLegacyPvE or ActionID.SecondLegacyPvE or ActionID.ThirdLegacyPvE or ActionID.FourthLegacyPvE
+			or ActionID.TwinfangBitePvE or ActionID.TwinbloodBitePvE or ActionID.TwinfangThreshPvE or ActionID.TwinbloodThreshPvE
+			or ActionID.UncoiledTwinfangPvE or ActionID.UncoiledTwinbloodPvE;
+
+	protected override bool TryRecoverVoluntaryGcdHold(IAction? selectedAbility, out IAction? gcd)
+	{
+		gcd = null;
+		if (!_followupHeldThisSelection || NoAbilityReady || !DataCenter.InCombat || !DataCenter.State || DataCenter.IsPvP
+			|| WaitingForActionUpdate || DataCenter.MergedStatus.HasFlag(AutoStatus.NoCasting))
+			return false;
+
+		var selected = selectedAbility?.AdjustedID ?? 0;
+		var blocked = selectedAbility != null && DataCenter.IsBlockedByWeaveLimit(selectedAbility);
+		var followup = selectedAbility != null && IsFollowupAction((ActionID)selected);
+		var awaiting = followup && DataCenter.Weaves.IsAwaitingReceipt(selected);
+		var alreadyAccepted = followup && (_followupAcceptedAction == selected
+			|| DataCenter.Weaves.HasConfirmedAfterCurrentGcd(selected));
+		// Do not preempt an actual command or duty ability with this job-specific recovery.
+		if (selectedAbility != null && !followup && !blocked)
+			return false;
+
+		var full = DataCenter.NonUtilityWeaveBlocked;
+		if (DataCenter.DefaultGCDRemain <= 0 && DataCenter.AllHostileTargets.Count > 0
+			&& double.IsNaN(_followupDeadline))
+		{
+			var observedGcd = DataCenter.DefaultGCDTotal;
+			// A single nominal weave (~0.6s) plus a short receipt/status margin.
+			// This is a strict overdue-GCD ceiling, not a latency guarantee.
+			_followupDeadline = DataCenter.WeaveObservationTime
+				+ (float.IsFinite(observedGcd) && observedGcd > 0 ? Math.Min(observedGcd, 0.9f) : 0);
+		}
+		var expired = DataCenter.WeaveObservationTime >= _followupDeadline;
+		// Preserve actual legal follow-ups within the bounded late-weave opportunity.
+		// A repeated unresolved native attempt cannot renew the deadline.
+		if (followup && !full && !blocked && !awaiting && !alreadyAccepted && !expired)
+			return false;
+
+		if (!full && !expired)
+			return blocked || awaiting || alreadyAccepted; // suppress duplicates, not the underlying receipt
+
+		// Only the VPR tail was voluntarily withheld. Restore GCD selection overrides
+		// without rescanning the actual ability or re-running the common GCD pipeline.
+		IBaseAction.ResetOverrides();
+		IBaseAction.IgnoreClipping = true;
+		if (SelectGcdWithoutPendingHold(out var candidate) && candidate != null
+			&& !DataCenter.IsBlockedByWeaveLimit(candidate))
+		{
+			gcd = candidate;
+			return true;
+		}
+		// No legal GCD (e.g. target loss or external hold). Never fabricate a GCD.
+		return blocked || awaiting || alreadyAccepted;
+	}
+
 	protected override bool GeneralGCD(out IAction? act)
 	{
-		if (AbilityPrio2 &&
-			!NoAbilityReady)
+		// A pending follow-up must not hold the next GCD if the shared budget cannot admit it.
+		if (AbilityPrio2 && !DataCenter.NonUtilityWeaveBlocked && !NoAbilityReady)
 		{
 			if ((UFGhosting || (!UFGhosting && NoAbilityReady)) && !HasHostilesInRange && TryUseUncoiledFury(out act))
 			{
@@ -339,9 +420,14 @@ public class VPR_Reborn : ViperRotation
 				return true;
 			}
 
+			_followupHeldThisSelection = true;
 			return base.GeneralGCD(out act);
 		}
+		return SelectGcdWithoutPendingHold(out act);
+	}
 
+	private bool SelectGcdWithoutPendingHold(out IAction? act)
+	{
 		////Reawaken Combo
 		if (OuroborosPvE.CanUse(out act))
 		{

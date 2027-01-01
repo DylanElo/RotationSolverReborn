@@ -10,6 +10,8 @@ internal sealed class WeaveBudget
 	private const int ReceiptLimit = 128;
 	private int _used;
 	private long _epoch;
+	private long _gcdReceiptBoundary;
+	private bool _currentGcdHasSequence;
 	private ushort _gcdSequence;
 	private readonly record struct Pending(uint ActionId, ushort Sequence, double? UnsequencedEffectAt = null, ulong UnsequencedTarget = 0);
 	private readonly List<Pending> _pending = [];
@@ -22,6 +24,16 @@ internal sealed class WeaveBudget
 	internal bool Exhausted => _used >= 2;
 	internal int Used => _used;
 	internal long Epoch => _epoch;
+	// Unlike Epoch, this does not advance on native idle recovery.
+	internal long GcdReceiptBoundary => _gcdReceiptBoundary;
+	internal readonly record struct UseObservation(uint ActionId, long GcdBoundary, bool Accepted);
+	internal UseObservation? LastUseObservation { get; private set; }
+	internal bool IsAwaitingReceipt(uint actionId) => _pending.Exists(p => p.ActionId == actionId);
+	// A confirmed same-ID follow-up after the real native GCD is stronger than a stale raw gauge.
+	// Zero/unsequenced GCDs cannot establish this serial ordering.
+	internal bool HasConfirmedAfterCurrentGcd(uint actionId)
+		=> _currentGcdHasSequence && TryGetLatestReceipt(actionId, out var seq, out var r)
+			&& r.Confirmed && !r.IsGcd && After(seq, _gcdSequence);
 	internal bool TryGetReceipt(ushort sequence, out Receipt receipt) => _receipts.TryGetValue(sequence, out receipt);
 	// Observed identity wins for confirmed actions. Use raw request identity for pending actions:
 	// a native adjusted ID read after UseAction may already have transformed (Wildfire/Detonator).
@@ -62,9 +74,12 @@ internal sealed class WeaveBudget
 		_used++;
 		IsRsrRequest = true;
 		_rsrRequestActionId = actionId;
+		var gcdBoundary = _gcdReceiptBoundary;
 		try
 		{
-			if (use())
+			var accepted = use();
+			LastUseObservation = new(actionId, gcdBoundary, accepted);
+			if (accepted)
 			{
 				_lastAbilityAt = Math.Max(_lastAbilityAt, now);
 				return true;
@@ -182,6 +197,8 @@ internal sealed class WeaveBudget
 
 		if (isGcd)
 		{
+			_gcdReceiptBoundary++;
+			_currentGcdHasSequence = sourceSequence != 0;
 			var oldEpoch = _epoch++;
 			// A delayed GCD callback must preserve any already observed later native weaves.
 			var later = new HashSet<ushort>();
@@ -312,6 +329,9 @@ internal sealed class WeaveBudget
 	{
 		_used = 0;
 		_epoch++;
+		_gcdReceiptBoundary++;
+		LastUseObservation = null;
+		_currentGcdHasSequence = false;
 		_gcdSequence = 0;
 		_pending.Clear();
 		_recentEffects.Clear();

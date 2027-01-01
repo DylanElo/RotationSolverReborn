@@ -242,7 +242,27 @@ var invocation = rotation.BaseType!.GetMethod("TryInvoke", BindingFlags.Instance
 var invocationCalls = Calls(invocation).ToList();
 Check("native invocation observes before preview", true, invocationCalls.IndexOf("UpdateInfo") >= 0 && invocationCalls.IndexOf("UpdateInfo") < invocationCalls.IndexOf("UpdatePreview"));
 var baseRotation = rotation.BaseType!;
-var gcdCalls = Calls(baseRotation.GetMethod("GeneralGCD", BindingFlags.Instance | BindingFlags.NonPublic)!);
+var baseGcdCalls = Calls(baseRotation.GetMethod("GeneralGCD", BindingFlags.Instance | BindingFlags.NonPublic)!);
+var tail = baseRotation.GetMethod("SelectGcdWithoutPendingHold", BindingFlags.Instance | BindingFlags.NonPublic)!;
+var recovery = baseRotation.GetMethod("TryRecoverVoluntaryGcdHold", BindingFlags.Instance | BindingFlags.NonPublic)!;
+var recoveryCalls = Calls(recovery);
+var beginSelection = baseRotation.GetMethod("BeginGcdSelection", BindingFlags.Instance | BindingFlags.NonPublic)!;
+var coreSelectionCalls = Calls(invocation.DeclaringType!.GetMethod("Invoke", BindingFlags.Instance | BindingFlags.NonPublic)!);
+Check("both normal and recovery paths call the same Viper GCD tail exactly once", true,
+    baseGcdCalls.Count(n => n == tail.Name) == 1 && recoveryCalls.Count(n => n == tail.Name) == 1);
+Check("recovery and begin-selection hooks really override shared native invocation hooks", true,
+    recovery.DeclaringType == baseRotation && recovery.GetBaseDefinition().DeclaringType == invocation.DeclaringType
+    && beginSelection.DeclaringType == baseRotation && beginSelection.GetBaseDefinition().DeclaringType == invocation.DeclaringType);
+Check("native core invokes each opted-in recovery hook exactly once", true,
+    coreSelectionCalls.Count(n => n == beginSelection.Name) == 1 && coreSelectionCalls.Count(n => n == recovery.Name) == 1);
+Check("recovery retains native shared budget and pending receipt admission", true,
+    recoveryCalls.Count(n => n == "IsBlockedByWeaveLimit") >= 2
+    && recoveryCalls.Contains("IsAwaitingReceipt") && recoveryCalls.Contains("HasConfirmedAfterCurrentGcd"));
+Check("recovery does not directly probe an ability, dispatch or clear accounting", false,
+    recoveryCalls.Any(n => n is "CanUse" or "Ability" or "EmergencyAbility" or "Use" or "TryUse" or "TryUseWithinWeaveLimit" or "Record" or "Reset"));
+// The original call-count assertions below cover the reachable normal GCD path,
+// which now consists of the original wrapper plus its single factored tail.
+var gcdCalls = baseGcdCalls.Concat(Calls(tail)).ToList();
 
 Check("base Reawaken consults candidate hook", true, gcdCalls.Contains("TryUseReawaken"));
 Check("base Fury consults candidate hook on every candidate path", true, gcdCalls.Count(n => n == "TryUseUncoiledFury") >= 6);
