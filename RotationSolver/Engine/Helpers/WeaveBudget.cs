@@ -144,8 +144,9 @@ internal sealed class WeaveBudget
 		{
 			var oldEpoch = _epoch++;
 			// A delayed GCD callback must preserve any already observed later native weaves.
-			var later = _receipts.Where(p => p.Value.Epoch == oldEpoch && !p.Value.IsGcd
-				&& After(p.Key, sourceSequence)).Select(p => p.Key).ToHashSet();
+			var later = new HashSet<ushort>();
+			foreach (var p in _receipts)
+				if (p.Value.Epoch == oldEpoch && !p.Value.IsGcd && After(p.Key, sourceSequence)) later.Add(p.Key);
 			foreach (var sequence in later)
 				_receipts[sequence] = _receipts[sequence] with { Epoch = _epoch };
 			_pending.RemoveAll(p => !later.Contains(p.Sequence));

@@ -44,16 +44,25 @@ internal sealed class OwnedCommandQueue<TAction, TTarget>
 	internal Entry? Peek(double now)
 	{
 		_entries.RemoveAll(e => e.Deadline < now);
-		var explicitIds = _entries.Where(e => e.PlanActionId == null).Select(e => e.ActionId).ToHashSet();
-		return _entries.Where(e => e.PlanActionId == null || !explicitIds.Contains(e.ActionId))
-			.OrderBy(e => e.Deadline).FirstOrDefault();
+		Entry? best = null;
+		foreach (var entry in _entries)
+		{
+			if (entry.PlanActionId != null && _entries.Exists(e => e.PlanActionId == null && e.ActionId == entry.ActionId)) continue;
+			if (best == null || entry.Deadline < best.Deadline) best = entry;
+		}
+		return best;
 	}
 
 	internal TTarget? GetTarget(uint actionId, double now)
 	{
-		var entry = _entries.Where(e => e.ActionId == actionId && e.Deadline >= now)
-			.OrderBy(e => e.PlanActionId != null).ThenBy(e => e.Deadline).FirstOrDefault();
-		return entry == null ? default : entry.Target;
+		Entry? best = null;
+		foreach (var entry in _entries)
+		{
+			if (entry.ActionId != actionId || entry.Deadline < now) continue;
+			if (best == null || (entry.PlanActionId == null && best.PlanActionId != null) ||
+				((entry.PlanActionId == null) == (best.PlanActionId == null) && entry.Deadline < best.Deadline)) best = entry;
+		}
+		return best == null ? default : best.Target;
 	}
 
 	internal void Remove(Entry entry) => _entries.Remove(entry);
