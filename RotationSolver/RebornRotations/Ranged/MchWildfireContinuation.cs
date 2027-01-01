@@ -25,6 +25,24 @@ internal sealed class MchWildfireContinuation
 	internal const double HandoffGrace = 1.5;
 	private (ushort Sequence, double At) _abandoned;
 
+	private static bool Known(ulong id) => id is not (0 or 0xE0000000);
+
+	// Only this explicit game-frame observation may latch abandonment. Candidate probes and
+	// diagnostic reads never write it. Temporary missing/ambiguous target and cooldown views
+	// suspend the handoff but do not destroy it.
+	internal void Observe(WeaveBudget? budget, double now, uint wildfireId, bool sessionActive, ulong concreteHostile, bool liveTargetPayload,
+		Func<uint, double, bool> rejectedSince)
+	{
+		if (budget == null || !budget.TryGetLatestReceipt(wildfireId, out var sequence, out var wf)
+			|| wf.RequestObservedAt is not double at || !double.IsFinite(at) || now < at || now - at > HandoffGrace)
+			return;
+		var changedActor = Known(concreteHostile) &&
+			(Known(wf.RequestedTarget) && wf.RequestedTarget != concreteHostile ||
+			wf.Confirmed && Known(wf.ObservedTarget) && wf.ObservedTarget != concreteHostile);
+		if (!sessionActive || changedActor || !wf.Confirmed && (rejectedSince(wildfireId, at) || !liveTargetPayload && now - at > RequestGrace))
+			_abandoned = (sequence, at);
+	}
+
 	internal Stage Read(WeaveBudget? budget, double now, uint wildfireId, uint hyperchargeId, uint detonatorId,
 		bool active, ulong currentHostile, bool fullMetal, bool overheated, bool canPayHypercharge,
 		bool hyperchargeReady, bool liveTargetPayload,
@@ -40,26 +58,19 @@ internal sealed class MchWildfireContinuation
 
 		var key = (sequence, at);
 		if (_abandoned == key) return Stage.Abandoned;
-		Stage Abandon()
-		{
-			_abandoned = key;
-			return Stage.Abandoned;
-		}
-
 		// Reject a target swap, disappearance, death or contradictory request/effect identities.
 		// 0 and E0000000 are unspecified wire targets, not hostile actor identities.
-		static bool Known(ulong id) => id is not (0 or 0xE0000000);
 		if (!active || !Known(currentHostile) || overheated)
-			return Abandon();
+			return Stage.Abandoned;
 		if (Known(wf.RequestedTarget) && wf.RequestedTarget != currentHostile)
-			return Abandon();
+			return Stage.Abandoned;
 		if (wf.Confirmed && Known(wf.ObservedTarget) && wf.ObservedTarget != currentHostile)
-			return Abandon();
+			return Stage.Abandoned;
 		if (!Known(wf.RequestedTarget) && !(wf.Confirmed && Known(wf.ObservedTarget)))
 			return Stage.None;
 		if (budget.TryGetLatestReceipt(detonatorId, out var detonatorSequence, out var det)
 			&& Later(detonatorSequence, sequence) && det.Confirmed)
-			return Abandon();
+			return Stage.Abandoned;
 
 		// A new Hypercharge request owns its own observation gap. Never recommend a duplicate
 		// from a still-stale Heat/Overheat view; if it was rejected, yield to ordinary live policy.
@@ -67,21 +78,22 @@ internal sealed class MchWildfireContinuation
 			&& Later(hcSequence, sequence)
 			&& (hc.RequestObservedAt ?? hc.EffectObservedAt) is double hcAt && hcAt >= at)
 		{
-			if (!hc.Confirmed && rejectedSince(hyperchargeId, hcAt)) return Abandon();
+			if (!hc.Confirmed && rejectedSince(hyperchargeId, hcAt)) return Stage.Abandoned;
 			return Stage.AwaitingHypercharge;
 		}
 
-		if (!canPayHypercharge || !hyperchargeReady) return Abandon();
+		if (!canPayHypercharge || !hyperchargeReady) return Stage.Abandoned;
 
 		if (!wf.Confirmed)
 		{
-			if (rejectedSince(wildfireId, at)) return Abandon();
+			if (rejectedSince(wildfireId, at)) return Stage.Abandoned;
 			// If the effect callback is missing but the actual victim carries our active
 			// Wildfire, preserve the ordinary status-based continuation without claiming
 			// that the request receipt confirmed or any weaponskill was credited.
 			if (!liveTargetPayload)
-				return now - at > RequestGrace ? Abandon() : Stage.AwaitingEffect;
+				return now - at > RequestGrace ? Stage.Abandoned : Stage.AwaitingEffect;
 		}
+		if (wf.EffectObservedAt is double effect && effect - at > RequestGrace) return Stage.Abandoned;
 		return wf.EffectObservedAt.HasValue || liveTargetPayload
 			? fullMetal ? Stage.FullMetalFirst : Stage.HyperchargeNext
 			: Stage.None;

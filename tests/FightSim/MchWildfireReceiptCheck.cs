@@ -60,6 +60,14 @@ internal static class MchWildfireReceiptCheck
         if (!MCH_Reborn.HyperchargePvE.CanUse(out _, skipTTKCheck:true)) throw new Exception("HC fixture not ready");
         // The fake boundary models BMR's required weave hold rather than executing BMR or native IPC.
         DataCenter.WeaveSlotsSpent = blocked;
+        if (confirmed && !fullMetal && !blocked)
+        {
+            var reserved = typeof(MCH_SyncPlus).GetProperty("ReserveWildfireReceiptWeave", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            Game.CurrentTargetOverride = Game.Player;
+            Require(!(bool)reserved.GetValue(rotation)!, "friendly/current mismatch cannot infer hostile receipt victim");
+            Game.CurrentTargetOverride = null;
+            Require((bool)reserved.GetValue(rotation)!, "preview's temporary ambiguous target must not latch abandonment");
+        }
         var selected = rotation.NextAbility(drill);
         var label = $"t+.511 seq3039 FMF-held={fullMetal} effect={confirmed} utility-hold={blocked}";
         if (!fullMetal && confirmed && !blocked)
@@ -116,6 +124,9 @@ internal static class MchWildfireReceiptCheck
             bool overheat = false, bool pay = true, bool ready = true, bool visible = false) =>
                 tx.Read(b, start + offset, wf, hc, det, active, target, metal, overheat, pay, ready, visible,
                     (id, since) => rejected.TryGetValue(id, out var at) && at >= since);
+        void Observe(double offset, ulong target = victim, bool active = true, bool visible = false) =>
+            tx.Observe(b, start + offset, wf, active, target, visible,
+                (id, since) => rejected.TryGetValue(id, out var at) && at >= since);
         void Reset()
         {
             b = new();
@@ -125,7 +136,7 @@ internal static class MchWildfireReceiptCheck
         void Request(ulong target = victim)
         {
             // Raw ID survives even if post-use adjustment already reports Detonator.
-            b.RecordRequest(det, 3039, start, target, rawRequestedId: wf);
+            b.TryUse(true, false, false, wf, () => { b.RecordRequest(det, 3039, start, target, rawRequestedId: wf); return true; }, now:start);
         }
         void Effect(ulong target = victim) => b.Record(false, wf, 3039, 3039, start + .271, target);
 
@@ -136,8 +147,13 @@ internal static class MchWildfireReceiptCheck
         Request();
         Require(Read(.1) == AwaitingEffect, "raw accepted request, no effect");
         Require(Read(.511) == AwaitingEffect, "no speculative HC on unconfirmed accepted request");
+        b.Record(false, wf, 55, 0, start+.6, victim);
+        Require(Read(.7) == AwaitingEffect, "unsequenced inferred receipt does not prove effect");
+        Require(b.TryGetReceipt(3039, out var inferred) && !inferred.Confirmed && inferred.UnsequencedEffectAt.HasValue,
+            "inferred effect recorded separately");
         Require(Read(.895, visible:true) == HyperchargeNext, "verified live victim status preserves legacy continuation if effect callback is missing");
         Require(Read(1.1) == Abandoned, "missing effect timeout");
+        Observe(1.1);
         Effect();
         Require(Read(1.2) == Abandoned, "late confirmation cannot resurrect abandoned reservation");
         Require(Read(1.6) == MchWildfireContinuation.Stage.None, "after deadline ordinary policy owns action");
@@ -150,7 +166,13 @@ internal static class MchWildfireReceiptCheck
         b.Record(false, wf, 44, 3039, start + .49, victim);
         Require(b.TryGetReceipt(3039, out var receipt) && receipt.RequestObservedAt == start && receipt.EffectObservedAt == start + .271,
             "duplicate callbacks do not extend deadline");
-        Require(Read(.511, target:victim+1) == Abandoned, "target switch releases reservation");
+        Require(Read(.511, target:0) == Abandoned, "temporary unresolved target cannot reserve");
+        Require(Read(.511, ready:false) == Abandoned, "preview with temporarily unavailable cooldown cannot reserve");
+        Require(Read(.511) == HyperchargeNext, "read-only candidate/diagnostic probes cannot latch abandonment");
+        Observe(.511, target:0);
+        Require(Read(.511) == HyperchargeNext, "authoritative unresolved target is neutral");
+        Observe(.511, target:victim+1);
+        Require(Read(.511, target:victim+1) == Abandoned, "observed target switch releases reservation");
         Require(Read(.6) == Abandoned, "switching back does not resurrect reservation");
         Reset();
         Request(); Effect(victim+1);
@@ -168,7 +190,8 @@ internal static class MchWildfireReceiptCheck
         Reset();
         Request(); Effect(); rejected[wf] = start - .01;
         Require(Read(.511) == HyperchargeNext, "old rejection does not close new request");
-        Require(Read(.511, active:false) == Abandoned, "death, combat end or imminent forced downtime cancels reservation");
+        Require(Read(.511, active:false) == Abandoned, "inactive or imminent forced downtime cancels reservation");
+        Observe(.511, active:false);
         Require(Read(.6) == Abandoned, "no revival of abandoned reservation after raise/return");
         b.Reset();
         Require(Read(.7) == MchWildfireContinuation.Stage.None, "wipe or territory budget reset clears receipt");
@@ -198,7 +221,7 @@ internal static class MchWildfireReceiptCheck
         // Same source sequence effect arrives before the request observer, using known resolved target.
         Effect();
         Require(Read(.3) == MchWildfireContinuation.Stage.None, "effect-only is not promoted as an accepted-request transaction");
-        Request();
+        b.RecordRequest(det, 3039, start, victim, rawRequestedId:wf);
         Require(Read(.511) == HyperchargeNext, "matching later accepted request completes receipt");
         Reset();
         b.RecordRequest(wf, ushort.MaxValue, start, victim, wf);

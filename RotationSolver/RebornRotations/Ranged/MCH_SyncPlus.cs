@@ -937,15 +937,44 @@ public partial class MCH_SyncPlus : MCH_Reborn
 
 	private readonly MchWildfireContinuation _wildfireContinuation = new();
 
+	// Both target views must agree, or the current hostile must be the only resolved view.
+	// Never substitute QueenTarget's fallback actor for the actual Wildfire victim.
+	private static IBattleChara? WildfireReceiptTarget
+	{
+		get
+		{
+			var current = CurrentTarget;
+			var hostile = HostileTarget;
+			return current is { IsTargetable: true } && ContainsHostileId(current.GameObjectId)
+				&& (hostile == null || hostile.GameObjectId == current.GameObjectId) ? current : null;
+		}
+	}
+
+	private static bool ReceiptTargetHasWildfire(IBattleChara? target)
+		=> HasWildfire && target?.HasStatus(true, StatusID.Wildfire, StatusID.Wildfire_1323) == true;
+
+	protected override void OnFrameUpdate()
+	{
+		base.OnFrameUpdate();
+		var target = WildfireReceiptTarget;
+		_wildfireContinuation.Observe(DataCenter.Weaves, DataCenter.WeaveObservationTime,
+			(uint)ActionID.WildfirePvE, InCombat && !IsDead && WildfirePvE.EnoughLevel,
+			target?.GameObjectId ?? 0, ReceiptTargetHasWildfire(target), DataCenter.WasActionRejectedSince);
+	}
+
 	private MchWildfireContinuation.Stage WildfireHandoff
-		=> _wildfireContinuation.Read(DataCenter.Weaves, DataCenter.WeaveObservationTime,
-			(uint)ActionID.WildfirePvE, (uint)ActionID.HyperchargePvE, (uint)ActionID.DetonatorPvE,
-			InCombat && !IsDead && WildfirePvE.EnoughLevel && !DowntimeWithin(1f), QueenTarget?.GameObjectId ?? 0,
-			HasFullMetalMachinist && FullMetalFieldPvE.EnoughLevel && FullMetalFieldPvE.IsEnabled,
-			IsOverheated, HasHeatForHypercharge && HyperchargePvE.EnoughLevel && HyperchargePvE.IsEnabled,
-			HyperchargePvE.Cooldown.HasOneCharge,
-			HasWildfire && QueenTarget?.HasStatus(true, StatusID.Wildfire, StatusID.Wildfire_1323) == true,
-			DataCenter.WasActionRejectedSince);
+	{
+		get
+		{
+			var target = WildfireReceiptTarget;
+			return _wildfireContinuation.Read(DataCenter.Weaves, DataCenter.WeaveObservationTime,
+				(uint)ActionID.WildfirePvE, (uint)ActionID.HyperchargePvE, (uint)ActionID.DetonatorPvE,
+				InCombat && !IsDead && WildfirePvE.EnoughLevel && !DowntimeWithin(1f), target?.GameObjectId ?? 0,
+				HasFullMetalMachinist && FullMetalFieldPvE.EnoughLevel && FullMetalFieldPvE.IsEnabled,
+				IsOverheated, HasHeatForHypercharge && HyperchargePvE.EnoughLevel && HyperchargePvE.IsEnabled,
+				HyperchargePvE.Cooldown.HasOneCharge, ReceiptTargetHasWildfire(target), DataCenter.WasActionRejectedSince);
+		}
+	}
 
 	private bool PostFullMetalWildfirePayloadPending
 		=> WildfireHandoff switch

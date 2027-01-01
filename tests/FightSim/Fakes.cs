@@ -791,6 +791,7 @@ namespace RotationSolver.Rotations
 		public virtual void DisplayRotationStatus() { }
 		protected virtual bool GeneralAbility(IAction nextGCD, out IAction? act) { act = null; return false; }
 		protected virtual bool AttackAbility(IAction nextGCD, out IAction? act) { act = null; return false; }
+		protected virtual void OnFrameUpdate() { }
 		protected virtual bool EmergencyGCD(IAction? nextGCD, out IAction? act) { act = null; return false; }
 		protected virtual bool GeneralGCD(out IAction? act) { act = null; return false; }
 
