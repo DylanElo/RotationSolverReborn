@@ -98,16 +98,36 @@ def analyse_outcomes(events, duration, player_id, pet_ids=None, availability=Non
         died = player_death(start, natural)
         hits = distinct_hits([e for e in damage if _name(e) in GCD and not e.get("tick")
                               and _target(e) == carrier and start <= e["timestamp"] <= end])
-        stacks = [e.get("stack") for e in events if _name(e) == "Wildfire" and
-                  e.get("type") in ("applybuffstack", "applydebuffstack", "removedebuff") and
-                  e.get("sourceID") == player_id and
-                  (_target(e) == carrier or e.get("targetID") == player_id) and
-                  start <= e["timestamp"] <= end + .2 and isinstance(e.get("stack"), (int, float))]
-        count = int(max(stacks)) if stacks else len(hits) if available.get("damage") else None
+        # Intermediate stack records are lower bounds, not final server credit.
+        stack_events = [e for e in events if _name(e) == "Wildfire" and
+                        e.get("type") in ("applybuffstack", "applydebuffstack", "removedebuff") and
+                        e.get("sourceID") == player_id and
+                        (_target(e) == carrier or e.get("targetID") == player_id) and
+                        start <= e["timestamp"] <= end + .2 and
+                        isinstance(e.get("stack"), (int, float)) and 1 <= e["stack"] <= 6]
+        intermediate = [int(e["stack"]) for e in stack_events if e["type"] != "removedebuff"]
+        terminal = {int(e["stack"]) for e in stack_events
+                    if e["type"] == "removedebuff" and _target(e) == carrier}
+        lower_bound = max(intermediate, default=None)
+        terminal_count = next(iter(terminal)) if len(terminal) == 1 else None
+        conflicting = len(terminal) > 1 or (terminal_count is not None and lower_bound is not None
+                                           and lower_bound > terminal_count)
+        if conflicting:
+            count, evidence = None, "conflicting_status_credit"
+        elif terminal_count is not None:
+            count, evidence = terminal_count, "terminal_status_credit"
+        elif lower_bound == 6:
+            count, evidence = 6, "observed_maximum_status_credit"
+        elif available.get("damage"):
+            count = max(len(hits), lower_bound or 0)
+            evidence = "landed_damage_reconstruction" if len(hits) >= (lower_bound or 0) else "status_lower_bound"
+        else:
+            count, evidence = lower_bound, "status_lower_bound" if lower_bound is not None else "unavailable"
+
         unresolved = [e for e in unconfirmed if _name(e) in GCD and _target(e) == carrier
                       and start <= e["timestamp"] <= end]
         censored = "pull ended" if duration < natural - .2 else "target died" if target_death is not None else "player died" if died is not None else None
-        if count is None or not available.get("damage") or (unresolved and not stacks and count < 6):
+        if count is None or not available.get("damage") or (count < 6 and terminal_count is None and (unresolved or evidence == "status_lower_bound")):
             outcome = "unknown"
         elif det:
             outcome = "complete" if count >= 6 else "partial"
@@ -119,7 +139,9 @@ def analyse_outcomes(events, duration, player_id, pet_ids=None, availability=Non
             outcome = "no_detonation_observed"
         result["wildfires"].append({"t": t, "start": start, "end": end,
             "target_id": carrier[0], "target_instance": carrier[1], "hits": count,
-            "ideal_hits": 6, "evidence": "status_stacks" if stacks else "landed_damage_reconstruction" if available.get("damage") else "unavailable",
+            "ideal_hits": 6, "evidence": evidence,
+            "terminal_stack_count": terminal_count, "status_stack_lower_bound": lower_bound,
+            "landed_hits": len(hits),
             "timing_evidence": "status" if applied else "cast_estimate",
             "damage": det["amount"] if det else 0 if available.get("damage") else None,
             "outcome": outcome, "censored_reason": censored, "early_detonator": early is not None,

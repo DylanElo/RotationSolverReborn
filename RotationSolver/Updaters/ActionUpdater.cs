@@ -115,6 +115,7 @@ internal static class ActionUpdater
 			{
 				NextAction = newAction;
 				NextGCDAction = gcdAction as IBaseAction;
+				if (newAction != null) DataCenter.MarkBmrCommandSelection(newAction);
 				return;
 			}
 

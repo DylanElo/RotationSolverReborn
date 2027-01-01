@@ -2,16 +2,30 @@ namespace RotationSolver.Engine.Helpers;
 
 internal sealed class WeaveBudget
 {
+	// Native sequence identifies a receipt even if the effect reports a different action ID.
+	// An epoch is a local accounting window, not a prediction of server action completion.
+	internal readonly record struct Receipt(uint RequestedId, uint ObservedId, long Epoch, bool Confirmed, bool IsGcd,
+		double? RequestObservedAt = null, double? EffectObservedAt = null, ulong RequestedTarget = 0, ulong ObservedTarget = 0,
+		double? UnsequencedEffectAt = null, ulong UnsequencedTarget = 0);
+	private const int ReceiptLimit = 128;
 	private int _used;
-	private readonly List<(uint ActionId, ushort Sequence)> _pending = [];
+	private long _epoch;
+	private ushort _gcdSequence;
+	private readonly record struct Pending(uint ActionId, ushort Sequence, double? UnsequencedEffectAt = null, ulong UnsequencedTarget = 0);
+	private readonly List<Pending> _pending = [];
 	private readonly Queue<uint> _recentEffects = new();
-	private readonly Queue<ushort> _recentRequests = new();
+	private readonly Queue<ushort> _receiptOrder = new();
+	private readonly Dictionary<ushort, Receipt> _receipts = new();
 	private double _lastGcdAt = double.NegativeInfinity;
 	private double _lastAbilityAt = double.NegativeInfinity;
 	private double _noGcdSince = double.NaN;
 	internal bool Exhausted => _used >= 2;
 	internal int Used => _used;
+	internal long Epoch => _epoch;
+	internal bool TryGetReceipt(ushort sequence, out Receipt receipt) => _receipts.TryGetValue(sequence, out receipt);
 	internal bool IsRsrRequest { get; private set; }
+	internal readonly record struct UnsequencedObservation(uint ActionId, ulong Target, ushort InferredSequence, string Disposition, double At);
+	internal UnsequencedObservation? LastUnsequenced { get; private set; }
 
 	internal bool ShouldBlock(bool isGcd, bool exempt, int reservedSlots = 0, bool reservedUtility = false)
 		=> !isGcd && !exempt && (Exhausted || (!reservedUtility && _used + reservedSlots >= 2));
@@ -23,8 +37,8 @@ internal sealed class WeaveBudget
 		if (ShouldBlock(isGcd, exempt, reservedSlots, reservedUtility)
 			|| _pending.Exists(p => p.ActionId == actionId)) return false;
 
-		// Accepted requests spend a slot before their effects arrive, including queued requests.
-		_pending.Add((actionId, 0));
+		// The native return alone is provisional; the sequence callback promotes it.
+		_pending.Add(new(actionId, 0));
 		_used++;
 		IsRsrRequest = true;
 		try
@@ -37,88 +51,223 @@ internal sealed class WeaveBudget
 		}
 		catch
 		{
-			CancelRequest(actionId);
+			CancelProvisional(actionId);
 			throw;
 		}
 		finally { IsRsrRequest = false; }
-		CancelRequest(actionId);
+		CancelProvisional(actionId);
 		return false;
 	}
 
-	private void CancelRequest(uint actionId)
+	private void CancelProvisional(uint actionId)
 	{
-		var index = _pending.FindIndex(p => p.ActionId == actionId);
+		var index = _pending.FindIndex(p => p.ActionId == actionId && p.Sequence == 0);
 		if (index >= 0)
 		{
+			var observed = _pending[index].UnsequencedEffectAt.HasValue;
 			_pending.RemoveAt(index);
-			_used--;
+			if (!observed) _used--;
 		}
 	}
 
-	internal bool RecordRequest(uint actionId, ushort sequence, double now = 0)
+	// Serial-number comparison handles the native ushort wrap; zero means unavailable.
+	private static bool After(ushort candidate, ushort anchor)
+		=> candidate != 0 && anchor != 0 && (ushort)(candidate - anchor) is > 0 and < 32768;
+
+	private bool BeforeCurrentGcd(ushort sequence)
+		=> sequence != 0 && _gcdSequence != 0 && !After(sequence, _gcdSequence);
+
+	private void StoreReceipt(ushort sequence, Receipt receipt)
 	{
-		if (!RememberRequest(sequence)) return false;
+		if (sequence == 0) return;
+		if (!_receipts.ContainsKey(sequence))
+		{
+			_receiptOrder.Enqueue(sequence);
+			if (_receiptOrder.Count > ReceiptLimit) _receipts.Remove(_receiptOrder.Dequeue());
+		}
+		_receipts[sequence] = receipt;
+	}
+
+	internal bool RecordRequest(uint actionId, ushort sequence, double now = 0, ulong target = 0)
+	{
+		if (sequence == 0) return false;
+		if (_receipts.TryGetValue(sequence, out var prior))
+		{
+			if (!prior.RequestObservedAt.HasValue)
+				StoreReceipt(sequence, prior with { RequestedId = actionId, RequestObservedAt = now, RequestedTarget = target });
+			return false;
+		}
+		if (BeforeCurrentGcd(sequence))
+		{
+			StoreReceipt(sequence, new(actionId, 0, -1, false, false, RequestObservedAt: now, RequestedTarget: target));
+			return true;
+		}
+		StoreReceipt(sequence, new(actionId, 0, _epoch, false, false, RequestObservedAt: now, RequestedTarget: target));
 		_lastAbilityAt = Math.Max(_lastAbilityAt, now);
 		var reserved = _pending.FindIndex(p => p.ActionId == actionId && p.Sequence == 0);
-		if (reserved >= 0) _pending[reserved] = (actionId, sequence);
+		if (reserved >= 0)
+		{
+			var provisional = _pending[reserved];
+			if (provisional.UnsequencedEffectAt.HasValue)
+			{
+				StoreReceipt(sequence, _receipts[sequence] with { UnsequencedEffectAt = provisional.UnsequencedEffectAt, UnsequencedTarget = provisional.UnsequencedTarget });
+				_pending.RemoveAt(reserved);
+			}
+			else _pending[reserved] = new(actionId, sequence);
+		}
 		else
 		{
-			_pending.Add((actionId, sequence));
+			_pending.Add(new(actionId, sequence));
 			_used++;
 		}
 		return true;
 	}
 
-	private bool RememberRequest(ushort sequence)
+	// GCD acceptance is evidence, not permission to reopen the window. Only its effect opens it.
+	internal bool ObserveGcdRequest(uint actionId, ushort sequence, double now, ulong target)
 	{
-		if (sequence == 0 || _recentRequests.Contains(sequence)) return false;
-		_recentRequests.Enqueue(sequence);
-		if (_recentRequests.Count > 64) _recentRequests.Dequeue();
+		if (sequence == 0) return false;
+		if (_receipts.TryGetValue(sequence, out var prior))
+		{
+			if (!prior.RequestObservedAt.HasValue)
+				StoreReceipt(sequence, prior with { RequestedId = actionId, RequestObservedAt = now, RequestedTarget = target });
+			return false;
+		}
+		StoreReceipt(sequence, new(actionId, 0, BeforeCurrentGcd(sequence) ? -1 : _epoch,
+			false, true, RequestObservedAt: now, RequestedTarget: target));
 		return true;
 	}
 
-	internal void Record(bool isGcd, uint actionId = 0, uint effectSequence = 0, ushort sourceSequence = 0, double now = 0)
+
+	internal void Record(bool isGcd, uint actionId = 0, uint effectSequence = 0, ushort sourceSequence = 0, double now = 0, ulong target = 0)
 	{
-		// Multi-target/repeated effect callbacks must not reopen a spent GCD's budget.
+		// Wire identity takes precedence over the time at which callbacks reach us.
+		if (sourceSequence == 0) LastUnsequenced = new(actionId, target, 0, isGcd ? "gcd-boundary" : "duplicate-or-unmatched", now);
+		var known = _receipts.TryGetValue(sourceSequence, out var receipt);
+		if (known && receipt.Confirmed) return;
+		if (isGcd && BeforeCurrentGcd(sourceSequence)) return;
+
 		if (effectSequence != 0)
 		{
-			// A repeated counter is a multi-target callback only while it is that close to the last GCD; a GCD can't recur
-			// within 1s, so a later one is new even if the counter reads stale.
-			if (_recentEffects.Contains(effectSequence) && !(isGcd && now - _lastGcdAt >= 1d)) return;
+			if (sourceSequence == 0 && _recentEffects.Contains(effectSequence) &&
+				!(isGcd && now - _lastGcdAt >= 1d)) return;
 			_recentEffects.Enqueue(effectSequence);
 			if (_recentEffects.Count > 64) _recentEffects.Dequeue();
 		}
-		RememberRequest(sourceSequence);
+
 		if (isGcd)
 		{
+			var oldEpoch = _epoch++;
+			// A delayed GCD callback must preserve any already observed later native weaves.
+			var later = new HashSet<ushort>();
+			foreach (var p in _receipts)
+				if (p.Value.Epoch == oldEpoch && !p.Value.IsGcd && After(p.Key, sourceSequence)) later.Add(p.Key);
+			foreach (var sequence in later)
+				_receipts[sequence] = _receipts[sequence] with { Epoch = _epoch };
+			_pending.RemoveAll(p => !later.Contains(p.Sequence));
+			_used = later.Count;
+			if (sourceSequence != 0) _gcdSequence = sourceSequence;
 			_lastGcdAt = now;
 			_noGcdSince = double.NaN;
-			_used = 0;
-			_pending.Clear();
+			StoreReceipt(sourceSequence, known ? receipt with { ObservedId = actionId, Epoch = _epoch, Confirmed = true, IsGcd = true, EffectObservedAt = now, ObservedTarget = target }
+				: new(0, actionId, _epoch, true, true, EffectObservedAt: now, ObservedTarget: target));
+			return;
 		}
-		else
+
+		if ((known && receipt.Epoch != _epoch) || BeforeCurrentGcd(sourceSequence))
 		{
-			_lastAbilityAt = Math.Max(_lastAbilityAt, now);
-			var request = _pending.FindIndex(p => p.ActionId == actionId
-				&& (sourceSequence == 0 || p.Sequence == 0 || p.Sequence == sourceSequence));
-			if (request >= 0) _pending.RemoveAt(request);
-			else _used++;
+			StoreReceipt(sourceSequence, known ? receipt with { ObservedId = actionId, Confirmed = true, IsGcd = false, EffectObservedAt = now, ObservedTarget = target }
+				: new(0, actionId, -1, true, false, EffectObservedAt: now, ObservedTarget: target));
+			return;
 		}
+
+		_lastAbilityAt = Math.Max(_lastAbilityAt, now);
+		if (sourceSequence == 0)
+		{
+			SettleUnsequenced(actionId, now, target);
+			return;
+		}
+		var request = sourceSequence != 0
+			? _pending.FindIndex(p => p.Sequence == sourceSequence)
+			: -1;
+		if (request < 0 && !known)
+			request = _pending.FindIndex(p => p.ActionId == actionId && p.Sequence == 0);
+		if (request >= 0) _pending.RemoveAt(request);
+		else if (!known || receipt.IsGcd) _used++;
+		StoreReceipt(sourceSequence, known ? receipt with { ObservedId = actionId, Confirmed = true, IsGcd = false, EffectObservedAt = now, ObservedTarget = target }
+			: new(0, actionId, _epoch, true, false, EffectObservedAt: now, ObservedTarget: target));
 	}
 
-	internal bool RefreshIdleWindow(bool hasGcd, float gcdDuration, double now)
+	// Zero is not a wire identity. Account for at most one compatible current request,
+	// while retaining the weaker provenance separately from sequenced effect confirmation.
+	private static bool TargetsCompatible(ulong lhs, ulong rhs)
+		=> lhs == 0 || rhs == 0 || lhs == 0xE0000000 || rhs == 0xE0000000 || lhs == rhs;
+
+	private void SettleUnsequenced(uint actionId, double now, ulong target)
+	{
+		var compatible = -1;
+		var matches = 0;
+		for (var i = 0; i < _pending.Count; i++)
+		{
+			var pending = _pending[i];
+			if (pending.ActionId != actionId || pending.UnsequencedEffectAt.HasValue) continue;
+			if (pending.Sequence != 0 && (!_receipts.TryGetValue(pending.Sequence, out var r)
+				|| !TargetsCompatible(r.RequestedTarget, target))) continue;
+			compatible = i;
+			matches++;
+		}
+		if (matches == 0)
+		{
+			_used++; // no compatible current reservation: conservative effect-only debit
+			LastUnsequenced = new(actionId, target, 0, "effect-only-debit", now);
+			return;
+		}
+		if (matches != 1)
+		{
+			LastUnsequenced = new(actionId, target, 0, "ambiguous-current", now);
+			return; // already accounted for, but cannot identify which
+		}
+		// An unresolved same-action receipt from an older epoch could also own this callback.
+		foreach (var old in _receipts.Values)
+			if (old.Epoch != _epoch && !old.IsGcd && !old.Confirmed && !old.UnsequencedEffectAt.HasValue
+				&& old.RequestedId == actionId && TargetsCompatible(old.RequestedTarget, target))
+			{
+				LastUnsequenced = new(actionId, target, 0, "ambiguous-old-and-current", now);
+				return;
+			}
+		var current = _pending[compatible];
+		if (current.Sequence == 0)
+		{
+			// Effect-first: let the accepted-request observer enrich this provisional entry.
+			_pending[compatible] = current with { UnsequencedEffectAt = now, UnsequencedTarget = target };
+			LastUnsequenced = new(actionId, target, 0, "provisional-association", now);
+			return;
+		}
+		StoreReceipt(current.Sequence, _receipts[current.Sequence] with { UnsequencedEffectAt = now, UnsequencedTarget = target });
+		_pending.RemoveAt(compatible);
+		LastUnsequenced = new(actionId, target, current.Sequence, "inferred-association", now);
+	}
+
+
+	internal bool RefreshIdleWindow(bool hasGcd, float gcdDuration, double now, bool nativeIdle = true)
 	{
 		if (!double.IsFinite(now)) return false;
-		if (hasGcd)
+		if (hasGcd || !nativeIdle)
 		{
 			_noGcdSince = double.NaN;
 			return false;
 		}
 		if (double.IsNaN(_noGcdSince)) _noGcdSince = now;
-		// shortcut: canceled queued requests stay reserved until the next GCD/reset; correlate cancellation if traces show this.
-		if (_pending.Count != 0 || !float.IsFinite(gcdDuration) || gcdDuration <= 0
+		if (!float.IsFinite(gcdDuration) || gcdDuration <= 0
 			|| now - _noGcdSince < gcdDuration || now - _lastGcdAt < gcdDuration || now - _lastAbilityAt < gcdDuration)
 			return false;
+
+		// Native idle evidence requires an empty action queue, no cast and no animation lock.
+		// A provisional success with no matching sequence may be released after sustained idle.
+		// Sequenced native requests still require an observed effect/cancellation or a new GCD.
+		if (_pending.Exists(p => p.Sequence != 0)) return false;
+		_pending.Clear();
+		_epoch++;
 		_used = 0;
 		return true;
 	}
@@ -126,9 +275,13 @@ internal sealed class WeaveBudget
 	internal void Reset()
 	{
 		_used = 0;
+		_epoch++;
+		_gcdSequence = 0;
 		_pending.Clear();
 		_recentEffects.Clear();
-		_recentRequests.Clear();
+		_receipts.Clear();
+		_receiptOrder.Clear();
+		LastUnsequenced = null;
 		_lastGcdAt = _lastAbilityAt = double.NegativeInfinity;
 		_noGcdSince = double.NaN;
 	}

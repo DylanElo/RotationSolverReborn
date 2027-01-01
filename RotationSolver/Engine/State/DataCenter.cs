@@ -237,7 +237,8 @@ internal static partial class DataCenter
 	public static AutoStatus AutoStatus { get; set; } = AutoStatus.None;
 	public static AutoStatus CommandStatus { get; set; } = AutoStatus.None;
 
-	private static readonly List<NextAct> NextActs = [];
+	private static readonly OwnedCommandQueue<IAction, CommandTarget?> CommandIntents = new();
+	private static double CommandClock => Environment.TickCount64 / 1000d;
 
 	public static IAction? CommandNextAction
 	{
@@ -245,20 +246,13 @@ internal static partial class DataCenter
 		{
 			lock (_nextActsLock)
 			{
-				NextAct? next = null;
-				if (NextActs.Count > 0)
+				var next = CommandIntents.Peek(CommandClock);
+				while (next != null && IActionHelper.IsLastAction(false, next.Action))
 				{
-					next = NextActs[0];
+					CommandIntents.Remove(next);
+					next = CommandIntents.Peek(CommandClock);
 				}
-
-				while (next != null && NextActs.Count > 0 &&
-					   (next.DeadTime < DateTime.Now || IActionHelper.IsLastAction(false, next.Act)))
-				{
-					NextActs.RemoveAt(0);
-					next = NextActs.Count > 0 ? NextActs[0] : null;
-				}
-
-				return next?.Act;
+				return next?.Action;
 			}
 		}
 	}
@@ -266,47 +260,42 @@ internal static partial class DataCenter
 	internal static CommandTarget? GetCommandTarget(IAction act)
 	{
 		lock (_nextActsLock)
-		{
-			for (var i = 0; i < NextActs.Count; i++)
-			{
-				var next = NextActs[i];
-				if (next.Act.ID == act.ID && next.DeadTime >= DateTime.Now)
-				{
-					return next.Target;
-				}
-			}
-
-			return null;
-		}
+			return CommandIntents.GetTarget(act.ID, CommandClock);
 	}
 
 	internal static void AddCommandAction(IAction act, double time, CommandTarget? target = null)
 	{
 		lock (_nextActsLock)
-		{
-			var index = -1;
-			for (var i = 0; i < NextActs.Count; i++)
-			{
-				if (NextActs[i].Act.ID == act.ID)
-				{
-					index = i;
-					break;
-				}
-			}
-
-			NextAct newItem = new(act, DateTime.Now.AddSeconds(time), target);
-			if (index < 0)
-			{
-				NextActs.Add(newItem);
-			}
-			else
-			{
-				NextActs[index] = newItem;
-			}
-
-			NextActs.Sort((a, b) => a.DeadTime.CompareTo(b.DeadTime));
-		}
+			CommandIntents.AddManual(act.ID, act, target, CommandClock + time);
 	}
+
+	internal static long BmrCommandGeneration
+	{
+		get { lock (_nextActsLock) return CommandIntents.Generation; }
+	}
+
+	internal static void InvalidateBmrCommands()
+	{
+		lock (_nextActsLock) CommandIntents.InvalidatePlans();
+	}
+
+	internal static bool AddBmrCommandAction(long generation, uint plannedActionId, IAction act, double deadline)
+	{
+		lock (_nextActsLock)
+			return CommandIntents.AddPlan(generation, plannedActionId, act.ID, act, null, deadline);
+	}
+
+	internal static void MarkBmrCommandSelection(IAction action)
+	{
+		lock (_nextActsLock) CommandIntents.MarkPotentialSelection(action.ID, CommandClock);
+	}
+
+	internal static IReadOnlyList<uint> RetainBmrCommands(long generation, IReadOnlyDictionary<uint, double> deadlines,
+		IReadOnlySet<uint>? transientlyBlocked = null)
+	{
+		lock (_nextActsLock) return CommandIntents.RetainPlans(generation, deadlines, transientlyBlocked, CommandClock);
+	}
+
 
 	public static IpcStateOverrides? IpcOverrides { get; set; }
 
@@ -476,10 +465,12 @@ internal static partial class DataCenter
 			() => CurrentRotation is CustomRotation rotation ? rotation.TryUseAction(action) : action.Use(),
 			ReservedBmrUtilitySlots, BMRReservedUtilityActions.Contains(action.AdjustedID), Environment.TickCount64 / 1000d);
 
-	internal static void RefreshWeaveBudget(bool hasGcd)
+	internal static unsafe void RefreshWeaveBudget(bool hasGcd)
 	{
-		if (InCombat && (hasGcd || (AnimationLock <= 0 && Player.Object?.IsCasting != true)))
-			Weaves.RefreshIdleWindow(hasGcd, DefaultGCDTotal, Environment.TickCount64 / 1000d);
+		if (!InCombat) return;
+		var manager = ActionManager.Instance();
+		var nativeIdle = manager != null && !manager->ActionQueued && AnimationLock <= 0 && Player.Object?.IsCasting == false;
+		Weaves.RefreshIdleWindow(hasGcd, DefaultGCDTotal, Environment.TickCount64 / 1000d, nativeIdle);
 	}
 
 	public static bool DrawingActions { get; set; } = false;

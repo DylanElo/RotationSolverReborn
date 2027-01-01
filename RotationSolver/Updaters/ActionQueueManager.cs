@@ -210,7 +210,7 @@ namespace RotationSolver.Updaters
 		{
 			var before = actionManager->LastUsedActionSequence;
 			var used = _useActionHook!.Original(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget);
-			ObserveAccepted(actionManager, actionType, actionID, before, used);
+			ObserveAccepted(actionManager, actionType, actionID, targetObjectID, before, used);
 			return used;
 		}
 
@@ -219,28 +219,34 @@ namespace RotationSolver.Updaters
 		{
 			var before = actionManager->LastUsedActionSequence;
 			var used = _useActionLocationHook!.Original(actionManager, actionType, actionID, targetObjectID, location, param, a7);
-			ObserveAccepted(actionManager, actionType, actionID, before, used);
+			ObserveAccepted(actionManager, actionType, actionID, targetObjectID, before, used);
 			return used;
 		}
 
-		private static unsafe void ObserveAccepted(ActionManager* actionManager, uint actionType, uint actionID, ushort before, bool used)
+		private static unsafe void ObserveAccepted(ActionManager* actionManager, uint actionType, uint actionID, ulong targetObjectID, ushort before, bool used)
 		{
 			var sequence = actionManager->LastUsedActionSequence;
 			if (!used || !DataCenter.InCombat || before == sequence) return;
 			try
 			{
 				uint id;
+				var isGcd = false;
 				if (actionType == (uint)ActionType.Item) id = actionID % 1_000_000;
 				else if (actionType == (uint)ActionType.Action)
 				{
 					id = Service.GetAdjustedActionId(actionID);
 					var action = Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.Action>()?.GetRow(id);
-					if (action == null || action.Value.IsRealGCD() || action.Value.GetActionCate() == ActionCate.Autoattack)
+					if (action == null || action.Value.GetActionCate() == ActionCate.Autoattack)
 						return;
+					isGcd = action.Value.IsRealGCD();
 				}
 				else return;
-				if (DataCenter.Weaves.RecordRequest(id, sequence, Environment.TickCount64 / 1000d))
+				var now = Environment.TickCount64 / 1000d;
+				if (isGcd)
+					DataCenter.Weaves.ObserveGcdRequest(id, sequence, now, targetObjectID);
+				else if (DataCenter.Weaves.RecordRequest(id, sequence, now, targetObjectID))
 					ActionTracer.ActionRequested(id, sequence, DataCenter.Weaves.IsRsrRequest, DataCenter.Weaves.Used);
+				ActionTracer.ActionReceipt(sequence, "request-observed", DataCenter.Weaves);
 			}
 			catch (Exception ex) { PluginLog.Warning($"[WeaveBudget] Failed to observe accepted request: {ex.Message}"); }
 		}

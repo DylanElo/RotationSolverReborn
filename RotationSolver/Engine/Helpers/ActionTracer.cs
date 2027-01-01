@@ -225,6 +225,23 @@ internal static class ActionTracer
 		if (Enabled) Write($"REQUEST {(rsr ? "RSR" : "external")} action={actionId} sequence={sequence} slots={slots}");
 	}
 
+	internal static void ActionReceipt(ushort sequence, string observation, WeaveBudget budget)
+	{
+		if (!Enabled) return;
+		if (sequence == 0 && budget.LastUnsequenced is { } u)
+		{
+			Write(FormattableString.Invariant($"RECEIPT {observation} sequence=0 epoch={budget.Epoch} slots={budget.Used} action={u.ActionId} targetRaw={u.Target:X} inferredSequence={u.InferredSequence} basis={u.Disposition} at={u.At}"));
+			return;
+		}
+		if (!budget.TryGetReceipt(sequence, out var r))
+		{
+			Write($"RECEIPT {observation} sequence={sequence} epoch={budget.Epoch} slots={budget.Used} identity=unavailable");
+			return;
+		}
+		Write(FormattableString.Invariant($"RECEIPT {observation} sequence={sequence} currentEpoch={budget.Epoch} receiptEpoch={r.Epoch} slots={budget.Used} requested={r.RequestedId} observed={r.ObservedId} requestTargetRaw={r.RequestedTarget:X} effectTargetRaw={r.ObservedTarget:X} requestObservedAt={r.RequestObservedAt} effectObservedAt={r.EffectObservedAt} effectObserved={r.Confirmed} unsequencedEffectAt={r.UnsequencedEffectAt} unsequencedTargetRaw={r.UnsequencedTarget:X} gcd={r.IsGcd}"));
+	}
+
+
 	private static string Format(IAction? a) => a == null ? "<null>" : $"{a.Name}({a.ID})";
 
 	private static void Write(string body)

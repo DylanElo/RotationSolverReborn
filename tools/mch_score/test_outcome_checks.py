@@ -51,7 +51,7 @@ class OutcomeChecks(unittest.TestCase):
         events = [event(0, "Wildfire"), event(8, "Wildfire", "applydebuffstack", stack=6),
                   event(10, "Wildfire", "damage", amount=100)]
         w = self.analyse(events)["wildfires"][0]
-        self.assertEqual((w["hits"], w["evidence"]), (6, "status_stacks"))
+        self.assertEqual((w["hits"], w["evidence"]), (6, "observed_maximum_status_credit"))
 
     def test_hypercharge_includes_tenth_second_auto_crossbow(self):
         events = [event(0, "Hypercharge")]
@@ -66,7 +66,7 @@ class OutcomeChecks(unittest.TestCase):
         events = [event(0, "Wildfire"), event(.5, "Wildfire", "applydebuff", duration=10000),
                   event(10.5, "Wildfire", "removedebuff", stack=6)]
         w = self.analyse(events, availability={"statuses": True, "deaths": True})["wildfires"][0]
-        self.assertEqual((w["hits"], w["evidence"], w["outcome"]), (6, "status_stacks", "unknown"))
+        self.assertEqual((w["hits"], w["evidence"], w["outcome"]), (6, "terminal_status_credit", "unknown"))
         self.assertIsNone(w["damage"])
 
     def test_queen_requires_owned_pet_and_observed_finisher(self):
@@ -144,6 +144,47 @@ class OutcomeChecks(unittest.TestCase):
         r = self.analyse(events)["reassemble"][0]
         self.assertEqual((r["outcome"], r["evidence"]), ("unconsumed_or_unknown", "status_removal_unmatched"))
 
+
+
+    def test_intermediate_status_never_overrides_landed_reconstruction(self):
+        events = [event(0, "Wildfire"),
+                  event(.5, "Wildfire", "applydebuff", duration=10000)]
+        events += [event(i + 1, "Blazing Shot", "damage", amount=10, packetID=i) for i in range(6)]
+        events += [event(10.5, "Wildfire", "damage", amount=100)]
+        partial_stream = dict(COMPLETE, statuses=False)
+        baseline = self.analyse(events, availability=partial_stream)["wildfires"][0]
+        with_intermediate = self.analyse(events + [event(1.1, "Wildfire", "applydebuffstack", stack=1)],
+                                         availability=partial_stream)["wildfires"][0]
+        self.assertEqual((baseline["hits"], baseline["outcome"]), (6, "complete"))
+        self.assertEqual((with_intermediate["hits"], with_intermediate["outcome"]), (6, "complete"))
+        self.assertEqual(with_intermediate["status_stack_lower_bound"], 1)
+        self.assertIsNone(with_intermediate["terminal_stack_count"])
+        self.assertEqual(with_intermediate["landed_hits"], 6)
+
+    def test_terminal_credit_overrides_landed_count(self):
+        events = [event(0, "Wildfire")]
+        events += [event(i + 1, "Blazing Shot", "damage", amount=10, packetID=i) for i in range(6)]
+        events += [event(10, "Wildfire", "removedebuff", stack=5), event(10, "Wildfire", "damage", amount=100)]
+        w = self.analyse(events, availability=dict(COMPLETE, statuses=False))["wildfires"][0]
+        self.assertEqual((w["hits"], w["outcome"], w["terminal_stack_count"], w["landed_hits"]),
+                         (5, "partial", 5, 6))
+
+    def test_intermediate_credit_does_not_resolve_unconfirmed_damage(self):
+        events = [event(0, "Wildfire"), event(2, "Drill", "unconfirmed_damage", amount=100),
+                  event(2.1, "Wildfire", "applydebuffstack", stack=1),
+                  event(10, "Wildfire", "damage", amount=100)]
+        w = self.analyse(events, availability=dict(COMPLETE, statuses=False))["wildfires"][0]
+        self.assertEqual(w["outcome"], "unknown")
+
+
+
+    def test_conflicting_terminal_counts_remain_unknown(self):
+        events = [event(0, "Wildfire"), event(9.9, "Wildfire", "removedebuff", stack=5),
+                  event(10, "Wildfire", "removedebuff", stack=6),
+                  event(10, "Wildfire", "damage", amount=100)]
+        result = self.analyse(events)["wildfires"][0]
+        self.assertEqual((result["hits"], result["outcome"], result["evidence"]),
+                         (None, "unknown", "conflicting_status_credit"))
 
 if __name__ == "__main__":
     unittest.main()
