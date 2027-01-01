@@ -16,7 +16,7 @@ $testSuites=@(
   'CommandHandlerCheck','ConfigIpcThreadCheck','CountdownEndCheck','FinalKillCheck',
   'MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
   'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck',
-  'OwnedCommandQueueCheck','PartyBuffListCheck','PlannedMchUtilityWeaveCheck',
+  'OwnedCommandQueueCheck','PartyBuffListCheck','PhysicalShadowObservationCheck','PlannedMchUtilityWeaveCheck',
   'RangedActionSelectionCheck','RotationConfigLifecycleCheck','SAMActionSelectionCheck',
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
