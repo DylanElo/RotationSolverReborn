@@ -20,3 +20,16 @@ After the source changes all twenty pass.
 The external boundary simulates native CanUse target resolution and rejection; it does
 not execute Dalamud or game action validation. These checks establish source behavior,
 not live casts or game activation. No deployment is performed.
+
+## Inherited AoE upstream reconciliation
+
+The harness additionally extracts the two changed top-level statements of
+`SAM_Reborn.GeneralGCD` (the three-or-more-target transition branch and
+the missing-personal-buff recovery branch), running them with the actual
+extracted `SAM_SyncPlus.CanUseReadyAction` override. The focused matrix
+checks legal/expired/native-rejected echoes, casts blocked by downtime,
+Hagakure versus ready Tendo, Setsugekka preference, and both Meikyo
+AoE personal-buff recoveries without bypassing retained-Sen combo checks.
+The two-source-slice test does not stand in for the entire base GCD ordering,
+native game action execution or an in-game result. Run the full existing
+suite and native plugin build after the game closes.

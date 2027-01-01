@@ -16,11 +16,11 @@ class FakeCooldown {
 class FakeConfig {public float TimeToKill;}
 class FakeAction : IBaseAction {
  public FakeConfig Config=new();
- public ActionID ID {get;} public bool EnoughLevel=true,IsEnabled=true,Available; public FakeCooldown Cooldown=new(); public FakeTarget Target {get;}=new();
- public Func<IBattleChara?> Resolve=()=>Boundary.CurrentTarget; public Func<bool> NativeCheck=()=>true; public int Attempts;
+ public ActionID ID {get;} public bool EnoughLevel=true,QuestUnlocked=true,IsEnabled=true,Available,StatusProvided; public FakeCooldown Cooldown=new(); public FakeTarget Target {get;}=new();
+ public Func<IBattleChara?> Resolve=()=>Boundary.CurrentTarget; public Func<bool> NativeCheck=()=>true; public int Attempts; public bool LastSkipStatusProvideCheck;
  public FakeAction(ActionID id)=>ID=id;
  public bool CanUse(out IAction? act,bool usedUp=false,bool skipTTKCheck=false,bool skipComboCheck=false,bool skipStatusProvideCheck=false,bool skipAoeCheck=false) {
-  Attempts++; Target.Target=Resolve(); var ok=Available&&EnoughLevel&&IsEnabled&&Target.Target!=null&&NativeCheck(); act=ok?this:null; return ok;
+  Attempts++; LastSkipStatusProvideCheck=skipStatusProvideCheck; Target.Target=Resolve(); var ok=Available&&EnoughLevel&&QuestUnlocked&&IsEnabled&&(!StatusProvided||skipStatusProvideCheck)&&Target.Target!=null&&NativeCheck(); act=ok?this:null; return ok;
  }
 }
 enum EnemyPositional{Flank,Rear}
@@ -71,7 +71,8 @@ class Boundary {
  public IAction? Weave(IAction next){EmergencyAbility(next,out var a);return a;} protected virtual bool AttackAbility(IAction next,out IAction? a){a=null;return false;} public IAction? Attack(IAction next){AttackAbility(next,out var a);return a;}
  public void StatusList(){}
  public bool DowntimeWithin(float t)=>Downtime<t;
- public bool IsNoActionCombo()=>true;
+ // Older burst fixtures use permissive combo routing; synced AoE fixtures opt into the actual LastComboAction == None predicate.
+ public bool UseObservedComboState; public bool IsNoActionCombo()=>!UseObservedComboState||LastCombo==ActionID.None;
  public ActionID LastCombo; public bool IsLastComboAction(params ActionID[] ids)=>ids.Contains(LastCombo);
  public bool IsLastGCD(bool upgraded,params FakeAction[] actions)=>false;
  public bool CanHitPositional(EnemyPositional p,IBattleChara t)=>true;

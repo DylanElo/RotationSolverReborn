@@ -65,8 +65,8 @@ public partial class BRD_Reborn : BardRotation
 	private float MAGERemainTime => 45 - MAGETime;
 	private float ARMYRemainTime => 45 - ARMYTime;
 
-	private bool InBurstStatus => (!BattleVoicePvE.EnoughLevel && HasRagingStrikes)
-		|| (BattleVoicePvE.EnoughLevel && !RadiantFinalePvE.EnoughLevel && HasRagingStrikes && HasBattleVoice)
+	private bool InBurstStatus => (!BattleVoicePvE.Info.EnoughLevelAndQuest() && HasRagingStrikes)
+		|| (BattleVoicePvE.Info.EnoughLevelAndQuest() && !RadiantFinalePvE.EnoughLevel && HasRagingStrikes && HasBattleVoice)
 		|| (MinstrelsCodaTrait.EnoughLevel && HasRagingStrikes && HasRadiantFinale && HasBattleVoice);
 
 	#endregion
@@ -117,7 +117,7 @@ public partial class BRD_Reborn : BardRotation
 		}
 		else if (!RagingStrikesPvE.EnoughLevel || HasRagingStrikes)
 		{
-			if ((EmpyrealArrowPvE.Cooldown.IsCoolingDown || !EmpyrealArrowPvE.EnoughLevel) && Repertoire != 3)
+			if ((EmpyrealArrowPvE.Cooldown.IsCoolingDown || !EmpyrealArrowPvE.Info.EnoughLevelAndQuest()) && Repertoire != 3)
 			{
 				if (!StatusHelper.PlayerHasStatus(true, StatusID.HawksEye_3861) && BarragePvE.CanUse(out act))
 				{
@@ -261,13 +261,13 @@ public partial class BRD_Reborn : BardRotation
 		}
 
 		// A song starts the burst; Battle Voice already up commits the remaining buffs even during songless recovery.
-		if (IsBurst && (Song != Song.None || HasBattleVoice) && MagesBalladPvE.EnoughLevel)
+		if (IsBurst && (Song != Song.None || HasBattleVoice) && MagesBalladPvE.Info.EnoughLevelAndQuest())
 		{
 			// DoTs on the target gate Battle Voice only while nobody else is bursting: on FRU's crystals (fresh ~20s adds)
 			// waiting for Stormbite+Caustic put it 8s behind Arcane Circle and Battle Litany.
 			if (!HoldBurst && ((!RadiantFinalePvE.EnoughLevel && !RagingStrikesPvE.Cooldown.IsCoolingDown)
 					|| (RadiantFinalePvE.EnoughLevel && !RadiantFinalePvE.Cooldown.IsCoolingDown && RagingStrikesPvE.EnoughLevel && (!RagingStrikesPvE.Cooldown.IsCoolingDown || RagingStrikesPvE.Cooldown.WillHaveOneCharge(BuffAlignment))))
-					&& ((CurrentTarget?.HasStatus(true, StatusID.Windbite, StatusID.Stormbite) == true && CurrentTarget?.HasStatus(true, StatusID.VenomousBite, StatusID.CausticBite) == true) || DOTBarrage || PartyRaidBuffUp) && BattleVoicePvE.CanUse(out act, skipTTKCheck: BurstSkipsTTK))
+					&& (PartyRaidBuffUp || DotsReadyForBurst) && BattleVoicePvE.CanUse(out act, skipTTKCheck: BurstSkipsTTK))
 			{
 				return true;
 			}
@@ -282,21 +282,21 @@ public partial class BRD_Reborn : BardRotation
 			// that weave and pushed Raging Strikes 2 GCDs late.
 			if (((RadiantFinalePvE.EnoughLevel && (HasRadiantFinale
 					|| (RadiantFinalePvE.Cooldown.IsCoolingDown && !RadiantFinalePvE.Cooldown.ElapsedAfter(2.5f))) && HasBattleVoice)
-				|| (!RadiantFinalePvE.EnoughLevel && BattleVoicePvE.EnoughLevel && HasBattleVoice)
-				|| (!RadiantFinalePvE.EnoughLevel && !BattleVoicePvE.EnoughLevel))
+				|| (!RadiantFinalePvE.EnoughLevel && BattleVoicePvE.Info.EnoughLevelAndQuest() && HasBattleVoice)
+				|| (!RadiantFinalePvE.EnoughLevel && !BattleVoicePvE.Info.EnoughLevelAndQuest()))
 				&& RagingStrikesPvE.CanUse(out act, skipTTKCheck: HasBattleVoice || BurstSkipsTTK))
 			{
 				return true;
 			}
 		}
-		else if (!MagesBalladPvE.EnoughLevel)
+		else if (!MagesBalladPvE.Info.EnoughLevelAndQuest())
 		{
 			if (!StraightShotPvE.EnoughLevel && RagingStrikesPvE.CanUse(out act))
 			{
 				return true;
 			}
 
-			if (nextGCD.IsTheSameTo(true, StraightShotPvE) && RagingStrikesPvE.CanUse(out act))
+			if (nextGCD.IsTheSameTo(true, StraightShotPvE, WideVolleyPvE, QuickNockPvE) && RagingStrikesPvE.CanUse(out act))
 			{
 				return true;
 			}
@@ -577,6 +577,14 @@ public partial class BRD_Reborn : BardRotation
 	#endregion
 
 	#region Extra Methods
+	// No DoT prerequisite when the player deliberately skips nonboss DoTs, or a native AoE is usable.
+	// A missing current target is not itself evidence that the boss-only policy applies.
+	private bool DotsReadyForBurst => DOTBarrage
+		|| (DOTBoss && CurrentTarget is { } target && !target.IsBossFromIcon())
+		|| (CurrentTarget?.HasStatus(true, StatusID.Windbite, StatusID.Stormbite) == true && CurrentTarget?.HasStatus(true, StatusID.VenomousBite, StatusID.CausticBite) == true)
+		|| QuickNockPvE.CanUse(out _, skipStatusProvideCheck: true)
+		|| LadonsbitePvE.CanUse(out _, skipStatusProvideCheck: true);
+
 	private bool TryApplyDoT(out IAction? act)
 	{
 		act = null;
