@@ -43,6 +43,7 @@ internal sealed class WeaveBudget
 		return sequence != 0;
 	}
 	internal bool IsRsrRequest { get; private set; }
+	private uint _rsrRequestActionId;
 	internal readonly record struct UnsequencedObservation(uint ActionId, ulong Target, ushort InferredSequence, string Disposition, double At);
 	internal UnsequencedObservation? LastUnsequenced { get; private set; }
 
@@ -60,6 +61,7 @@ internal sealed class WeaveBudget
 		_pending.Add(new(actionId, 0));
 		_used++;
 		IsRsrRequest = true;
+		_rsrRequestActionId = actionId;
 		try
 		{
 			if (use())
@@ -73,7 +75,7 @@ internal sealed class WeaveBudget
 			CancelProvisional(actionId);
 			throw;
 		}
-		finally { IsRsrRequest = false; }
+		finally { IsRsrRequest = false; _rsrRequestActionId = 0; }
 		CancelProvisional(actionId);
 		return false;
 	}
@@ -123,7 +125,11 @@ internal sealed class WeaveBudget
 		}
 		StoreReceipt(sequence, new(actionId, 0, _epoch, false, false, RequestObservedAt: now, RequestedTarget: target, RawRequestedId: rawRequestedId));
 		_lastAbilityAt = Math.Max(_lastAbilityAt, now);
-		var reserved = _pending.FindIndex(p => p.ActionId == actionId && p.Sequence == 0);
+		// UseAction can transform the adjusted ID before the request observer runs. The raw
+		// action may identify the exact currently executing RSR reservation, never an unrelated
+		// old or external provisional debit. The wire sequence still supplies acceptance.
+		var matchesActiveRaw = IsRsrRequest && rawRequestedId != 0 && rawRequestedId == _rsrRequestActionId;
+		var reserved = _pending.FindIndex(p => p.ActionId == (matchesActiveRaw ? rawRequestedId : actionId) && p.Sequence == 0);
 		if (reserved >= 0)
 		{
 			var provisional = _pending[reserved];
@@ -132,7 +138,7 @@ internal sealed class WeaveBudget
 				StoreReceipt(sequence, _receipts[sequence] with { UnsequencedEffectAt = provisional.UnsequencedEffectAt, UnsequencedTarget = provisional.UnsequencedTarget });
 				_pending.RemoveAt(reserved);
 			}
-			else _pending[reserved] = new(actionId, sequence);
+			else _pending[reserved] = new(provisional.ActionId, sequence);
 		}
 		else
 		{
@@ -249,7 +255,7 @@ internal sealed class WeaveBudget
 		// An unresolved same-action receipt from an older epoch could also own this callback.
 		foreach (var old in _receipts.Values)
 			if (old.Epoch != _epoch && !old.IsGcd && !old.Confirmed && !old.UnsequencedEffectAt.HasValue
-				&& old.RequestedId == actionId && TargetsCompatible(old.RequestedTarget, target))
+				&& (old.RequestedId == actionId || old.RawRequestedId == actionId) && TargetsCompatible(old.RequestedTarget, target))
 			{
 				LastUnsequenced = new(actionId, target, 0, "ambiguous-old-and-current", now);
 				return;

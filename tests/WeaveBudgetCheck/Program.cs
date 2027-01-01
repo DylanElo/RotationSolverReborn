@@ -280,6 +280,36 @@ budget.Record(true, 101, 26002, 0, 2.5);
 budget.Record(false, 2878, 26003, 1899, 2.6);
 Check("unsequenced GCD does not erase earlier proven serial lower bound", budget.Used == 0);
 
+// Jan2 MCH boundary: native is called with 2878, then its adjusted ID may already be 16766.
+budget.Reset();
+budget.Record(true, 100, 27000, 2000, 0);
+Check("post-use adjusted Wildfire consumes exactly one active RSR reservation",
+    budget.TryUse(true, false, false, 2878, () => {
+        budget.RecordRequest(16766, 2001, .2, 123, rawRequestedId: 2878);
+        return true;
+    }, now:.1) && budget.Used == 1 && budget.TryGetReceipt(2001, out var transformed)
+        && transformed.RequestedId == 16766 && transformed.RawRequestedId == 2878 && !transformed.Confirmed);
+budget.Record(false, 2878, 27001, 2001, .471, 123);
+Check("transformed request confirmation follows native sequence, preserving a free slot",
+    budget.Used == 1 && budget.TryGetReceipt(2001, out var transformedEffect)
+    && transformedEffect.Confirmed && transformedEffect.ObservedId == 2878);
+Check("legal second weave fits after transformed first weave", budget.TryUse(true, false, false, 17209, () => true, now:.711));
+Check("transformed first weave still blocks a third weave", !budget.TryUse(true, false, false, 2876, () => true, now:1));
+budget.Reset();
+budget.Record(true, 100, 28000, 2100, 0);
+budget.TryUse(true, false, false, 2878, () => true, now:.1);
+budget.RecordRequest(16766, 2101, .2, 123, rawRequestedId:2878);
+Check("external transformed raw action cannot steal a prior unrelated provisional RSR debit", budget.Used == 2);
+budget.Reset();
+budget.Record(true, 100, 29000, 2200, 0);
+budget.TryUse(true, false, false, 2878, () => {
+    budget.RecordRequest(16766, 2201, .2, 123, rawRequestedId: 2878); return true;
+}, now:.1);
+budget.Record(false, 2878, 29001, 0, .471, 123);
+Check("source-zero observed raw action stays inferred, not confirmed, after transformed RSR request",
+    budget.Used == 1 && budget.TryGetReceipt(2201, out var rawInferred) && !rawInferred.Confirmed
+    && rawInferred.UnsequencedEffectAt == .471);
+
 if (args.Length == 1)
 {
     var path = Path.GetFullPath(args[0]);
