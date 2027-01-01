@@ -66,6 +66,41 @@ internal static class DotTargetingCheck
 		rotation = Reset();
 		Game.TargetTtkOverride = target => target == Game.Hostiles[0] ? 4f : 60f;
 		Require(Select(rotation, storm) && storm.Target.Target == Game.Hostiles[1], "dying first candidate does not hide a viable second boss");
+		// Exact production party registry has one combined NIN row, not two named rows.
+		// The Jan 2 ACT sample observed Dokumori on the IJ actor. Test current *estimates*
+		// at two different status observations; this does not assert the server snapshot instant.
+		var ninjaFixture = fixture with { PartyJobs = ["BRD", "NIN"] };
+		var snapshotMethod = typeof(BRD_Reborn).GetMethod("BuffSnapshotOn", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		float Snapshot(BRD_Plan r, IBattleChara target) => (float)snapshotMethod.Invoke(r, [target])!;
+		void Weight(BRD_Plan r, int index, float expected, string reason)
+		{
+			var actual = Snapshot(r, Game.Hostiles[index]);
+			Require(Math.Abs(actual - expected) < 0.0001f, $"{reason}: expected {expected}, got {actual}");
+		}
+		rotation = Reset(ninjaFixture);
+		Game.Hostiles[0].Statuses[StatusID.Dokumori] = 2.213f;
+		Weight(rotation, 0, 1.05f, "real DMU IJ target receives Dokumori 5% estimate");
+		Weight(rotation, 1, 1f, "undebuffed other actor does not inherit global target damage bonus");
+		Game.Hostiles[0].Statuses.Remove(StatusID.Dokumori);
+		Weight(rotation, 0, 1f, "later receipt after expiry has no active NIN estimate");
+		Game.Hostiles[1].Statuses[StatusID.Dokumori_4303] = 13f;
+		Weight(rotation, 1, 1.05f, "resolved other actor's alternative Dokumori ID is recognized");
+		Weight(rotation, 0, 1f, "current or previous actor remains independent");
+		Game.Hostiles[1].Statuses[StatusID.Dokumori] = 5f;
+		Game.Hostiles[1].Statuses[StatusID.Mug] = 5f;
+		Weight(rotation, 1, 1.05f, "same job aliases contribute once, not per status or label");
+		Game.Player.Statuses[StatusID.BattleVoice] = 10f;
+		Weight(rotation, 1, 1.05f * 1.05f, "other tracked own burst estimate preserved");
+		rotation = Reset(ninjaFixture);
+		Game.Level = 60;
+		Game.Hostiles[0].Statuses[StatusID.Mug] = 12f;
+		Weight(rotation, 0, 1.05f, "level-synced Mug shares same native status contract");
+		rotation = Reset(fixture with { PartyJobs = ["BRD"] });
+		Game.Hostiles[0].Statuses[StatusID.Dokumori] = 12f;
+		Weight(rotation, 0, 1f, "outside observed party registry preserves prior scope");
+		rotation = Reset(ninjaFixture);
+		Game.Player.Statuses[StatusID.Dokumori] = 12f;
+		Weight(rotation, 0, 1f, "NIN target debuff cannot be read from player status");
 		Console.WriteLine($"DoT targeting: {checks} production-predicate checks passed.");
 	}
 }
