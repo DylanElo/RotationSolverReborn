@@ -1002,18 +1002,22 @@ Check("half-charged Drill needs its remaining recast too", 32f, refill.Invoke(nu
 var planScheduler = assembly.GetType($"{ns}MCHPlanScheduler", true)!;
 var planSnapshotCtor = assembly.GetType($"{ns}MCHPlanSnapshot", true)!.GetConstructors().Single();
 var planEvaluate = Method(planScheduler, "Evaluate");
+var windowKind = assembly.GetType($"{ns}MCHPlanWindowKind", true)!;
 (object Gate, object Plan, string Reason) PlanDecide(float startIn, bool buffs = false,
 	bool banked = false, float downtimeIn = float.MaxValue, bool autoBurst = true,
-	bool allBuffs = true, float secondsIn = 0f, float overlapWait = 6f, bool justAfter = false, bool started = true)
+	bool allBuffs = true, float secondsIn = 0f, float overlapWait = 6f, bool justAfter = false, bool started = true,
+	bool hidden = false, float fullRemaining = float.NaN, float wildfireRecovery = 120f, float barrelRecovery = 120f)
 {
-	var d = planEvaluate.Invoke(null, [planSnapshotCtor.Invoke([autoBurst, false, banked, downtimeIn, 10f, startIn, buffs, allBuffs, secondsIn, overlapWait, justAfter, started])])!;
+	var d = planEvaluate.Invoke(null, [planSnapshotCtor.Invoke([autoBurst, false, banked, downtimeIn, 10f, startIn, buffs, allBuffs, secondsIn, overlapWait, justAfter, started,
+		Enum.Parse(windowKind, hidden ? "Hidden" : "Reported"), fullRemaining, wildfireRecovery, barrelRecovery])])!;
 	return (gateProp.GetValue(d)!, planProp.GetValue(d)!, (string)reasonProp.GetValue(d)!);
 }
 Check("plan: open window without raid buffs holds Wildfire", hold, PlanDecide(-1f).Gate);
 Check("plan: open window without raid buffs banks the gauge", bank, PlanDecide(-1f).Plan);
 Check("plan: open window with raid buffs commits", commit, PlanDecide(-1f, buffs: true).Gate);
 Check("plan: live buffs 5s early commit", commit, PlanDecide(5f, buffs: true).Gate);
-Check("plan: late buffs after the window still commit", commit, PlanDecide(100f, buffs: true).Gate);
+Check("plan: explicit late previous-window grace still commits", commit, PlanDecide(100f, buffs: true, justAfter: true).Gate);
+Check("plan: far future full buffs without previous-window grace are not late", hold, PlanDecide(100f, buffs: true).Gate);
 Check("plan: last seconds before a window bank the gauge", bank, PlanDecide(6f).Plan);
 Check("plan: no Wildfire between windows without buffs", hold, PlanDecide(110f).Gate);
 Check("plan: gauge still spends between windows", spend, PlanDecide(110f).Plan);
@@ -1027,7 +1031,31 @@ Check("plan: partial buffs commit when downtime is too close to wait", commit,
 	PlanDecide(-1f, buffs: true, allBuffs: false, secondsIn: 1f, downtimeIn: 12f).Gate);
 Check("plan: early partial buffs bank until the window (P4, 2/4 early buffs)", hold,
 	PlanDecide(10.3f, buffs: true, allBuffs: false, secondsIn: 4f).Gate);
-Check("plan: early full buffs still commit", commit, PlanDecide(10.3f, buffs: true).Gate);
+Check("plan: early full buffs that measurably overlap authored opening commit", commit, PlanDecide(10.3f, buffs: true, fullRemaining: 12f).Gate);
+Check("plan: early full buffs with unknown actual duration cannot prove overlap", hold, PlanDecide(10.3f, buffs: true).Gate);
+Check("plan: early full buffs expiring before opening cannot displace plan", hold, PlanDecide(10.3f, buffs: true, fullRemaining: 9f).Gate);
+Check("plan: early partial buff with downtime45 cannot steal known opening80", hold,
+	PlanDecide(80, buffs: true, allBuffs: false, downtimeIn: 45).Gate);
+Check("plan: unavoidable loss of flexible gauge is not needed before distant opening", spend,
+	PlanDecide(80, buffs: true, allBuffs: false, downtimeIn: 45).Plan);
+Check("plan: both recasts fit at earliest slide boundary", commit, PlanDecide(128, buffs: true).Gate);
+Check("plan: next window slide can open before a recovered cooldown", hold, PlanDecide(127.9f, buffs: true).Gate);
+Check("plan: longer Barrel recovery prevents extra Wildfire", hold, PlanDecide(128, buffs: true, barrelRecovery: 121).Gate);
+Check("plan: unknown Barrel recovery prevents extra Wildfire", hold, PlanDecide(140, buffs: true, barrelRecovery: float.NaN).Gate);
+Check("plan: unsynced/disabled Barrel is not an extra recovery constraint", commit, PlanDecide(128, buffs: true, barrelRecovery: 0).Gate);
+Check("plan: hidden next phase cannot establish spare burst", hold, PlanDecide(999, buffs: true, hidden: true, fullRemaining: 1000).Gate);
+Check("plan: hidden phase still honors explicit previous window grace", commit, PlanDecide(999, buffs: true, hidden: true, justAfter: true).Gate);
+Check("plan: extra burst partial buff waits for real overlap", hold, PlanDecide(140, buffs: true, allBuffs: false, secondsIn: 1).Gate);
+Check("plan: extra burst partial buff spends after real overlap wait", commit, PlanDecide(140, buffs: true, allBuffs: false, secondsIn: 6).Gate);
+var recoveryRecast = Method(planScheduler, "RecoveryRecast");
+Check("plan: ready original native action exposes recovery recast", 120f, recoveryRecast.Invoke(null, [true, true, 120f]));
+Check("plan: transformed/unready relevant action cannot expose recovery recast", float.NaN, recoveryRecast.Invoke(null, [true, false, 1f]));
+Check("plan: unavailable-by-level action is irrelevant to recovery", 0f, recoveryRecast.Invoke(null, [false, false, 1f]));
+var previousGrace = Method(planScheduler, "InPreviousWindowGrace");
+var graceNow = new DateTime(2027, 1, 2, 1, 0, 0);
+Check("plan: active window isn't late", false, previousGrace.Invoke(null, [graceNow, graceNow.AddSeconds(8), 30f]));
+Check("plan: confirmed ended previous window is late", true, previousGrace.Invoke(null, [graceNow, graceNow.AddSeconds(-1), 30f]));
+Check("plan: previous window grace expires", false, previousGrace.Invoke(null, [graceNow, graceNow.AddSeconds(-30), 30f]));
 Check("plan: overlap wait counts from the window opening, not the first buff", hold,
 	PlanDecide(6f, buffs: true, allBuffs: false, secondsIn: 12f).Gate);
 Check("plan: ... and commits once the wait from the opening has run", commit,

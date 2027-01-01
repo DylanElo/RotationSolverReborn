@@ -197,6 +197,7 @@ public partial class MCH_SyncPlus : MCH_Reborn
 
 	private protected static float EncounterTime => DataCenter.CombatTimeRaw;
 	private protected bool PartyBurstActive => _activePartyBuffs > 0;
+	private protected float ShortestActivePartyBuffRemaining => _shortestActivePartyBuffRemaining;
 
 	/// <summary>
 	/// A live window substantial enough to schedule the gauge around, using the same distinct-job

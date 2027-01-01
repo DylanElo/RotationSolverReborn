@@ -8,9 +8,9 @@ static class BMRPlan_IPCSubscriber {
 static class DataCenter { public static bool IsInFRU; }
 static class Svc {public static Logger Log=new(); public class Logger {public void Info(string s) {}}}
 static class ActionTracer {public static void Note(string text, bool always=false) {}}
-class FakeCooldown {public bool HasOneCharge=true; public bool WillHaveOneCharge(float seconds)=>HasOneCharge;}
+class FakeCooldown {public bool HasOneCharge=true; public float RecastTimeOneChargeRaw = 120; public bool WillHaveOneCharge(float seconds)=>HasOneCharge;}
 class FakeAction {
- public bool EnoughLevel=true, Available=true, IsEnabled=true; public FakeCooldown Cooldown=new(); public FakeTarget? Target=new();
+ public bool EnoughLevel=true, Available=true, IsEnabled=true; public uint ID; public uint? OverrideAdjustedID; public uint AdjustedID=>OverrideAdjustedID??ID; public FakeCooldown Cooldown=new(); public FakeTarget? Target=new();
  public bool CanUse(out object? act,bool skipTTKCheck=false){act=Available&&Cooldown.HasOneCharge&&Target!=null?this:null;return act!=null;}
 }
 class FakeTarget {public uint BaseId;public ulong GameObjectId=1;}
@@ -29,7 +29,7 @@ class MCH_SyncPlus {
  public const float WildfirePayloadWindow=10,WildfireLateWeaveWindow=0.8f;
  public List<int> Buffs=[1,2];
  public MCHSyncPlusPlan SyncPlusBurstPlan=MCHSyncPlusPlan.TrustParty;
- public FakeAction WildfirePvE=new(),FullMetalFieldPvE=new(),AutoCrossbowPvE=new(),SpreadShotPvE=new();
+ public float ShortestActivePartyBuffRemaining=float.NaN; public FakeAction WildfirePvE=new(),BarrelStabilizerPvE=new(),FullMetalFieldPvE=new(),AutoCrossbowPvE=new(),SpreadShotPvE=new();
  public FakeTarget? SchedulerTarget=new(),OtherHostile;
  public FakeTarget? HostileTarget=>OtherHostile??SchedulerTarget;
  public bool CanLateWeave=true,HasHeatForHypercharge=true,WildfireResolvedTargetAllowed=true,ShouldRecoverLostFullMetalBurst;
