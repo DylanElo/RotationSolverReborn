@@ -8,49 +8,80 @@ jobs:
     permissions:
       contents: write
     runs-on: windows-latest
+    env:
+      DALAMUD_ARCHIVE_SHA256: "${{ vars.DALAMUD_ARCHIVE_SHA256 }}"
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
         with:
           submodules: true
-          
-      - name: Get Environment Variables
-        run: |
-          $tag = $env:GITHUB_REF_NAME
-          if ($tag -notmatch '^\d+\.\d+\.\d+\.\d+$') {
-            Write-Error "Invalid version tag '$tag'. Expected A.B.C.D numeric format."
-            exit 1
-          }
-          "tag=$tag" | Out-File -Append -FilePath $Env:GITHUB_ENV
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.404'
 
-      - name: Download Dalamud Latest
+      - name: Verify release evidence helpers
+        shell: pwsh
         run: |
-          $archivePath = Join-Path $env:TEMP "latest.zip"
-          Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile $archivePath
-          Expand-Archive -Force $archivePath -DestinationPath "$env:AppData\XIVLauncher\addon\Hooks\dev"
+          ./tools/verification/Test-ReleaseEvidence.ps1
+          ./tools/verification/Test-ReleaseEntrypoint.ps1 -Plugin RSR
 
-      - name: Restore Nuget Packages for RSR
+      - name: Download and verify Dalamud archive
+        shell: pwsh
+        run: |
+          . ./tools/verification/ReleaseEvidence.ps1
+          $archive = Join-Path $env:RUNNER_TEMP "dalamud-latest.zip"
+          Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile $archive
+          $observed = Assert-DalamudArchive $archive
+          Write-Host "Dalamud archive SHA256 $($observed.archive.sha256) ($($observed.pinSource))"
+          Expand-Archive -Force $archive -DestinationPath "$env:AppData/XIVLauncher/addon/Hooks/dev"
+          "DALAMUD_ARCHIVE=$archive" | Out-File -Append -FilePath $env:GITHUB_ENV
+
+      - name: Set up Python for offline checks
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Get Environment Variables
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "Invalid version tag: $tag" }
+          "tag=$tag" | Out-File -Append -FilePath $env:GITHUB_ENV
+
+      - name: Restore NuGet Packages
         run: dotnet restore --locked-mode RotationSolver/RotationSolver.csproj
+
+      - name: Restore GameData
+        run: dotnet restore RotationSolver.GameData/RotationSolver.GameData.csproj
 
       - name: Build Plugin
         run: dotnet build --no-restore -c Release RotationSolver/RotationSolver.csproj -p:AssemblyVersion=$env:tag -p:FileVersion=$env:tag -p:PackageVersion=$env:tag -p:InformationalVersion=$env:tag
 
-      - name: Validate MCH Core Policy
-        run: dotnet run --project tests/MCHSyncPolicyCheck/MCHSyncPolicyCheck.csproj -c Release -- .\build\RotationSolver.dll
+      - name: Build GameData
+        run: dotnet build --no-restore -c Release RotationSolver.GameData/RotationSolver.GameData.csproj
 
-      - name: Validate MCH Sync Policy
-        run: dotnet run --project tests/MCHSyncPlusPolicyCheck/MCHSyncPlusPolicyCheck.csproj -c Release -- .\build\RotationSolver.dll
+      - name: Validate exact built release artifact
+        shell: pwsh
+        run: ./tools/verification/Invoke-RotationReleaseChecks.ps1 -DalamudArchive $env:DALAMUD_ARCHIVE -EvidenceDirectory (Join-Path $env:RUNNER_TEMP 'rsr-release-evidence')
 
-      - name: Validate Rotation Configuration Lifecycle
-        run: dotnet run --project tests/RotationConfigLifecycleCheck/RotationConfigLifecycleCheck.csproj -c Release
+      - name: Upload tested artifact and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsr-release-evidence
+          path: "${{ runner.temp }}/rsr-release-evidence/"
+          if-no-files-found: error
 
-      - name: Publish Plugin
+      - name: Reverify staged publication bytes
+        shell: pwsh
+        run: ./tools/verification/Assert-ReleasePromotion.ps1 -EvidenceDirectory (Join-Path $env:RUNNER_TEMP 'rsr-release-evidence') -ExpectedProfile offline-native-policy-and-replay-model
+
+      - name: Publish tested package
         uses: softprops/action-gh-release@v3
         with:
-          files: ./bin/Release/RotationSolver/latest.zip
+          files: |
+            ${{ runner.temp }}/rsr-release-evidence/latest.zip
+            ${{ runner.temp }}/rsr-release-evidence/release-manifest.json
           token: ${{ secrets.GITHUB_TOKEN }}

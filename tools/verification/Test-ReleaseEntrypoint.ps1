@@ -1,0 +1,176 @@
+# Smoke the actual release-check entry point using fake external CLI commands and synthetic files.
+# This tests orchestration/fail-closed behavior, not the native DLL or game.
+param([Parameter(Mandatory)][ValidateSet('RSR','BMR')][string]$Plugin)
+$ErrorActionPreference='Stop'
+. "$PSScriptRoot/ReleaseEvidence.ps1"
+$testRoot=[IO.Directory]::CreateTempSubdirectory('ffxiv-release-entry-').FullName
+$oldGithub=$env:GITHUB_SHA; $oldPin=$env:DALAMUD_ARCHIVE_SHA256; $oldRefType=$env:GITHUB_REF_TYPE; $oldRefName=$env:GITHUB_REF_NAME
+$oldAppData=$env:APPDATA
+$env:GITHUB_SHA=''; $env:DALAMUD_ARCHIVE_SHA256=''; $env:GITHUB_REF_TYPE='tag'; $env:GITHUB_REF_NAME='1.2.3.4'
+$env:APPDATA=(New-Item -ItemType Directory -Path (Join-Path $testRoot 'appdata')).FullName
+$null=New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'XIVLauncher/addon/Hooks/dev')
+$repo=(New-Item -ItemType Directory -Path (Join-Path $testRoot 'repo')).FullName
+$archive=Join-Path $testRoot 'fake-dalamud.zip'
+[IO.File]::WriteAllText($archive,'synthetic toolchain archive')
+$script:failureMode=''
+$script:toolCalls=[System.Collections.Generic.List[string]]::new()
+$global:__ReleaseIntegritySmoke=[pscustomobject]@{plugin=$Plugin;repo=$repo;failureMode='';toolCalls=$script:toolCalls}
+$script:completed=0
+
+function dotnet {
+    # Function intentionally shadows executable in this test scope only.
+    $a=@($args); $global:__ReleaseIntegritySmoke.toolCalls.Add("dotnet $($a -join ' ')")
+    $global:LASTEXITCODE=0
+    if($a[0] -eq '--version'){return '10.0.404'}
+    if($a[0] -eq 'run' -and $global:__ReleaseIntegritySmoke.plugin -eq 'BMR'){
+        $bmrArg=@($a | Where-Object {$_ -like '-p:BmrDll=*'})
+        if($bmrArg.Count -ne 1){throw 'Expected concrete tested BMR DLL arg'}
+        $real=($bmrArg[0] -split '=',2)[1]
+        $copy=Join-Path $global:__ReleaseIntegritySmoke.repo 'tests/EncounterDecisionCheck/bin/Release/net10.0-windows10.0.26100.0/BossModReborn.dll'
+        $null=New-Item -ItemType Directory -Force -Path (Split-Path -Parent $copy)
+        Copy-Item -LiteralPath $real -Destination $copy -Force
+        if($global:__ReleaseIntegritySmoke.failureMode -eq 'stale-copy'){[IO.File]::WriteAllText($copy,'stale copied DLL')}
+        if($global:__ReleaseIntegritySmoke.failureMode -eq 'profile-mismatch' -or !(Test-Path -LiteralPath $env:BMR_SQPACK)){Write-Output 'NOTE running without game data (synthetic profile)'}
+        Write-Output "SHA256 $((Get-ReleaseFileRecord $real).sha256)"
+        Write-Output 'PASS 1 assertions against production encounter code; assembly synthetic'
+        Write-Output 'FAILED GROUPS 0'
+        return
+    }
+    if($a[0] -eq 'build'){
+        if($a[1] -like '*FightSim*'){$out=Join-Path $global:__ReleaseIntegritySmoke.repo 'tests/FightSim/bin/Release/net10.0/FightSim.dll'}
+        else{$out=Join-Path $global:__ReleaseIntegritySmoke.repo 'tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll'}
+        $null=New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out)
+        [IO.File]::WriteAllText($out,'synthetic compiled replay runner')
+    }
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'changed-dll' -and $a[0] -eq 'run'){
+        [IO.File]::WriteAllText((Join-Path $global:__ReleaseIntegritySmoke.repo 'bin/Release/RotationSolver.dll'),'mutated after checks began')
+    }
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'failed-test' -and $a[0] -eq 'run'){$global:LASTEXITCODE=7}
+    Write-Output 'synthetic native CLI response'
+}
+function python {
+    $a=@($args); $global:__ReleaseIntegritySmoke.toolCalls.Add("python $($a -join ' ')")
+    $global:LASTEXITCODE=0
+    $ri=[Array]::IndexOf($a,'--report');$si=[Array]::IndexOf($a,'--source-commit')
+    if($ri -ge 0 -and $si -ge 0){
+        $sha=$a[$si+1]
+        if($global:__ReleaseIntegritySmoke.failureMode -eq 'wrong-source'){$sha='0'*40}
+        Write-ReleaseJson $a[$ri+1] ([ordered]@{sourceCommit=$sha;differences=@()})
+    }
+    Write-Output 'synthetic model CLI response'
+}
+function Assert-Smoke([string]$Name,[bool]$Value){
+    if(!$Value){throw "FAIL $Name"}
+    $script:completed++;Write-Host "PASS $Name"
+}
+function Run-Entrypoint {
+    param([string]$Case,[bool]$ShouldPass,[string]$Profile='no-game-data',[string]$Sqpack)
+    $script:failureMode=$Case;$global:__ReleaseIntegritySmoke.failureMode=$Case
+    $ev=Join-Path $testRoot "evidence-$Case-$Profile"
+    $script:toolCalls.Clear()
+    $failed=$false;$observedError=""
+    try{
+        if($Plugin -eq 'RSR'){
+            & "$repo/tools/verification/Invoke-RotationReleaseChecks.ps1" -DalamudArchive $archive -EvidenceDirectory $ev 6>&1 | Out-Null
+        }else{
+            & "$repo/tools/verification/Invoke-EncounterReleaseChecks.ps1" -BuildDirectory "$repo/BossMod/bin/Release" -DalamudArchive $archive -EvidenceDirectory $ev -DataProfile $Profile -Sqpack $Sqpack 6>&1 | Out-Null
+        }
+    }catch{
+        $failed=$true;$observedError=$_.Exception.Message;Write-Host "Observed rejection: $observedError"
+    }
+    Assert-Smoke "$Plugin $Case $Profile expected success=$ShouldPass" ($failed -ne $ShouldPass)
+    $expectedErrors=@{
+       'wrong-source'='Model report missing or not a green exact-source result'
+       'failed-test'='Gate failed: ActionExecutionTimingCheck'
+       'changed-dll'='Tested artifact changed: RotationSolver.dll'
+       'missing-inventory'='Rotation check inventory changed'
+       'stale-copy'='The test loaded a different DLL'
+       'missing-data'='Actual game-data profile requires explicit sqpack'
+       'profile-mismatch'='Encounter data profile mismatched'
+    }
+    if(!$ShouldPass){Assert-Smoke "$Plugin $Case exact rejection reason" ($observedError.Contains($expectedErrors[$Case]))}
+    $manifest=Join-Path $ev 'release-manifest.json'
+    Assert-Smoke "$Plugin $Case manifest success only" ((Test-Path -LiteralPath $manifest) -eq $ShouldPass)
+    if($ShouldPass){
+        $m=Get-Content -LiteralPath $manifest -Raw|ConvertFrom-Json
+        Assert-Smoke "$Plugin $Case staged package matches manifest" ((Get-ReleaseFileRecord (Join-Path $ev 'latest.zip')).sha256 -ceq $m.package.sha256)
+        $source=Get-ReleaseSource $repo
+        Assert-Smoke "$Plugin $Case exact source identity" ($source.commit -ceq $m.source.commit -and $source.tree -ceq $m.source.tree)
+        if($Profile -eq 'no-game-data'){
+            $expectedProfile=if($Plugin -eq 'RSR'){'offline-native-policy-and-replay-model'}else{'no-game-data'}
+            & "$repo/tools/verification/Assert-ReleasePromotion.ps1" -EvidenceDirectory $ev -ExpectedProfile $expectedProfile
+            Assert-Smoke "$Plugin final local promotion check (no upload)" $true
+            $zipPath=Join-Path $ev 'latest.zip'
+            $saved=[IO.File]::ReadAllBytes($zipPath);[IO.File]::WriteAllText($zipPath,'tampered after passing tests')
+            $rejected=$false
+            try{ & "$repo/tools/verification/Assert-ReleasePromotion.ps1" -EvidenceDirectory $ev -ExpectedProfile $expectedProfile }
+            catch{$rejected=$true}
+            finally{[IO.File]::WriteAllBytes($zipPath,$saved)}
+            Assert-Smoke "$Plugin publication rejects tampered staged ZIP" $rejected
+        }
+        if($Plugin -eq 'RSR'){
+            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 38 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 3)
+        }else{
+            Assert-Smoke "BMR explicit $Profile and exact copy gate" ($m.profile -ceq $Profile -and $m.gates.Count -eq 3)
+        }
+    }
+}
+try{
+    $tools=(New-Item -ItemType Directory -Force -Path "$repo/tools/verification").FullName
+    Copy-Item -LiteralPath "$PSScriptRoot/ReleaseEvidence.ps1" -Destination $tools
+    Copy-Item -LiteralPath "$PSScriptRoot/Assert-ReleasePromotion.ps1" -Destination $tools
+    if($Plugin -eq 'RSR'){
+        Copy-Item -LiteralPath "$PSScriptRoot/Invoke-RotationReleaseChecks.ps1" -Destination $tools
+        # Independent inventory intentionally matches pending repository test folders.
+        $suiteDirs=@('ActionExecutionTimingCheck','BLMSyncPlusPolicyCheck','BmrTimelineObservationCheck','CommandHandlerCheck',
+          'ConfigIpcThreadCheck','CountdownEndCheck','FinalKillCheck','MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
+          'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck','OwnedCommandQueueCheck',
+          'PartyBuffListCheck','PlannedMchUtilityWeaveCheck','RangedActionSelectionCheck','RotationConfigLifecycleCheck',
+          'SAMActionSelectionCheck','SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
+          'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck','FightSim','VPRLogReplay')
+        foreach($d in $suiteDirs){$null=New-Item -ItemType Directory -Force -Path "$repo/tests/$d"}
+        $bin=(New-Item -ItemType Directory -Force -Path "$repo/bin/Release").FullName
+        $names=@('ECommons.dll','RebornMaterial.dll','RotationSolver.deps.json','RotationSolver.dll','RotationSolver.json')
+    } else {
+        Copy-Item -LiteralPath "$PSScriptRoot/Invoke-EncounterReleaseChecks.ps1" -Destination $tools
+        $bin=(New-Item -ItemType Directory -Force -Path "$repo/BossMod/bin/Release").FullName
+        $names=@('BossModReborn.dll','BossModReborn.json','BossModReborn.pdb','RebornMaterial.dll')
+    }
+    $null=& git -C $repo init -q
+    if($LASTEXITCODE -ne 0){throw 'Synthetic git init failed'}
+    $null=& git -C $repo add tools
+    if($LASTEXITCODE -ne 0){throw 'Synthetic git add failed'}
+    $null=& git -C $repo -c user.name=fixture -c user.email=fixture@example.invalid commit -qm fixture
+    if($LASTEXITCODE -ne 0){throw 'Synthetic git commit failed'}
+    foreach($name in $names){[IO.File]::WriteAllText((Join-Path $bin $name),"synthetic $name")}
+    if($Plugin -eq 'RSR'){
+        $zdir=(New-Item -ItemType Directory -Force -Path "$bin/RotationSolver").FullName
+        Compress-Archive -LiteralPath @($names|ForEach-Object {Join-Path $bin $_}) -DestinationPath "$zdir/latest.zip"
+        Run-Entrypoint 'intact' $true
+        Run-Entrypoint 'wrong-source' $false
+        Run-Entrypoint 'failed-test' $false
+        # Last case mutates input bytes; no further success run on changed files.
+        Run-Entrypoint 'changed-dll' $false
+        Remove-Item -LiteralPath "$repo/tests/ActionExecutionTimingCheck"
+        Run-Entrypoint 'missing-inventory' $false
+    }else{
+        Run-Entrypoint 'intact' $true
+        Run-Entrypoint 'stale-copy' $false
+        Run-Entrypoint 'missing-data' $false 'actual-game-data'
+        $sq=(New-Item -ItemType Directory -Force -Path "$testRoot/fake-sqpack").FullName
+        $null=New-Item -ItemType Directory -Force -Path "$sq/ffxiv"
+        [IO.File]::WriteAllText("$sq/ffxiv/000000.win32.index",'synthetic index')
+        Run-Entrypoint 'intact' $true 'actual-game-data' $sq
+        Run-Entrypoint 'profile-mismatch' $false 'actual-game-data' $sq
+    }
+    Write-Host "RESULT $script:completed entry point checks passed (synthetic tool commands, not native game verification)"
+}finally{
+    $env:GITHUB_SHA=$oldGithub; $env:DALAMUD_ARCHIVE_SHA256=$oldPin; $env:APPDATA=$oldAppData; $env:GITHUB_REF_TYPE=$oldRefType; $env:GITHUB_REF_NAME=$oldRefName
+    Remove-Variable -Name __ReleaseIntegritySmoke -Scope Global -ErrorAction SilentlyContinue
+    $resolved=[IO.Path]::GetFullPath($testRoot)
+    $parent=[IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+    if($resolved.StartsWith($parent,[StringComparison]::OrdinalIgnoreCase) -and
+       [IO.Path]::GetFileName($resolved).StartsWith('ffxiv-release-entry-',[StringComparison]::Ordinal)){
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }else{throw 'Unsafe temp cleanup target'}
+}
