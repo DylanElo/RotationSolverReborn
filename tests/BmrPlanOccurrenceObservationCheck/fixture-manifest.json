@@ -1,0 +1,43 @@
+{
+  "producerCommit": "5a9c6356dfd5c80b89cc11e61d041f2847a3d5be",
+  "mergedProducerCommit": "6465502cb90f756126a0ab222a025ce15c17828a",
+  "producerTree": "6e6fbcac6f2cd7618944ceb768b9f0d9b616b740",
+  "files": [
+    {
+      "name": "00-legacy.json",
+      "sha256": "6410E761F06FF414BF74FC80F2C9865FF0438EDDF95D541A7D14F412E564C978"
+    },
+    {
+      "name": "01-forecast.json",
+      "sha256": "B54207111BEE71456CB5E89DA24BC795F64E3B7C8EB9FC12FC2296AAD52A9144"
+    },
+    {
+      "name": "02-active.json",
+      "sha256": "9ED8F728963249F7CE226E3E58AD1F00D1D048F4761DD97DD436F5C18DA04F4F"
+    },
+    {
+      "name": "03-overdue.json",
+      "sha256": "E6C707A11F15F374342F831D8004B0C17FE16D3D77F57A0CE1B7EF2E15AB7198"
+    },
+    {
+      "name": "04-late-transition.json",
+      "sha256": "83395A1914DCCE54E09AC651248B2B66EE292C3809AEF2B74AD7984D491232C0"
+    },
+    {
+      "name": "05-suspended.json",
+      "sha256": "89AF2BD1B04E9906EEF1CB46A9891E0F7D972F8F3C41B99FDE96A971FB7ECCEF"
+    },
+    {
+      "name": "06-no-plan.json",
+      "sha256": "901F77FE8D1C6CB83DB4B58B94B22D24094D33E111290E1E54590E68C9E085E8"
+    },
+    {
+      "name": "07-stale.json",
+      "sha256": "EEBD34667411BDEF0CDFAA647BFA998AC57B0D7660D181267D0835DDEA213F1E"
+    },
+    {
+      "name": "08-prepull.json",
+      "sha256": "11B873764A993CABEEFA86A0B8D4EFD7CDA3724D8BE7581FDA3A26185E1C25B1"
+    }
+  ]
+}
