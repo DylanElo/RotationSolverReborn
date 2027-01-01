@@ -1,0 +1,107 @@
+/// <summary>
+/// Proposed test contract. No claim that this synthetic fixture is a current live IPC endpoint.
+/// It is intentionally red until the production selector obtains a trusted actor-scoped bound.
+/// All choices pass through the extracted, unchanged SAM_SyncPlus.GeneralGCD and CycleState.
+/// </summary>
+public static class PhaseHorizonScenarios
+{
+	public static int Run()
+	{
+		int passed = 0, failed = 0;
+		const ulong ActorA = 11, ActorB = 12;
+		const long Generation = 22, Now = 10000;
+
+		// Evidence: a confirmed event permits a currently legal hit by 0.5s,
+		// loss will occur in [0.8,1.2]s, no other hit before 21s after loss.
+		// A proc with 15s remaining dies before any subsequent legal impact.
+		var confirmed = new PhaseHorizonSample(ActorA, Generation, Now - 25, Now + 100,
+			true, true, true, .8f, 1.2f, .5f, 2.55f, 21f);
+
+		Sync Setup(PhaseHorizonSample? sample, ulong resolved, float proc = 15f,
+			bool nativeCanUse = true, bool targetDying = false, bool timeline = true)
+		{
+			var hard = new IBattleChara { GameObjectId = ActorA, TTK = 1000 };
+			hard.Statuses[StatusID.Higanbana] = 40f;
+			var actual = resolved == ActorA ? hard : new IBattleChara { GameObjectId = resolved, TTK = 1000 };
+			actual.Statuses[StatusID.Higanbana] = 40f;
+			actual.Dying = targetDying;
+			Boundary.CurrentTarget = hard;
+			Boundary.HostileTarget = actual;
+			DataCenter.AllHostileTargets = resolved == ActorA ? [actual] : [hard, actual];
+			DataCenter.EncounterGeneration = Generation;
+			DataCenter.NowMs = Now;
+			DataCenter.PhaseHorizon = sample;
+			DataCenter.DefaultGCDRemain = .25f;
+			DataCenter.ComboTime = 0;
+			StatusHelper.KaeshiSeconds = proc;
+			var r = new Sync {
+				// This ETA is identical across cases, even where it is for the wrong actor,
+				// speculative, stale or missing a return. Existing BMR floats alone cannot decide.
+				SenCount = 2, TestGcd = 2.15f, TimelineAvailable = timeline, TimelineEnabled = timeline,
+				DowntimeIn = 1f, BMRDowntimeEndIn = 21f
+			};
+			r.KaeshiSetsugekkaPvE.Available = true;
+			r.KaeshiSetsugekkaPvE.Info.CastTime = 0;
+			r.KaeshiSetsugekkaPvE.Setting.StatusNeed = [StatusID.Tsubamegaeshi];
+			r.KaeshiSetsugekkaPvE.NativeCheck = () => nativeCanUse;
+			return r;
+		}
+
+		void Check(string name, bool shouldEcho, Sync r)
+		{
+			var result = r.GCD()?.ID;
+			if ((result == ActionID.KaeshiSetsugekkaPvE) == shouldEcho)
+			{
+				passed++;
+				Console.WriteLine($"PASS {name}");
+			}
+			else
+			{
+				failed++;
+				Console.WriteLine($"FAIL {name}: expected {(shouldEcho ? "Kaeshi" : "ordinary rotation")}, got {result?.ToString() ?? "combo fallback"}");
+			}
+		}
+
+		Check("confirmed last legal GCD with a long loss promotes the expiring echo", true, Setup(confirmed, ActorA));
+		Check("short return bound does not prove all opportunities are lost", false,
+			Setup(confirmed with { NextEligibleImpactEarliestIn = 3f }, ActorA));
+		Check("later closing leaves another current-window GCD", false,
+			Setup(confirmed with { TargetLossEarliestIn = 3f, TargetLossLatestIn = 4f }, ActorA));
+		Check("NaN return cannot prove all later opportunities are lost", false,
+			Setup(confirmed with { NextEligibleImpactEarliestIn = float.NaN }, ActorA));
+		Check("unknown sentinel is not a proven infinitely long loss", false,
+			Setup(confirmed with { NextEligibleImpactEarliestIn = float.MaxValue }, ActorA));
+		Check("unverified global ETA is not a phase horizon", false, Setup(null, ActorA));
+		Check("speculative event is not a proof of loss", false, Setup(confirmed with { ConfirmedEvent = false }, ActorA));
+		Check("stale bound must not be reused", false, Setup(confirmed with { ValidUntilMs = Now - 1 }, ActorA));
+		Check("another encounter generation cannot authorize spending", false,
+			Setup(confirmed with { EncounterGeneration = Generation - 1 }, ActorA));
+		Check("a future-dated or non-targetable sample is not trustworthy", false,
+			Setup(confirmed with { SampledAtMs = Now + 1 }, ActorA));
+		Check("targetability has to be observed", false,
+			Setup(confirmed with { TargetableObserved = false }, ActorA));
+		Check("inverted target-loss bounds cannot be promoted", false,
+			Setup(confirmed with { TargetLossEarliestIn = 1.2f, TargetLossLatestIn = .8f }, ActorA));
+		Check("horizon must cover alternate eligible actors", false,
+			Setup(confirmed with { CoversAllEligibleTargets = false }, ActorA));
+		Check("hard-selected actor's horizon cannot be borrowed by another candidate", false,
+			Setup(confirmed, ActorB));
+		Check("bound to the actual legal candidate, not the hard-selected actor", true,
+			Setup(confirmed with { TargetId = ActorB }, ActorB));
+		Check("native CanUse rejection overrides a closing window", false, Setup(confirmed, ActorA, nativeCanUse: false));
+		Check("own proc must still survive legal execution", false, Setup(confirmed, ActorA, proc: .3f));
+		Check("cannot assume a hit if current impact may miss loss", false,
+			Setup(confirmed with { CurrentImpactLatestIn = 1.1f }, ActorA));
+		Check("disabled timeline must leave current ordinary selection", false, Setup(confirmed, ActorA, timeline: false));
+		Check("old own-proc urgency still applies with unknown timeline", true, Setup(null, ActorA, proc: 2f, timeline: false));
+
+		// Exact-source economics, not a prescription for optimum damage. The long fight
+		// horizon and eventual overlap decide whether an independent cooldown should wait.
+		var bankedSenei = SAMSyncPlusPolicy.ShouldUseSenei(false, false, false, true, 90, false);
+		var cheapSpend = SAMSyncPlusPolicy.ShouldSpendKenki(true, false, 90, false, true);
+		Console.WriteLine($"Diagnostic: ready Ikishoten/banked/90 Kenki -> Senei policy={bankedSenei}, Shinten/Kyuten policy={cheapSpend}");
+		Console.WriteLine($"Terminal controls: Senei={SAMSyncPlusPolicy.ShouldUseSenei(false, true, false, true, 50, false)}; protects ready Zanshin={(!SAMSyncPlusPolicy.ShouldUseSenei(false, true, false, true, 50, true))}");
+		Console.WriteLine($"SAM proposed phase-horizon contract: {passed}/{passed + failed} passed; {failed} unresolved requirements.");
+		return failed > 0 ? 1 : 0;
+	}
+}
