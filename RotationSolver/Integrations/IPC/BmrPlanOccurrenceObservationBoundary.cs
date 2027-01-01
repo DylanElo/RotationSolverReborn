@@ -101,8 +101,11 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 	private static readonly TimeSpan MaxFreshness = TimeSpan.FromSeconds(2);
 	private readonly HashSet<Guid> _retiredEpochs = [];
 	private readonly Dictionary<BmrPlanEntryIndex, BmrPlanEntrySource> _knownSources = [];
+	private readonly Dictionary<int, string> _knownModuleTypes = [];
+	private readonly Dictionary<(int Module, int Track), string> _knownTrackNames = [];
 	private BmrPlanOccurrenceContext? _epochContext;
-	private BmrPlanOccurrenceScope? _scope;
+	private Guid? _observedProviderSession;
+	private Guid? _observedPlanIdentity;
 	private int? _planLevel;
 	private BmrPlanObservedFrame? _lastFrame;
 	private BmrPlanObservedState? _lastState;
@@ -128,12 +131,15 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 
 			if (_epochContext is not { } previous || previous.ConsumerEpoch != before.ConsumerEpoch)
 			{
-				if (_retiredEpochs.Contains(before.ConsumerEpoch) || _retiredEpochs.Count >= MaxRetiredEpochs)
+				if (_retiredEpochs.Contains(before.ConsumerEpoch))
 					return Fail(BmrPlanReadFailure.ContextChanged);
+				if (_retiredEpochs.Count >= MaxRetiredEpochs)
+					return Fail(BmrPlanReadFailure.CapacityExceeded);
 				if (_epochContext is { } old)
 					_retiredEpochs.Add(old.ConsumerEpoch);
 				_epochContext = before;
-				_scope = null;
+				_observedProviderSession = null;
+				_observedPlanIdentity = null;
 				_planLevel = null;
 				_lastFrame = null;
 				_lastState = null;
@@ -142,6 +148,8 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 				_blockedThroughQpc = 0;
 				_revoked = false;
 				_knownSources.Clear();
+				_knownModuleTypes.Clear();
+				_knownTrackNames.Clear();
 			}
 			else if (previous != before)
 			{
@@ -161,7 +169,7 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 				_revoked = true;
 				return Fail(BmrPlanReadFailure.ContextChanged);
 			}
-			return Accept(json, before, requestAt, receivedAt, clock(), qpcFrequency, freshnessBudget, lookAheadSeconds);
+			return Accept(json, before, currentContext, requestAt, receivedAt, clock, qpcFrequency, freshnessBudget, lookAheadSeconds);
 		}
 		catch
 		{
@@ -206,8 +214,8 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 			&& (now - (long)frameQpc) / (double)localFrequency <= budget.TotalSeconds
 			&& (now - requestAt) / (double)localFrequency <= budget.TotalSeconds;
 
-	private BmrPlanOccurrenceResult Accept(string? json, BmrPlanOccurrenceContext context, long requestAt, long receivedAt,
-		long acceptedAt, long frequency, TimeSpan budget, float horizon)
+	private BmrPlanOccurrenceResult Accept(string? json, BmrPlanOccurrenceContext context, Func<BmrPlanOccurrenceContext> currentContext,
+		long requestAt, long receivedAt, Func<long> clock, long frequency, TimeSpan budget, float horizon)
 	{
 		if (string.IsNullOrWhiteSpace(json)) return Fail(BmrPlanReadFailure.TransportUnavailable);
 		if (json.Length > MaxJsonChars) return Fail(BmrPlanReadFailure.Malformed);
@@ -231,112 +239,159 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 
 		if (s.TerritoryID != context.TerritoryID || s.ContentID != context.ContentID)
 			return Fail(BmrPlanReadFailure.EncounterMismatch, availability);
-		if (!ValidTicks(s.WorldFrameTimestampTicks) || !Fresh(s.FrameQpc, s.QpcFrequency, requestAt, receivedAt, acceptedAt, frequency, budget))
+		// Early cheap age rejection. A successful response must still pass another check at
+		// the final acceptance clock, after JSON decoding and all entry/context validation.
+		if (!ValidTicks(s.WorldFrameTimestampTicks) || !Fresh(s.FrameQpc, s.QpcFrequency, requestAt, receivedAt, receivedAt, frequency, budget))
 			return Fail(BmrPlanReadFailure.StaleOrClockMismatch, availability);
 		if (s.Player is { } player && (!ValidPlayer(player.ToKey()) || player.ToKey() != context.Player))
 			return Fail(BmrPlanReadFailure.ActorMismatch, availability);
 		if (s.State is { } state && (state.ModuleType != context.ModuleType || state.ModulePrimaryActorInstanceID != context.ModulePrimaryActorInstanceID))
 			return Fail(BmrPlanReadFailure.ActorMismatch, availability);
 
-		if (!ValidState(s) || !ValidPlan(s, out var configured, out var observedPolicy))
+		if (!ValidState(s) || !ValidPlan(s, out var configured, out var observedPolicy)
+			|| !ValidEntries(s, availability, out var decoded))
 			return Fail(BmrPlanReadFailure.Malformed, availability, s.FrameQpc);
 
-		// An older (but still within the age budget) diagnostic or replacement reply cannot
-		// supersede a more recent accepted generation.
-		if (s.FrameQpc < _blockedThroughQpc || _lastFrame is { } highWater
-			&& (s.FrameQpc < highWater.FrameQpc || s.ObservationTick < highWater.ObservationTick || s.WorldFrameTimestampTicks < highWater.WorldFrameTimestampTicks))
-			return Fail(BmrPlanReadFailure.OutOfOrder, availability);
-
-		if (_scope is { } known && (s.ProviderSession != known.ProviderSession
-			|| s.Plan is { } p && p.ExecutionIdentity != known.ExecutionIdentity
-			|| s.State is { } sm && (sm.StateMachineIdentity != known.StateMachineIdentity || sm.ActivationSequence != known.ActivationSequence)))
-		{
-			_revoked = true;
-			return Fail(BmrPlanReadFailure.ProviderGenerationChanged, availability, s.FrameQpc);
-		}
-
-		if (availability != BmrPlanAvailability.ActiveState)
-		{
-			// Validate prepull rows as wire data only. No actual pull receipt or occurrence authority.
-			if (availability == BmrPlanAvailability.Prepull && !ValidEntries(s, availability, out _))
-				return Fail(BmrPlanReadFailure.Malformed, availability);
-			if (_scope != null && availability is BmrPlanAvailability.NoActiveModule or BmrPlanAvailability.NoSelectedPlan)
-				_revoked = true;
-			return Fail(s.Truncated ? BmrPlanReadFailure.Truncated : BmrPlanReadFailure.Unavailable, availability, s.FrameQpc);
-		}
-
-		var active = s.State!;
-		var plan = s.Plan!;
-		var scope = new BmrPlanOccurrenceScope(context, s.ProviderSession, plan.ExecutionIdentity, active.StateMachineIdentity, active.ActivationSequence);
-		if (!ValidEntries(s, availability, out var decoded))
-			return Fail(BmrPlanReadFailure.Malformed, availability, s.FrameQpc);
-		if (s.Truncated)
-			return Fail(BmrPlanReadFailure.Truncated, availability, s.FrameQpc);
-		if (s.FrameQpc <= _blockedThroughQpc)
-			return Fail(BmrPlanReadFailure.OutOfOrder, availability);
 		var frame = new BmrPlanObservedFrame(s.ObservationTick, s.FrameQpc, s.QpcFrequency, s.WorldFrameTimestampTicks);
 		var acceptedBudget = budget;
-		if (_lastFrame is { } last && _lastState is { } lastState)
+		var generationChanged = _observedProviderSession is Guid knownProvider && s.ProviderSession != knownProvider
+			|| _observedPlanIdentity is Guid knownPlan && s.Plan is { } p && p.ExecutionIdentity != knownPlan
+			|| _lastState is { } priorState && s.State is { } sm
+				&& (sm.StateMachineIdentity != priorState.StateMachineIdentity || sm.ActivationSequence != priorState.ActivationSequence);
+
+		if (s.FrameQpc < _blockedThroughQpc)
+			return Fail(BmrPlanReadFailure.OutOfOrder, availability);
+
+		if (_lastFrame is { } last)
 		{
-			// Identical frame reads are still the old evidence with its original capture age.
+			// Applies to every coherent provider observation, including suspended/prepull,
+			// truncated and other unavailable diagnostics. Same frame/horizon-independent
+			// conflicting payloads cannot be merged as if they were independent evidence.
 			if (frame == last)
 			{
 				if (!string.Equals(_lastWire, json, StringComparison.Ordinal))
 					return Fail(BmrPlanReadFailure.ConflictingFrame, availability);
-				// A later caller cannot give an old frame a wider freshness limit.
 				acceptedBudget = budget < _lastFrameBudget ? budget : _lastFrameBudget;
-				if (!Fresh(s.FrameQpc, s.QpcFrequency, requestAt, receivedAt, acceptedAt, frequency, acceptedBudget))
-					return Fail(BmrPlanReadFailure.StaleOrClockMismatch, availability);
 			}
-			else if (frame.FrameQpc <= last.FrameQpc || frame.ObservationTick <= last.ObservationTick
-				|| frame.WorldFrameTimestampTicks < last.WorldFrameTimestampTicks
-				|| active.TransitionSequence < lastState.TransitionSequence || active.PhaseIndex < lastState.PhaseIndex
-				|| active.TransitionSequence == lastState.TransitionSequence
-					&& (active.StateID != lastState.StateID || active.PhaseIndex != lastState.PhaseIndex
-						|| active.StateEnteredAtTicks != lastState.StateEnteredAtTicks))
+			else if (frame.FrameQpc <= last.FrameQpc || frame.WorldFrameTimestampTicks < last.WorldFrameTimestampTicks
+				|| !generationChanged && frame.ObservationTick <= last.ObservationTick)
 				return Fail(BmrPlanReadFailure.OutOfOrder, availability);
 		}
 
-		if (_planLevel is int knownLevel && knownLevel != plan.Level)
+		if (!generationChanged && _lastState is { } previousState && s.State is { } observedState
+			&& !MonotonicState(previousState, observedState))
+			return Fail(BmrPlanReadFailure.OutOfOrder, availability);
+
+		var conflict = !generationChanged && _planLevel is int knownLevel && s.Plan is { } observedPlan && knownLevel != observedPlan.Level;
+		var newCount = 0;
+		if (!generationChanged && !conflict)
+		{
+			foreach (var row in decoded)
+			{
+				if ((_knownModuleTypes.TryGetValue(row.Index.ModuleOrdinal, out var moduleType) && moduleType != row.Source.ModuleType)
+					|| (_knownTrackNames.TryGetValue((row.Index.ModuleOrdinal, row.Index.TrackOrdinal), out var trackName) && trackName != row.Source.TrackName))
+				{
+					conflict = true;
+					break;
+				}
+				if (_knownSources.TryGetValue(row.Index, out var source))
+				{
+					if (source != row.Source)
+					{
+						conflict = true;
+						break;
+					}
+				}
+				else ++newCount;
+			}
+		}
+		if (!generationChanged && !conflict && !s.Truncated && availability == BmrPlanAvailability.ActiveState
+			&& newCount > MaxKnownOccurrences - _knownSources.Count)
+			return Fail(BmrPlanReadFailure.CapacityExceeded, availability);
+
+		if (availability == BmrPlanAvailability.ActiveState && !s.Truncated && s.FrameQpc <= _blockedThroughQpc)
+			return Fail(BmrPlanReadFailure.OutOfOrder, availability);
+
+		// Prepare only local immutable evidence before the final context/clock check.
+		// No generation, high-water, metadata, or receipt has been published yet.
+		BmrPlanOccurrenceScope? scope = null;
+		ImmutableArray<BmrObservedPlanOccurrence> entries = [];
+		if (!generationChanged && !conflict && availability == BmrPlanAvailability.ActiveState && !s.Truncated)
+		{
+			scope = new(context, s.ProviderSession, s.Plan!.ExecutionIdentity, s.State!.StateMachineIdentity, s.State.ActivationSequence);
+			var builder = ImmutableArray.CreateBuilder<BmrObservedPlanOccurrence>(decoded.Count);
+			foreach (var row in decoded)
+				builder.Add(new(new(scope.Value, row.Index), row.Source, row.Stage, row.ConditionMatches, row.Window, row.LaterPhase));
+			entries = builder.MoveToImmutable();
+		}
+
+		// Re-read the caller's independently established context after all parsing/validation,
+		// then sample acceptance time. Never publish a receipt from pre-validation context/age.
+		if (currentContext() != context)
+		{
+			_revoked = true;
+			return Fail(BmrPlanReadFailure.ContextChanged, availability);
+		}
+		var acceptedAt = clock();
+		if (!Fresh(s.FrameQpc, s.QpcFrequency, requestAt, receivedAt, acceptedAt, frequency, acceptedBudget))
+			return Fail(BmrPlanReadFailure.StaleOrClockMismatch, availability);
+		if (generationChanged)
+		{
+			_revoked = true;
+			return Fail(BmrPlanReadFailure.ProviderGenerationChanged, availability, s.FrameQpc);
+		}
+		if (conflict)
 		{
 			_revoked = true;
 			return Fail(BmrPlanReadFailure.ConflictingOccurrence, availability, s.FrameQpc);
 		}
 
-		// Never turn changed authored payload under the same key into a new occurrence.
-		var newCount = 0;
-		foreach (var row in decoded)
-		{
-			if (_knownSources.TryGetValue(row.Index, out var oldSource))
-			{
-				if (oldSource != row.Source)
-				{
-					_revoked = true;
-					return Fail(BmrPlanReadFailure.ConflictingOccurrence, availability, s.FrameQpc);
-				}
-			}
-			else ++newCount;
-		}
-		if (newCount > MaxKnownOccurrences - _knownSources.Count)
-			return Fail(BmrPlanReadFailure.CapacityExceeded, availability);
+		var observedLoss = (s.Availability == "NoActiveModule" && _lastState != null)
+			|| (s.Availability == "NoSelectedPlan" && _observedPlanIdentity != null)
+			|| (s.State is { StateID: null } && _lastState is { StateID: not null });
 
-		var entries = ImmutableArray.CreateBuilder<BmrObservedPlanOccurrence>(decoded.Count);
+		// The validated frame/context watermark is independent of receipt availability.
+		// No plan/module/actor field disappearing in diagnostics resets observed identity.
+		_observedProviderSession ??= s.ProviderSession;
+		if (s.Plan is { } planEvidence)
+		{
+			_observedPlanIdentity ??= planEvidence.ExecutionIdentity;
+			_planLevel ??= planEvidence.Level;
+		}
+		_lastFrame = frame;
+		if (s.State != null)
+			_lastState = s.State;
+		_lastWire = json;
+		_lastFrameBudget = acceptedBudget;
+
+		if (scope == null)
+		{
+			if (observedLoss) _revoked = true;
+			return Fail(s.Truncated ? BmrPlanReadFailure.Truncated : BmrPlanReadFailure.Unavailable, availability, s.FrameQpc);
+		}
+
+		// Only complete accepted active rows contribute source provenance. Incomplete diagnostics
+		// cannot introduce new authored identities, nor erase previously observed source evidence.
 		foreach (var row in decoded)
 		{
 			_knownSources.TryAdd(row.Index, row.Source);
-			entries.Add(new(new(scope, row.Index), row.Source, row.Stage, row.ConditionMatches, row.Window, row.LaterPhase));
+			_knownModuleTypes.TryAdd(row.Index.ModuleOrdinal, row.Source.ModuleType);
+			_knownTrackNames.TryAdd((row.Index.ModuleOrdinal, row.Index.TrackOrdinal), row.Source.TrackName);
 		}
-		_scope = scope;
-		_planLevel = plan.Level;
-		_lastFrame = frame;
-		_lastState = active;
-		_lastWire = json;
-		_lastFrameBudget = acceptedBudget;
-		_latest = new(scope, frame, active, plan.Level, configured, observedPolicy, plan.VirtualTimeSeconds!.Value,
-			plan.PlanClockClamped!.Value, horizon, entries.MoveToImmutable(), requestAt, receivedAt, acceptedAt, acceptedBudget);
+		_latest = new(scope.Value, frame, s.State!, s.Plan!.Level, configured, observedPolicy, s.Plan.VirtualTimeSeconds!.Value,
+			s.Plan.PlanClockClamped!.Value, horizon, entries, requestAt, receivedAt, acceptedAt, acceptedBudget);
 		return new(_latest, availability, BmrPlanReadFailure.None);
 	}
 
+	private static bool MonotonicState(BmrPlanObservedState previous, BmrPlanObservedState current)
+		=> current.TransitionSequence >= previous.TransitionSequence
+			&& current.StateMachineUpdatedAtTicks >= previous.StateMachineUpdatedAtTicks
+			&& current.StateEnteredAtTicks >= previous.StateEnteredAtTicks
+			&& (current.PhaseIndex < 0 || previous.PhaseIndex < 0 || current.PhaseIndex >= previous.PhaseIndex)
+			&& !(previous.StateID == null && current.StateID != null)
+			&& (current.TransitionSequence != previous.TransitionSequence
+				|| current.StateID == previous.StateID && current.PhaseIndex == previous.PhaseIndex
+					&& current.StateEnteredAtTicks == previous.StateEnteredAtTicks);
 	private static bool ValidAvailability(WireSnapshot s, BmrPlanAvailability a)
 	{
 		var populated = a is BmrPlanAvailability.ActiveState or BmrPlanAvailability.Prepull;
@@ -425,6 +480,8 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 	{
 		rows = [];
 		HashSet<BmrPlanEntryIndex> keys = [];
+		Dictionary<int, string> moduleTypes = [];
+		Dictionary<(int Module, int Track), string> trackNames = [];
 		HashSet<(int Module, int Track)> selected = [];
 		foreach (var e in s.Entries)
 		{
@@ -438,6 +495,16 @@ internal sealed class BmrPlanOccurrenceObservationBoundary
 				|| (e.MarkerOnly ? e.ActionID != 0 || e.ActionType != 0 || !e.RangedUtilityModule || e.TrackName != "Burst"
 					: e.ActionID == 0 || e.ActionType == 0))
 				return false;
+
+			// Producer uses these exact module classes for ranged utility/Burst markers.
+			// Class-name agreement constrains the wire schema; it does NOT certify native support.
+			var ranged = e.ModuleType is "BossMod.Autorotation.ClassMCHUtility" or "BossMod.Autorotation.ClassBRDUtility";
+			if (e.RangedUtilityModule != ranged || e.MarkerOnly != (ranged && e.TrackName == "Burst")
+				|| (moduleTypes.TryGetValue(e.Key.ModuleOrdinal, out var moduleType) && moduleType != e.ModuleType)
+				|| (trackNames.TryGetValue((e.Key.ModuleOrdinal, e.Key.TrackOrdinal), out var trackName) && trackName != e.TrackName))
+				return false;
+			moduleTypes.TryAdd(e.Key.ModuleOrdinal, e.ModuleType);
+			trackNames.TryAdd((e.Key.ModuleOrdinal, e.Key.TrackOrdinal), e.TrackName);
 
 			BmrPlanNominalWindow? window = null;
 			if (stage == BmrPlanEntryStage.UnknownTiming)

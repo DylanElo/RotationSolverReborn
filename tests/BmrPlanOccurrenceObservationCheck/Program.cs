@@ -291,6 +291,111 @@ Svc.PluginInterface.Subscriber.HasFunction=true;
 Rejected("throwing endpoint no fallback",reader.Read(()=>context,budget,150),BmrPlanReadFailure.TransportUnavailable);
 Check("one explicit call only",Svc.PluginInterface.Bindings==2 && Svc.PluginInterface.Subscriber.Invocations==1);
 
+// Post-parse acceptance and monotonic diagnostic evidence regressions. Keep all red
+// counterexamples visible in one baseline run, rather than stopping at the first.
+var hardeningFailures=new List<string>();
+void Harden(string name,bool pass)
+{
+    if(pass){++checks;return;}
+    hardeningFailures.Add(name);
+    Console.WriteLine("HARDENING RED "+name);
+}
+var finalContextReads=0;
+var finalContextChange=new BmrPlanOccurrenceObservationBoundary().Read(
+    ()=>++finalContextReads>=3?newContext:context,
+    _=>active,()=>Qpc(active)+1000,Frequency,budget,150);
+Harden("caller context checked after parse/validation before publication",
+    finalContextChange.Receipt==null && finalContextChange.Failure==BmrPlanReadFailure.ContextChanged && finalContextReads>=3);
+var finalSampleReads=0;
+var finalClock=new BmrPlanOccurrenceObservationBoundary().Read(
+    ()=>{++finalSampleReads;return context;},_=>active,
+    ()=>Qpc(active)+(finalSampleReads>=3?3_000_000:1000),Frequency,budget,150);
+Harden("final accepted clock includes parse/validation delay, not just preparse receive",
+    finalClock.Receipt==null && finalClock.Failure==BmrPlanReadFailure.StaleOrClockMismatch && finalSampleReads>=3);
+
+string SuspendFrame(string json)=>Edit(json,x=>{
+    x["Availability"]="Suspended";x["Coverage"]="Unavailable";x["Entries"]=new JsonArray();
+    x["Plan"]!["VirtualTimeSeconds"]=null;x["Plan"]!["PlanClockClamped"]=null;
+    x["Plan"]!["ObservedRoutingPolicy"]=null;x["Plan"]!["OwnerPolicyStatus"]="NotObservedCurrentFrame";
+});
+var diagnosticTransition=new BmrPlanOccurrenceObservationBoundary();
+Accepted("seed active before diagnostic transition",Read(diagnosticTransition,overdue));
+Rejected("fresh suspension contains newer observed transition",Read(diagnosticTransition,SuspendFrame(late)),
+    BmrPlanReadFailure.Unavailable,BmrPlanAvailability.Suspended);
+var stateRegression=NewFrame(NewFrame(overdue,1_500_000),1_500_000);
+var stateRegressionResult=Read(diagnosticTransition,stateRegression);
+Harden("transition/state high-water advances through valid suspended frame",
+    stateRegressionResult.Receipt==null && stateRegressionResult.Failure==BmrPlanReadFailure.OutOfOrder);
+
+var diagnosticFrame=new BmrPlanOccurrenceObservationBoundary();
+Accepted("seed active before diagnostic newer frame",Read(diagnosticFrame,overdue));
+Rejected("fresh suspended frame recorded",Read(diagnosticFrame,suspended),BmrPlanReadFailure.Unavailable,BmrPlanAvailability.Suspended);
+var tickRegression=Edit(NewFrame(late,8_000_000),x=>{
+    // Higher QPC/time, but old indexed frame; both provider and routing policy repeat old tick.
+    x["ObservationTick"]=5;x["Plan"]!["ObservedRoutingPolicy"]!["ObservationTick"]=5;
+});
+var tickRegressionResult=Read(diagnosticFrame,tickRegression);
+Harden("indexed frame high-water advances through valid suspended frame",
+    tickRegressionResult.Receipt==null && tickRegressionResult.Failure==BmrPlanReadFailure.OutOfOrder);
+
+var freshDiagnostic=new BmrPlanOccurrenceObservationBoundary();
+var firstDiagnostic=SuspendFrame(late);
+Rejected("valid first unavailable frame pins provider/context",Read(freshDiagnostic,firstDiagnostic),
+    BmrPlanReadFailure.Unavailable,BmrPlanAvailability.Suspended);
+Rejected("repeat identical unavailable frame remains unavailable",Read(freshDiagnostic,firstDiagnostic),
+    BmrPlanReadFailure.Unavailable,BmrPlanAvailability.Suspended);
+var newProviderResetTick=Edit(NewFrame(late),x=>{
+    x["ProviderSession"]=Guid.NewGuid().ToString();x["ObservationTick"]=0;
+    x["Plan"]!["ObservedRoutingPolicy"]!["ObservationTick"]=0;
+});
+var replacementFromDiagnostic=Read(freshDiagnostic,newProviderResetTick);
+Harden("fresh provider replacement with reset indexed frame still revokes observed generation",
+    replacementFromDiagnostic.Receipt==null && replacementFromDiagnostic.Failure==BmrPlanReadFailure.ProviderGenerationChanged);
+Rejected("old provider cannot resume after fresh replaced diagnostic context",Read(freshDiagnostic,NewFrame(NewFrame(late))),
+    BmrPlanReadFailure.ProviderGenerationChanged);
+
+var horizonB=new BmrPlanOccurrenceObservationBoundary();
+Accepted("seed frame for different valid horizon",Read(horizonB,forecast));
+var differentHorizon=Edit(forecast,x=>{
+    x["LookAheadSeconds"]=1;
+    var array=x["Entries"]!.AsArray();
+    for(int i=array.Count-1;i>=0;--i)
+        if(array[i]!["LegacyForecastActivationIn"]!.GetValue<float>()>1)array.RemoveAt(i);
+});
+var horizonConflict=Read(horizonB,differentHorizon,horizon:1);
+Harden("same captured frame with differing valid horizon rejected as safe conflict",
+    horizonConflict.Receipt==null && horizonConflict.Failure==BmrPlanReadFailure.ConflictingFrame);
+
+var forgedMarker=Independently(Edit(active,x=>{
+    var row=x["Entries"]![4]!;row["MarkerOnly"]=false;row["ActionType"]=1;row["ActionID"]=2887;
+}));
+Harden("ranged Burst track cannot be forged as executable action",forgedMarker.Receipt==null && forgedMarker.Failure==BmrPlanReadFailure.Malformed);
+var forgedModule=Independently(Edit(active,x=>x["Entries"]![0]!["ModuleType"]="Other.ForgedUtility"));
+Harden("ranged utility declaration must match exact producer module class labels",forgedModule.Receipt==null && forgedModule.Failure==BmrPlanReadFailure.Malformed);
+var falseRanged=Independently(Edit(active,x=>x["Entries"]![0]!["RangedUtilityModule"]=false));
+Harden("known ranged module cannot be relabelled generic",falseRanged.Receipt==null && falseRanged.Failure==BmrPlanReadFailure.Malformed);
+var conflictingTrack=Independently(Edit(active,x=>x["Entries"]![0]!["TrackName"]="DifferentName"));
+Harden("same module/track ordinal cannot name divergent tracks within one frame",conflictingTrack.Receipt==null && conflictingTrack.Failure==BmrPlanReadFailure.Malformed);
+
+var moduleHistory=new BmrPlanOccurrenceObservationBoundary();
+Accepted("seed known module and track ordinals",Read(moduleHistory,overdue));
+var changedModule=Edit(NewFrame(overdue),x=>{
+    var e=x["Entries"]![1]!.DeepClone();e["Key"]!["AuthoredEntryOrdinal"]=99;
+    e["ModuleType"]="Other.GenericUtility";e["RangedUtilityModule"]=false;
+    x["Entries"]=new JsonArray(e);
+});
+var changedModuleResult=Read(moduleHistory,changedModule);
+Harden("different authored entry cannot replace known module ordinal across frames",
+    changedModuleResult.Receipt==null && changedModuleResult.Failure==BmrPlanReadFailure.ConflictingOccurrence);
+
+var retired=new BmrPlanOccurrenceObservationBoundary();
+for(int i=0;i<129;i++)
+    if(Read(retired,active,c:context with {ConsumerEpoch=Guid.NewGuid()}).Receipt==null)
+        throw new Exception("fresh retirement capacity seed failed "+i);
+var capacity=Read(retired,active,c:context with {ConsumerEpoch=Guid.NewGuid()});
+Harden("retired epoch capacity explicit, never silently reset/evict",capacity.Receipt==null && capacity.Failure==BmrPlanReadFailure.CapacityExceeded);
+if(hardeningFailures.Count!=0)
+    throw new Exception($"Hardening counterexamples reproduced: {hardeningFailures.Count}");
 if(args.Length==2 && args[0]=="--native-wire")
 {
     var native=File.ReadAllText(args[1]);
