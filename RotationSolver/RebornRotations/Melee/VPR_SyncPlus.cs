@@ -78,10 +78,8 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	#endregion
 
 	#region State
-	private float _lastObservedPartyBurstAt = -1f;
-	private int _observedPartyBurstCycle;
+	private VPRSyncPlusCadence _partyCadence = VPRSyncPlusCadence.Empty;
 	private float _partyBurstStartedAt = -1f;
-	private float _anchorWorthyStartedAt = -1f;
 	private float _burstReadyAt = -1f;
 	private float _lastEncounterTime = -1f;
 	private bool _partyBurstWasActive;
@@ -180,20 +178,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	}
 
 	private float? SecondsUntilExpectedPartyBurst
-	{
-		get
-		{
-			if (_lastObservedPartyBurstAt < 0f) return null;
-
-			var hold = MaximumBurstHoldSeconds;
-			var next = _lastObservedPartyBurstAt + PartyBurstCycle;
-			while (next < EncounterTime - hold)
-			{
-				next += PartyBurstCycle;
-			}
-			return next - EncounterTime;
-		}
-	}
+		=> _partyCadence.ExpectedIn(EncounterTime, PartyBurstCycle, MaximumBurstHoldSeconds);
 
 	private bool ReawakenReady => HasReadyToReawaken || (SerpentsLineageTrait.EnoughLevel && SerpentOffering >= 50);
 	private float PlannedBurstWindow => TimingChoice.Advance && TimingChoice.Count > 0
@@ -279,6 +264,8 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 
 	private VPRSyncPlusBuffWindow[] LearnedBurstWindows()
 	{
+		// A disputed epoch must not leak a second speculative forecast through learned per-buff windows.
+		if (_partyCadence.IsDisputed) return [];
 		var result = new List<VPRSyncPlusBuffWindow>();
 		foreach (var buff in Buffs)
 		{
@@ -657,8 +644,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	private void ResetPartyBurstAnchor()
 	{
 		_timingComputedAt = float.MinValue;
-		_lastObservedPartyBurstAt = -1f;
-		_observedPartyBurstCycle = 0;
+		_partyCadence = VPRSyncPlusCadence.Empty;
 		_lastPartyBuffScanAt = -1f;
 		_lastPartyBuffScanVersion = -1;
 	}
@@ -666,6 +652,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	public override void OnTerritoryChanged()
 	{
 		base.OnTerritoryChanged();
+		ResetPartyBurstAnchor();
 		_lastEncounterTime = float.MaxValue;
 		_decisionComputedAt = float.MinValue;
 	}
@@ -680,7 +667,6 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			ResetPartyBurstAnchor();
 			_lastEncounterTime = -1f;
 			_partyBurstStartedAt = -1f;
-			_anchorWorthyStartedAt = -1f;
 			_burstReadyAt = -1f;
 			_lastRotationState = string.Empty;
 			_partyBurstWasActive = false;
@@ -716,27 +702,17 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		_partyBurstWasActive = partyBurstActive;
 
 		var anchorWorthy = IsAnchorWorthy();
+		// Commit only actual significant observed rising edges here. Candidate policies read the value.
 		if (anchorWorthy && !_anchorWasWorthy)
 		{
-			_anchorWorthyStartedAt = encounterTime;
-		}
-		else if (!anchorWorthy)
-		{
-			_anchorWorthyStartedAt = -1f;
+			var next = _partyCadence.Observe(encounterTime, true, PartyBurstCycle);
+			if (next != _partyCadence)
+			{
+				_partyCadence = next;
+				_timingComputedAt = float.MinValue;
+			}
 		}
 		_anchorWasWorthy = anchorWorthy;
-
-		if (anchorWorthy
-			&& VPRSyncPlusPolicy.ShouldObservePartyBurst(
-				_lastObservedPartyBurstAt, _anchorWorthyStartedAt, PartyBurstCycle))
-		{
-			_observedPartyBurstCycle = VPRSyncPlusPolicy.AdvancePartyBurstCycle(
-				_observedPartyBurstCycle,
-				_lastObservedPartyBurstAt,
-				_anchorWorthyStartedAt,
-				PartyBurstCycle);
-			_lastObservedPartyBurstAt = _anchorWorthyStartedAt;
-		}
 
 		var burstReady = ReawakenReady && !HasReawakenedActive;
 		// A recommendation is not a cast. Retain the budget until entry consumes it.
@@ -855,7 +831,8 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			+ $"res[bank:{(ShouldHoldFlexibleResources ? 1 : 0)}] "
 			+ $"gauge[serpent:{SerpentOffering} anguine:{AnguineTributeStacks} uncoiled:{RattlingCoilStacks}] "
 			+ $"plan[{_decision.Burst}/{_decision.Resources}: {VPRSyncPlusPolicy.StableDecisionReason(_decision.Reason)}] "
-			+ $"buffs[{_activePartyBuffs}/{_expectedPartyBuffsCount}]";
+			+ $"buffs[{_activePartyBuffs}/{_expectedPartyBuffsCount}] "
+			+ $"cadence[{(_partyCadence.IsDisputed ? "uncertain" : _partyCadence.StableAt < 0f ? "learning" : "learned")}]";
 		// Log individual vetoes only while a ready burst is blocked. Boolean transitions
 		// keep this bounded; continuous countdown values would produce a line every frame.
 		if (ReawakenReady && !HasReawakenedActive && !AllowReawaken)
@@ -898,7 +875,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			var expected = SecondsUntilExpectedPartyBurst;
 			ImGui.Text(expected.HasValue
 				? $"Predicted party burst in: {expected.Value:F1}s"
-				: "Predicted party burst in: learning first window");
+				: _partyCadence.IsDisputed ? "Predicted party burst: uncertain cadence" : "Predicted party burst in: learning first window");
 		}
 	}
 
@@ -998,6 +975,47 @@ internal readonly record struct VPRSyncPlusSnapshot(
 	float LookAhead,
 	bool FreeReawaken);
 #endregion
+
+// Immutable observation state. The previous anchor is a reference for a conflicting
+// onset, not a usable forecast while disputed. A missed cycle alone does not invalidate it.
+internal readonly record struct VPRSyncPlusCadence(float StableAt, float CandidateAt, float LastOnsetAt, int Cycle)
+{
+	internal static VPRSyncPlusCadence Empty => new(-1f, -1f, -1f, 0);
+	internal bool IsDisputed => CandidateAt >= 0f;
+
+	internal VPRSyncPlusCadence Observe(float onset, bool significant, float cycle)
+	{
+		if (!significant || !float.IsFinite(onset) || onset < 0f || onset <= LastOnsetAt || !float.IsFinite(cycle) || !(cycle > 0f)) return this;
+		if (StableAt < 0f) return new(onset, -1f, onset, 1);
+		// A recurrence of the original epoch (also after a skipped cycle) wins over an
+		// unconfirmed candidate. This is a new real observation, not extrapolation.
+		if (VPRSyncPlusPolicy.ShouldObservePartyBurst(StableAt, onset, cycle))
+			return new(onset, -1f, onset, VPRSyncPlusPolicy.AdvancePartyBurstCycle(Cycle, StableAt, onset, cycle));
+
+		var tolerance = VPRSyncPlusPolicy.PartyBurstRecurrenceTolerance;
+		if (onset - LastOnsetAt <= tolerance) return this; // same burst cluster / duplicate status edges
+		if (IsDisputed)
+		{
+			var elapsed = onset - CandidateAt;
+			// Retain the first conflicting onset through early off-cycle noise.
+			if (elapsed < cycle - tolerance) return this;
+			if (elapsed <= cycle + tolerance)
+				return new(onset, -1f, onset, VPRSyncPlusPolicy.AdvancePartyBurstCycle(Cycle, StableAt, onset, cycle));
+			// Candidate expired without corroboration. The old anchor is still disputed;
+			// start a new candidate, never resurrect an unconfirmed projection.
+		}
+		return this with { CandidateAt = onset, LastOnsetAt = onset };
+	}
+
+	internal float? ExpectedIn(float now, float cycle, float hold)
+	{
+		if (StableAt < 0f || IsDisputed || !float.IsFinite(now) || !float.IsFinite(cycle) || !(cycle > 0f) || !float.IsFinite(hold) || hold < 0f) return null;
+		var next = StableAt + cycle;
+		while (next < now - hold)
+			next += cycle;
+		return next - now;
+	}
+}
 
 internal readonly record struct VPRSyncPlusObservedWindow(float Start, float Duration, ulong Target);
 internal readonly record struct VPRSyncPlusBuffWindow(float Start, float End);

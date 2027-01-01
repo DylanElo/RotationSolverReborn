@@ -6,7 +6,7 @@ static class Scenarios {
  record HpDying(float t,int target,bool dying);
  record Cast(float t,string name);
  record Fixture(string label,uint territoryId,float duration,int actor,int events,int pages,Dictionary<string,float> timing,Target[] targets,Switch[] switches,Targetability[] targetability,Window[] windows,Cast[] reference,HpDying[] hpDying);
- record Row(float t,string name,int gauge,int coils,bool free,int buffs,bool medicated,string reason,int target,bool hunter,string timing,float finalKillIn,uint territoryId,uint baseId,float candidateFinalKillIn);
+ record Row(float t,string name,int gauge,int coils,bool free,int buffs,bool medicated,string reason,int target,bool hunter,string timing,float finalKillIn,uint territoryId,uint baseId,float candidateFinalKillIn,float cadenceStableAt,float cadenceCandidateAt);
  const float ExecutionLock=.65f, PollStep=.02f;
  static bool FitsWeave(float now,float nextGcd,float currentGcdTotal)=>nextGcd-now>Math.Max(.5f,currentGcdTotal*.25f);
  static float RetryWeaveAt(float now)=>now+PollStep;
@@ -85,7 +85,7 @@ static class Scenarios {
    return combo==2&&id==finisher;
   }
   float CandidateFinal(){var value=s.GetType().GetProperty("CandidateFinalKillIn",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)?.GetValue(s);return value is float t && float.IsFinite(t)?t:-1;}
-  void CastAction(ActionID id,bool weave){if(!Ready(id)){Illegal++;return;}if(weave)weavesUsed++;else weavesUsed=0;var name=Name(id);Rows.Add(new((float)Math.Round(now,3),name,Gauge,Coils,Free,s._activePartyBuffs,StatusHelper.PlayerHasStatus(true,StatusID.Medicated),s.ReadDecision().Reason,(int)(Boundary.CurrentTarget?.GameObjectId??0),hunterEnd>now,s.GetType().GetProperty("TimingChoice",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)?.GetValue(s)?.ToString()??"legacy",float.IsNaN(s.FinalKillIn)?-1:s.FinalKillIn,DataCenter.TerritoryID,Boundary.CurrentTarget?.BaseId??0,CandidateFinal()));lastAction=now;
+  void CastAction(ActionID id,bool weave){if(!Ready(id)){Illegal++;return;}if(weave)weavesUsed++;else weavesUsed=0;var name=Name(id);Rows.Add(new((float)Math.Round(now,3),name,Gauge,Coils,Free,s._activePartyBuffs,StatusHelper.PlayerHasStatus(true,StatusID.Medicated),s.ReadDecision().Reason,(int)(Boundary.CurrentTarget?.GameObjectId??0),hunterEnd>now,s.GetType().GetProperty("TimingChoice",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)?.GetValue(s)?.ToString()??"legacy",float.IsNaN(s.FinalKillIn)?-1:s.FinalKillIn,DataCenter.TerritoryID,Boundary.CurrentTarget?.BaseId??0,CandidateFinal(),s._partyCadence.StableAt,s._partyCadence.CandidateAt));lastAction=now;
    if(weave&&pending.Count>0&&pending.Peek()==id){pending.Dequeue();return;}
    switch(name){
     case "Serpent's Ire":ireLast=now;ireReady=now+120;Free=true;tokenEnd=now+30;GainCoil();break;

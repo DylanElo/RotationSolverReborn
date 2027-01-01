@@ -40,6 +40,8 @@ var tree = CSharpSyntaxTree.ParseText(Read(dir + "VPR_SyncPlus.cs")).GetRoot();
 production += string.Join('\n', tree.DescendantNodes().OfType<MemberDeclarationSyntax>().Where(m => m is TypeDeclarationSyntax t && t.Identifier.Text.StartsWith("VPRSyncPlus") || m is EnumDeclarationSyntax e && e.Identifier.Text.StartsWith("VPRSyncPlus")).Select(m => m.ToString()));
 if (!production.Contains("VPRSyncPlusObservedWindow")) production += "readonly record struct VPRSyncPlusObservedWindow(float Start,float Duration,ulong Target);";
 if (!production.Contains("VPRSyncPlusTimingChoice")) production += "readonly record struct VPRSyncPlusTimingChoice(bool Advance,int Count,bool FuryBefore);";
+var hasCadence = production.Contains("record struct VPRSyncPlusCadence");
+if (!hasCadence) production += "readonly record struct VPRSyncPlusCadence(float StableAt,float CandidateAt,float LastOnsetAt,int Cycle){ public static VPRSyncPlusCadence Empty=>new(-1,-1,-1,0); public bool IsDisputed=>false; }";
 // Newer snapshots share the raid buff scan with the other Sync rotations. A --source-directory
 // for one of those needs its SyncTracking.cs alongside the VPR files.
 if (Read(dir + "VPR_SyncPlus.cs").Contains("SyncPartyBuffs"))
@@ -48,7 +50,7 @@ var actions = Regex.Matches(production, @"\b\w+PvE\b").Select(m => m.Value).Dist
 var statuses = Regex.Matches(production, @"StatusID\.(\w+)").Select(m => m.Groups[1].Value).Append("Debuff").Append("Buff").Concat(Enumerable.Range(0,20).Select(i=>"External"+i)).Distinct();
 var source = "using System; using System.Linq; using System.Collections.Generic; using System.ComponentModel; using System.Text.Json; using System.IO;\n"
     + "enum ActionID{None," + string.Join(',', actions) + "} enum StatusID{" + string.Join(',', statuses) + "}\n"
-    + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Boundary.cs.txt")).Replace("// NATIVE CHECKS",NativeCheck("VicewinderPvE")+NativeCheck("SerpentsIrePvE")+finalKill).Replace("// ACTIONS", string.Join('\n', actions.Select(a => $"public FakeAction {a}=new(ActionID.{a});")))
+    + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Boundary.cs.txt")).Replace("// NATIVE CHECKS",NativeCheck("VicewinderPvE")+NativeCheck("SerpentsIrePvE")+finalKill).Replace("// HAS CADENCE", "public static bool HasCadenceContract = "+(hasCadence?"true":"false")+";").Replace("// ACTIONS", string.Join('\n', actions.Select(a => $"public FakeAction {a}=new(ActionID.{a});")))
     + production + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios.cs.txt"));
 var compilation = CSharpCompilation.Create("VprSelection", [CSharpSyntaxTree.ParseText(source)],
     ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p)), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

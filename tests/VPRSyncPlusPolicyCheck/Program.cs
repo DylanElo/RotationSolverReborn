@@ -186,18 +186,53 @@ Check("normal combat preserves learned windows", false, resetPolicy.Invoke(null,
 Check("idle frames do not repeatedly reset", false, resetPolicy.Invoke(null, [0f, 0f, false]));
 var rotation = assembly.GetType($"{ns}VPR_SyncPlus", true)!;
 var instance = RuntimeHelpers.GetUninitializedObject(rotation);
-var anchorField = rotation.GetField("_lastObservedPartyBurstAt", BindingFlags.Instance | BindingFlags.NonPublic)!;
-var cycleField = rotation.GetField("_observedPartyBurstCycle", BindingFlags.Instance | BindingFlags.NonPublic)!;
-anchorField.SetValue(instance, 250f);
-cycleField.SetValue(instance, 3);
-rotation.GetMethod("ResetPartyBurstAnchor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(instance, null);
-Check("actual tracker clears previous fight anchor", -1f, anchorField.GetValue(instance));
-Check("actual tracker clears previous fight cycle", 0, cycleField.GetValue(instance));
-Check("next opener can become the new anchor", true,
-    Method(policy, "ShouldObservePartyBurst").Invoke(null, [anchorField.GetValue(instance), 10f, 120f]));
+var cadence = assembly.GetType($"{ns}VPRSyncPlusCadence", true)!;
+const BindingFlags cadenceInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+var empty = cadence.GetProperty("Empty", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+var observe = cadence.GetMethod("Observe", cadenceInstance)!;
+var expectedIn = cadence.GetMethod("ExpectedIn", cadenceInstance)!;
+object Observe(object state, float onset, bool significant = true) => observe.Invoke(state, [onset, significant, 120f])!;
+object? Expected(object state, float now) => expectedIn.Invoke(state, [now, 120f, 30f]);
+object? CadenceValue(object state, string name) => cadence.GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(state);
+var first = Observe(empty, 10f);
+Check("first significant onset becomes an anchor", 10f, CadenceValue(first, "StableAt"));
+Check("ordinary cadence predicts the next actual cycle", 10f, Expected(first, 120f));
+Check("non-significant solo observation cannot alter cadence", first, Observe(first, 170f, false));
+Check("duplicate same-burst edges never dispute cadence", first, Observe(first, 30f));
+Check("skipped cycle preserves cadence", 250f, CadenceValue(Observe(first, 250f), "StableAt"));
+Check("skipped cycle preserves observed cycle index", 3, CadenceValue(Observe(first, 250f), "Cycle"));
+var disputed = Observe(first, 170f);
+Check("one shifted actual onset keeps original anchor as reference", 10f, CadenceValue(disputed, "StableAt"));
+Check("one shifted actual onset becomes candidate", 170f, CadenceValue(disputed, "CandidateAt"));
+Check("disputed anchor suppresses forecast", null, Expected(disputed, 185f));
+Check("duplicate/early unrelated significant onset cannot replace candidate", disputed, Observe(disputed, 209f));
+Check("disputed anchor never revives purely by elapsed time", null, Expected(disputed, 321f));
+var adopted = Observe(disputed, 290f);
+Check("second consistent shifted onset re-acquires cadence", 290f, CadenceValue(adopted, "StableAt"));
+Check("newly reacquired cadence predicts from new epoch", 5f, Expected(adopted, 405f));
+Check("continued shifted cadence advances normally", 410f, CadenceValue(Observe(adopted, 410f), "StableAt"));
+var oldConfirmed = Observe(disputed, 250f);
+Check("old epoch confirmed after an isolated outlier", 250f, CadenceValue(oldConfirmed, "StableAt"));
+Check("old epoch confirmation clears candidate", -1f, CadenceValue(oldConfirmed, "CandidateAt"));
+var expired = Observe(disputed, 330f);
+Check("expired candidate requires fresh corroboration", 330f, CadenceValue(expired, "CandidateAt"));
+Check("expired candidate cannot supply a forecast", null, Expected(expired, 340f));
+Check("older observations cannot rewind cadence state", adopted, Observe(adopted, 250f));
+var cadenceField = rotation.GetField("_partyCadence", cadenceInstance)!;
+cadenceField.SetValue(instance, disputed);
+rotation.GetMethod("ResetPartyBurstAnchor", cadenceInstance)!.Invoke(instance, null);
+Check("actual tracker clears both stable and unconfirmed anchor on reset", empty, cadenceField.GetValue(instance));
+Check("next opener after reset establishes new anchor", 10f, CadenceValue(Observe(cadenceField.GetValue(instance)!, 10f), "StableAt"));
+Check("actual predictor invokes tested cadence contract", true,
+    Calls(rotation.GetProperty("SecondsUntilExpectedPartyBurst", cadenceInstance)!.GetGetMethod(true)!).Contains("ExpectedIn"));
+Check("learned-window scorer consults disputed cadence", true,
+    Calls(rotation.GetMethod("LearnedBurstWindows", cadenceInstance)!).Contains("get_IsDisputed"));
+Check("territory reset clears cadence immediately", true,
+    Calls(rotation.GetMethod("OnTerritoryChanged", BindingFlags.Instance | BindingFlags.Public)!).Contains("ResetPartyBurstAnchor"));
 var trackerCalls = Calls(rotation.GetMethod("UpdateBurstTracker", BindingFlags.Instance | BindingFlags.NonPublic)!);
 Check("live tracker invokes the tested reset", true, trackerCalls.Contains("ResetPartyBurstAnchor"));
 Check("live tracker invokes the clock-reset predicate", true, trackerCalls.Contains("ShouldResetEncounter"));
+Check("actual tracker invokes tested significant-onset contract", true, trackerCalls.Contains("Observe"));
 var baseRotation = rotation.BaseType!;
 var gcdCalls = Calls(baseRotation.GetMethod("GeneralGCD", BindingFlags.Instance | BindingFlags.NonPublic)!);
 

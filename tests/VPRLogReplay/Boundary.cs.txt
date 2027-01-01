@@ -61,6 +61,7 @@ class Boundary {
 
  public VPRSyncPlusDecision _decision=VPRSyncPlusDecision.Default; public float _decisionComputedAt=float.MinValue; public bool _decisionComputedInCombat; public ulong _decisionComputedTarget; public bool LogBurstReport; public string _pendingBurstReason="",_lastReportedReasonKey=""; public int _pendingBurstActiveBuffs,_pendingBurstExpectedBuffs,DecisionComputations;
  public void UpdateDungeonTracker(){} public void RecordBurstCasts(){DecisionComputations++;} public void LogRotationState(){}
+ public VPRSyncPlusCadence _partyCadence=VPRSyncPlusCadence.Empty; // HAS CADENCE
  public const float PartyBurstCycle=120; public float _lastEncounterTime=-1,_partyBurstStartedAt=-1,_anchorWorthyStartedAt=-1,_burstReadyAt=-1,_totalHeldSeconds,_lastObservedPartyBurstAt=-1; public int _observedPartyBurstCycle; public string _lastRotationState=""; public bool _partyBurstWasActive,_anchorWasWorthy,_burstWasReady,HasReawakenedActive; public void ReportFight(){}
  public VPRSyncPlusDecision ReadDecision()=>(VPRSyncPlusDecision)GetType().GetProperty("Decision",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(this)!;
  public bool PartyBurstActive=>_activePartyBuffs>0;
