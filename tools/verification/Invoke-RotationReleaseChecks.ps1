@@ -1,0 +1,101 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$DalamudArchive,
+    [Parameter(Mandatory)][string]$EvidenceDirectory
+)
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$false
+. "$PSScriptRoot/ReleaseEvidence.ps1"
+$root=(Resolve-Path "$PSScriptRoot/../..").Path
+$dir=Join-Path $root 'bin/Release'
+$dll=Join-Path $dir 'RotationSolver.dll'
+$package=Join-Path $dir 'RotationSolver/latest.zip'
+$names=@('ECommons.dll','RebornMaterial.dll','RotationSolver.deps.json','RotationSolver.dll','RotationSolver.json')
+$testSuites=@(
+  'ActionExecutionTimingCheck','BLMSyncPlusPolicyCheck','BmrTimelineObservationCheck',
+  'CommandHandlerCheck','ConfigIpcThreadCheck','CountdownEndCheck','FinalKillCheck',
+  'MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
+  'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck',
+  'OwnedCommandQueueCheck','PartyBuffListCheck','PlannedMchUtilityWeaveCheck',
+  'RangedActionSelectionCheck','RotationConfigLifecycleCheck','SAMActionSelectionCheck',
+  'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
+  'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
+)
+$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Wildfire-receipts','Bard-Apex','Dot-targeting','Observed-target-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-policy-replay')
+$required=@($testSuites+$extra)
+if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
+    throw 'Evidence directory must be empty'
+}
+$evidence=(New-Item -ItemType Directory -Force -Path $EvidenceDirectory).FullName
+$gateReceipt=Join-Path $evidence 'gate-receipt.json'
+$results=[System.Collections.Generic.List[object]]::new()
+
+function Invoke-Gate {
+    param([string]$Name,[string]$Program,[string[]]$Arguments)
+    Write-Host "== $Name"
+    $log=Join-Path $evidence "$Name.log"
+    & $Program @Arguments 2>&1 | Tee-Object -FilePath $log
+    $code=$LASTEXITCODE
+    $results.Add([ordered]@{name=$Name;exitCode=$code;log=(Get-ReleaseFileRecord $log)})
+    if ($code -ne 0) { throw "Gate failed: $Name (exit $code)" }
+}
+
+Push-Location $root
+try{
+    # Check inventory deliberately; adding/removing a suite requires explicit gate review.
+    $discovered=@(Get-ChildItem -LiteralPath tests -Directory |
+        Where-Object Name -notin 'FightSim','VPRLogReplay' |
+        Select-Object -ExpandProperty Name)
+    if (Compare-Object ($discovered | Sort-Object) ($testSuites | Sort-Object)){
+        throw "Rotation check inventory changed; review testSuites"
+    }
+    $snapshot=New-ReleaseSnapshot $root $dir $names 'RotationSolver.dll' $DalamudArchive 'offline-native-policy-and-replay-model'
+    Write-ReleaseJson (Join-Path $evidence 'build-snapshot.json') $snapshot
+    $initialZip=Assert-ReleaseZip $package @($snapshot.files)
+    foreach($check in $testSuites){
+        Invoke-Gate $check dotnet @('run','--project',"tests/$check",'-c','Release','--',$dll)
+    }
+    Invoke-Gate 'python-mch-score' python @('-m','unittest','discover','-s','tools/mch_score','-p','test_*.py','-v')
+    $gate='tests/FightSim/replay_gate'
+    Invoke-Gate 'python-replay-gate' python @('-m','unittest','discover','-s',$gate,'-p','test_*.py','-v')
+    Invoke-Gate 'FightSim-compile' dotnet @('build','tests/FightSim/FightSim.csproj','-c','Release')
+    $sim='tests/FightSim/bin/Release/net10.0/FightSim.dll'
+    $timeline='tests/FightSim/timelines/fru-mch-AWXjPmH98Vqhzya4-7.json'
+    Invoke-Gate 'Wildfire-receipts' dotnet @($sim,'--check-mch-wildfire-receipt')
+    Invoke-Gate 'Bard-Apex' dotnet @($sim,$timeline,'--check-brd-apex-policy')
+    Invoke-Gate 'Dot-targeting' dotnet @($sim,$timeline,'--check-dot-targeting')
+    Invoke-Gate 'Observed-target-prefix' dotnet @($sim,$timeline,'--check-target-prefix')
+    Invoke-Gate 'Historical-replay' python @("$gate/replay_gate.py",'--dll',$sim,'--source-commit',$snapshot.source.commit,'--report',(Join-Path $evidence 'replay-regression-report.json'))
+    Invoke-Gate 'Synthetic-DMU' python @("$gate/dmu_gate.py",'--dll',$sim,'--source-commit',$snapshot.source.commit,'--report',(Join-Path $evidence 'dmu-regression-report.json'))
+    Invoke-Gate 'VPR-replay-compile' dotnet @('build','tests/VPRLogReplay/VPRLogReplay.csproj','-c','Release')
+    $vpr='tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll'
+    Invoke-Gate 'VPR-policy-replay' python @("$gate/vpr_gate.py",'--dll',$vpr,'--source-commit',$snapshot.source.commit,'--report',(Join-Path $evidence 'vpr-regression-report.json'))
+    foreach($report in 'replay-regression-report.json','dmu-regression-report.json','vpr-regression-report.json'){
+        $model=Get-Content -LiteralPath (Join-Path $evidence $report) -Raw|ConvertFrom-Json
+        if($model.sourceCommit -cne $snapshot.source.commit -or @($model.differences).Count -ne 0){
+            throw "Model report missing or not a green exact-source result: $report"
+        }
+    }
+    $gateResult=New-ReleaseGateResult $snapshot $required $results.ToArray()
+    Write-ReleaseJson $gateReceipt $gateResult
+    if ((Get-ReleaseFileRecord $package).sha256 -cne $initialZip.sha256) {
+        throw 'The built ZIP changed while running tests'
+    }
+    $manifest=Complete-ReleaseEvidence $root $dir $package $snapshot $gateResult $required $gateReceipt
+    $manifest['modelEvidence']=@(
+        foreach($model in @($sim,$vpr)){Get-ReleaseFileRecord $model}
+        foreach($report in 'replay-regression-report.json','dmu-regression-report.json','vpr-regression-report.json'){
+            Get-ReleaseFileRecord (Join-Path $evidence $report)
+        }
+    )
+    Write-ReleaseJson (Join-Path $evidence 'release-manifest.json') $manifest
+    # Promote the validated ZIP bytes, never rebuild under the publication step.
+    $releaseZip=Join-Path $evidence 'latest.zip'
+    Copy-Item -LiteralPath $package -Destination $releaseZip
+    if((Get-ReleaseFileRecord $releaseZip).sha256 -cne $manifest.package.sha256){throw 'Staged package SHA mismatch'}
+    Write-Host "Validated build/package SHA256 $($manifest.package.sha256)"
+} catch {
+    # Preserve any available gate logs on failure, with no misleading success receipt.
+    Write-ReleaseJson (Join-Path $evidence 'failure.json') ([ordered]@{error=$_.Exception.Message;gates=$results.ToArray()})
+    throw
+} finally {Pop-Location}
