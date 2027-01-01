@@ -57,9 +57,13 @@ def main():
         if sorted(x.stem for x in FIXTURES.glob('*.json')) != sorted(CASES): raise ReplayError('unexpected or missing VPR fixtures')
         with tempfile.TemporaryDirectory(prefix='vpr-replay-') as temp:
             temp=Path(temp)
-            subprocess.run([args.dotnet,str(args.dll.resolve()),'--fixtures',str(FIXTURES),'--output',str(temp)],check=True,timeout=240)
+            # Frozen outputs remain the oracle comparison. The separate causal prefix
+            # controls run the same compiled selection under changed future observations.
+            subprocess.run([args.dotnet,str(args.dll.resolve()),'--fixtures',str(FIXTURES),'--output',str(temp),
+                            '--observation-mode','oracle','--check-causal-prefix'],check=True,timeout=240)
             cases=summarize(temp)
-        report={'schema':1,'sourceCommit':args.source_commit,'cases':cases}
+        report={'schema':1,'sourceCommit':args.source_commit,'observationMode':'oracle',
+                'causalPrefixCheck':'passed','cases':cases}
         differences=[]
         if not args.record:
             before=read(args.baseline)
