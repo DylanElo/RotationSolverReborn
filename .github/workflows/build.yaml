@@ -65,6 +65,8 @@ jobs:
           python -m unittest discover -s $gate -p 'test_*.py' -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build tests/FightSim/FightSim.csproj -c Release
+          dotnet tests/FightSim/bin/Release/net10.0/FightSim.dll --check-mch-wildfire-receipt
+          if ($LASTEXITCODE -ne 0) { throw "Machinist native receipt handoff checks failed" }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python "$gate/replay_gate.py" --dll tests/FightSim/bin/Release/net10.0/FightSim.dll --source-commit $env:GITHUB_SHA --report replay-regression-report.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

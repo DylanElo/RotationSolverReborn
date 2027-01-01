@@ -6,7 +6,7 @@ internal sealed class WeaveBudget
 	// An epoch is a local accounting window, not a prediction of server action completion.
 	internal readonly record struct Receipt(uint RequestedId, uint ObservedId, long Epoch, bool Confirmed, bool IsGcd,
 		double? RequestObservedAt = null, double? EffectObservedAt = null, ulong RequestedTarget = 0, ulong ObservedTarget = 0,
-		double? UnsequencedEffectAt = null, ulong UnsequencedTarget = 0);
+		double? UnsequencedEffectAt = null, ulong UnsequencedTarget = 0, uint RawRequestedId = 0);
 	private const int ReceiptLimit = 128;
 	private int _used;
 	private long _epoch;
@@ -23,6 +23,25 @@ internal sealed class WeaveBudget
 	internal int Used => _used;
 	internal long Epoch => _epoch;
 	internal bool TryGetReceipt(ushort sequence, out Receipt receipt) => _receipts.TryGetValue(sequence, out receipt);
+	// Observed identity wins for confirmed actions. Use raw request identity for pending actions:
+	// a native adjusted ID read after UseAction may already have transformed (Wildfire/Detonator).
+	internal bool TryGetLatestReceipt(uint actionId, out ushort sequence, out Receipt receipt)
+	{
+		sequence = 0;
+		receipt = default;
+		var latest = double.NegativeInfinity;
+		foreach (var entry in _receipts)
+		{
+			var r = entry.Value;
+			var id = r.Confirmed ? r.ObservedId : r.RawRequestedId != 0 ? r.RawRequestedId : r.RequestedId;
+			var at = r.RequestObservedAt ?? r.EffectObservedAt ?? double.NegativeInfinity;
+			if (id != actionId || r.Epoch < 0 || at <= latest) continue;
+			latest = at;
+			sequence = entry.Key;
+			receipt = r;
+		}
+		return sequence != 0;
+	}
 	internal bool IsRsrRequest { get; private set; }
 	internal readonly record struct UnsequencedObservation(uint ActionId, ulong Target, ushort InferredSequence, string Disposition, double At);
 	internal UnsequencedObservation? LastUnsequenced { get; private set; }
@@ -88,21 +107,21 @@ internal sealed class WeaveBudget
 		_receipts[sequence] = receipt;
 	}
 
-	internal bool RecordRequest(uint actionId, ushort sequence, double now = 0, ulong target = 0)
+	internal bool RecordRequest(uint actionId, ushort sequence, double now = 0, ulong target = 0, uint rawRequestedId = 0)
 	{
 		if (sequence == 0) return false;
 		if (_receipts.TryGetValue(sequence, out var prior))
 		{
 			if (!prior.RequestObservedAt.HasValue)
-				StoreReceipt(sequence, prior with { RequestedId = actionId, RequestObservedAt = now, RequestedTarget = target });
+				StoreReceipt(sequence, prior with { RequestedId = actionId, RequestObservedAt = now, RequestedTarget = target, RawRequestedId = rawRequestedId });
 			return false;
 		}
 		if (BeforeCurrentGcd(sequence))
 		{
-			StoreReceipt(sequence, new(actionId, 0, -1, false, false, RequestObservedAt: now, RequestedTarget: target));
+			StoreReceipt(sequence, new(actionId, 0, -1, false, false, RequestObservedAt: now, RequestedTarget: target, RawRequestedId: rawRequestedId));
 			return true;
 		}
-		StoreReceipt(sequence, new(actionId, 0, _epoch, false, false, RequestObservedAt: now, RequestedTarget: target));
+		StoreReceipt(sequence, new(actionId, 0, _epoch, false, false, RequestObservedAt: now, RequestedTarget: target, RawRequestedId: rawRequestedId));
 		_lastAbilityAt = Math.Max(_lastAbilityAt, now);
 		var reserved = _pending.FindIndex(p => p.ActionId == actionId && p.Sequence == 0);
 		if (reserved >= 0)

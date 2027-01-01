@@ -443,6 +443,7 @@ internal static partial class DataCenter
 	public static bool InCombat { get; set; } = false;
 
 	internal static WeaveBudget Weaves { get; } = new();
+	internal static double WeaveObservationTime => Environment.TickCount64 / 1000d;
 	// No hostiles means no GCD to clip, and the cap only reopens on a GCD: in FRU CT it swallowed the Finale behind BMR's
 	// Troubadour + Arm's Length (10-17).
 	// PvP is exempt: its survival oGCDs (Recuperate, Guard, Purify) sat behind the 2-slot cap while no GCD was resetting it.

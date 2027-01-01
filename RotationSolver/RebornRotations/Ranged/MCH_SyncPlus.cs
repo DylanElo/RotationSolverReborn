@@ -935,11 +935,32 @@ public partial class MCH_SyncPlus : MCH_Reborn
 		=> HyperchargePvE.CanUse(out _, skipTTKCheck: true)
 			&& (!HasFullMetalMachinist || FullMetalFieldPvE.CanUse(out _, skipTTKCheck: true));
 
+	private readonly MchWildfireContinuation _wildfireContinuation = new();
+
+	private MchWildfireContinuation.Stage WildfireHandoff
+		=> _wildfireContinuation.Read(DataCenter.Weaves, DataCenter.WeaveObservationTime,
+			(uint)ActionID.WildfirePvE, (uint)ActionID.HyperchargePvE, (uint)ActionID.DetonatorPvE,
+			InCombat && !IsDead && WildfirePvE.EnoughLevel && !DowntimeWithin(1f), QueenTarget?.GameObjectId ?? 0,
+			HasFullMetalMachinist && FullMetalFieldPvE.EnoughLevel && FullMetalFieldPvE.IsEnabled,
+			IsOverheated, HasHeatForHypercharge && HyperchargePvE.EnoughLevel && HyperchargePvE.IsEnabled,
+			HyperchargePvE.Cooldown.HasOneCharge,
+			HasWildfire && QueenTarget?.HasStatus(true, StatusID.Wildfire, StatusID.Wildfire_1323) == true,
+			DataCenter.WasActionRejectedSince);
+
 	private bool PostFullMetalWildfirePayloadPending
-		=> MCHBurstActionPolicy.ShouldStartWildfireHypercharge(
-			WildfireUpOrJustPressed,
-			HasFullMetalMachinist)
-		&& !IsOverheated;
+		=> WildfireHandoff switch
+		{
+			MchWildfireContinuation.Stage.HyperchargeNext => true,
+			MchWildfireContinuation.Stage.None => MCHBurstActionPolicy.ShouldStartWildfireHypercharge(
+				WildfireUpOrJustPressed, HasFullMetalMachinist) && !IsOverheated,
+			_ => false
+		};
+
+	private bool ReceiptFullMetalFirst => WildfireHandoff == MchWildfireContinuation.Stage.FullMetalFirst;
+
+	private bool ReserveWildfireReceiptWeave => WildfireHandoff is MchWildfireContinuation.Stage.AwaitingEffect
+		or MchWildfireContinuation.Stage.FullMetalFirst or MchWildfireContinuation.Stage.HyperchargeNext
+		or MchWildfireContinuation.Stage.AwaitingHypercharge;
 
 	private bool DelayFullMetalForLeadingWildfire
 		=> WildfireWeave == MCHSyncPlusWildfireWeave.EveryBurst
@@ -1076,7 +1097,7 @@ public partial class MCH_SyncPlus : MCH_Reborn
 
 		if (!IsOverheated && MCHSyncPlusPolicy.ShouldPrioritizeFullMetalAfterWildfire(
 			HasFullMetalMachinist,
-			HasWildfire,
+			HasWildfire || ReceiptFullMetalFirst,
 			IsLastAction(false, WildfirePvE))
 			&& FullMetalFieldPvE.CanUse(out act, skipTTKCheck: true))
 		{
@@ -1196,6 +1217,21 @@ public partial class MCH_SyncPlus : MCH_Reborn
 		// statement added there would fail silently. Reading Decision still guarantees the tracker
 		// has run this frame, because the getter runs it on the first read.
 		_ = Decision;
+
+		// A sequenced Wildfire already accepted/confirmed owns a bounded continuation.
+		// Return control to the core on a blocked or unconfirmed action so survival,
+		// explicit commands and mandatory utility keep their normal ownership. Do not
+		// advance this transaction from CanUse (which is only a candidate probe).
+		if (ReserveWildfireReceiptWeave)
+		{
+			if (!DataCenter.IsBlockedByWeaveLimit(DetonatorPvE) && TryTerminalWildfire(out act)) return true;
+			if (WildfireHandoff == MchWildfireContinuation.Stage.HyperchargeNext
+				&& !DataCenter.IsBlockedByWeaveLimit(HyperchargePvE)
+				&& HyperchargePvE.CanUse(out act, skipTTKCheck: true)) return true;
+			act = null;
+			return false;
+		}
+
 		// The crystals live ~20s and the Queen needs ~17s to finish on them: she takes the first weave, ahead of the burst oGCDs
 		// (10-21: Reassemble, Checkmate, Wildfire and Hypercharge each took the slot and she came out 6.5s late, then was
 		// Overdriven as the crystal died with two hits landed; top MCH summon on the first weave).
@@ -1246,12 +1282,7 @@ public partial class MCH_SyncPlus : MCH_Reborn
 		// Ahead of pet weaves and Hypercharge. Once the terminal predicate is true there may be a
 		// single weave slot left, and starting a fresh payload with it banks damage that will never
 		// detonate - whereas Detonator releases everything Wildfire has already accumulated.
-		if (MCHSyncPlusPolicy.ShouldDetonateWildfire(
-			HasWildfire,
-			DetonatorPvEReady,
-			WildfireTargetEnding,
-			DowntimeWithin(1f))
-			&& DetonatorPvE.CanUse(out act, skipTTKCheck: true))
+		if (TryTerminalWildfire(out act))
 		{
 			return true;
 		}
@@ -1319,9 +1350,17 @@ public partial class MCH_SyncPlus : MCH_Reborn
 	/// even before Full Metal Field wins the base rotation's GCD selection. GeneralGCD then forces
 	/// Full Metal Field immediately after Wildfire. The explicit after-FMF mode remains the opt-out.
 	/// </summary>
+	private bool TryTerminalWildfire(out IAction? act)
+	{
+		act = null;
+		return MCHSyncPlusPolicy.ShouldDetonateWildfire(
+			HasWildfire, DetonatorPvEReady, WildfireTargetEnding, DowntimeWithin(1f))
+			&& DetonatorPvE.CanUse(out act, skipTTKCheck: true);
+	}
+
 	protected override bool AttackAbility(IAction nextGCD, out IAction? act)
 	{
-		if (PaddingFatebreaker)
+		if (PaddingFatebreaker || ReserveWildfireReceiptWeave)
 		{
 			act = null;
 			return false;
