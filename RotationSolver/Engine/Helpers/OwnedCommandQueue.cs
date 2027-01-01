@@ -3,7 +3,7 @@ namespace RotationSolver.Engine.Helpers;
 /// <summary>Separate explicit commands from revocable planner leases. Caller serializes access.</summary>
 internal sealed class OwnedCommandQueue<TAction, TTarget>
 {
-	internal sealed record Entry(uint ActionId, TAction Action, TTarget Target, double Deadline, uint? PlanActionId);
+	internal sealed record Entry(uint ActionId, TAction Action, TTarget Target, double Deadline, uint? PlanActionId, bool SelectionObserved = false);
 	private readonly List<Entry> _entries = [];
 	internal long Generation { get; private set; }
 
@@ -27,18 +27,40 @@ internal sealed class OwnedCommandQueue<TAction, TTarget>
 		_entries.RemoveAll(e => e.PlanActionId != null);
 	}
 
-	internal void RetainPlans(long generation, IReadOnlyDictionary<uint, double> deadlines)
+	// A final selector recommendation might already be submitted before the next plan refresh.
+	// Keep that uncertainty: losing a lease is not evidence the action was never pressed.
+	internal void MarkPotentialSelection(uint actionId, double now)
 	{
-		if (generation != Generation) return;
+		for (var i = 0; i < _entries.Count; ++i)
+		{
+			var entry = _entries[i];
+			if (entry.PlanActionId != null && entry.ActionId == actionId
+				&& entry.Deadline >= now && !entry.SelectionObserved)
+				_entries[i] = entry with { SelectionObserved = true };
+		}
+	}
+
+	// Only a never-selected, transiently blocked lease can be re-admitted within its active window.
+	// Disappearance, ownership/target changes, expiry and uncertain dispatch are not retry signals.
+	internal IReadOnlyList<uint> RetainPlans(long generation, IReadOnlyDictionary<uint, double> deadlines,
+		IReadOnlySet<uint>? transientlyBlocked = null, double now = double.NaN)
+	{
+		if (generation != Generation) return [];
+		List<uint>? readmit = null;
 		for (var i = _entries.Count - 1; i >= 0; --i)
 		{
 			var entry = _entries[i];
 			if (entry.PlanActionId is not uint id) continue;
 			if (!deadlines.TryGetValue(id, out var deadline) || !double.IsFinite(deadline))
+			{
+				if (!entry.SelectionObserved && entry.Deadline >= now && transientlyBlocked?.Contains(id) == true)
+					(readmit ??= []).Add(id);
 				_entries.RemoveAt(i);
+			}
 			else if (deadline < entry.Deadline)
 				_entries[i] = entry with { Deadline = deadline };
 		}
+		return readmit ?? [];
 	}
 
 	internal Entry? Peek(double now)

@@ -45,6 +45,11 @@ queue.AddManual(999, "manual", 999, 36);
 Check("unrelated current manual wins earlier deadline", queue.Peek(35)?.Action == "manual");
 queue.Remove(queue.Peek(35)!);
 Check("removing selected manual leaves unrelated plan", queue.Peek(35)?.Action == "fresh");
+var expiredQueue = new OwnedCommandQueue<string, ulong?>();
+expiredQueue.AddPlan(expiredQueue.Generation, 123, 123, "expired", null, 10);
+Check("expired pending lease is not a transient retry", expiredQueue.RetainPlans(expiredQueue.Generation,
+    new Dictionary<uint, double>(), new HashSet<uint> { 123 }, 11).Count == 0);
+PlanUpdaterBoundary.Run(Check);
 if (args.Length == 1)
 {
     var path = Path.GetFullPath(args[0]);
@@ -58,6 +63,7 @@ if (args.Length == 1)
     MethodInfo Method(string type, string method) => assembly.GetType(type, true)!.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
     const string data = "RotationSolver.Engine.State.DataCenter";
     const string updater = "RotationSolver.Updaters.BMRPlanUpdater";
+    const string actionUpdater = "RotationSolver.Updaters.ActionUpdater";
     bool CallsNamed(string type, string method, string name) => Calls(Method(type, method)).Any(m => m.Name == name);
     Check("compiled manual entry path writes explicit owner", CallsNamed(data, "AddCommandAction", "AddManual"));
     Check("compiled plan entry path writes plan owner", CallsNamed(data, "AddBmrCommandAction", "AddPlan"));
@@ -68,6 +74,8 @@ if (args.Length == 1)
     Check("compiled updater reset revokes plan commands", CallsNamed(updater, "Reset", "InvalidateBmrCommands"));
     Check("compiled updater routes plan command to dedicated owner", CallsNamed(updater, "QueueActiveActions", "AddBmrCommandAction") && !CallsNamed(updater, "QueueActiveActions", "AddCommandAction"));
     Check("compiled updater revokes no-longer-active commands", CallsNamed(updater, "QueueActiveActions", "RetainBmrCommands"));
+    Check("compiled selector marks possibly submitted plan leases", CallsNamed(actionUpdater, "UpdateNextAction", "MarkBmrCommandSelection"));
+    Check("compiled selection callback marks actual owned queue", CallsNamed(data, "MarkBmrCommandSelection", "MarkPotentialSelection"));
     Check("compiled generation is checked before queueing", CallsNamed(updater, "Update", "get_BmrCommandGeneration") && CallsNamed(updater, "Update", "QueueActiveActions"));
 }
 

@@ -285,9 +285,15 @@ internal static partial class DataCenter
 			return CommandIntents.AddPlan(generation, plannedActionId, act.ID, act, null, deadline);
 	}
 
-	internal static void RetainBmrCommands(long generation, IReadOnlyDictionary<uint, double> deadlines)
+	internal static void MarkBmrCommandSelection(IAction action)
 	{
-		lock (_nextActsLock) CommandIntents.RetainPlans(generation, deadlines);
+		lock (_nextActsLock) CommandIntents.MarkPotentialSelection(action.ID, CommandClock);
+	}
+
+	internal static IReadOnlyList<uint> RetainBmrCommands(long generation, IReadOnlyDictionary<uint, double> deadlines,
+		IReadOnlySet<uint>? transientlyBlocked = null)
+	{
+		lock (_nextActsLock) return CommandIntents.RetainPlans(generation, deadlines, transientlyBlocked, CommandClock);
 	}
 
 

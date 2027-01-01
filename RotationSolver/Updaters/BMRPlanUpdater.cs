@@ -13,6 +13,9 @@ internal static class BMRPlanUpdater
 	private static long _snapshotGeneration = -1;
 
 	private static readonly HashSet<uint> _queuedActionIds = [];
+	private static readonly HashSet<uint> _conditionalRetryIds = [];
+	private static readonly HashSet<uint> _transientlyBlocked = [];
+	private static readonly HashSet<uint> _ambiguousRetryIds = [];
 
 	private static readonly HashSet<uint> _activeActionIds = [];
 
@@ -40,6 +43,7 @@ internal static class BMRPlanUpdater
 		DataCenter.InvalidateBmrCommands();
 		_snapshotGeneration = -1;
 		_queuedActionIds.Clear();
+		_conditionalRetryIds.Clear();
 		_activeActionIds.Clear();
 		_dirty = true;
 		_clearQueued = false;
@@ -107,13 +111,18 @@ internal static class BMRPlanUpdater
 		{
 			_clearQueued = false;
 			_queuedActionIds.Clear();
+			_conditionalRetryIds.Clear();
 		}
 
 		var now = Stopwatch.GetTimestamp();
 		var pollInterval = DataCenter.InCombat && DataCenter.Job is ECommons.ExcelServices.Job.BRD or ECommons.ExcelServices.Job.MCH
 			? .25 : FallbackPollIntervalSeconds;
 		var generation = DataCenter.BmrCommandGeneration;
-		if (_snapshotGeneration != generation) _queuedActionIds.Clear();
+		if (_snapshotGeneration != generation)
+		{
+			_queuedActionIds.Clear();
+			_conditionalRetryIds.Clear();
+		}
 		if (_dirty || _snapshotGeneration != generation || _lastPollTimestamp == 0 || Stopwatch.GetElapsedTime(_lastPollTimestamp, now).TotalSeconds >= pollInterval)
 		{
 			try
@@ -181,15 +190,22 @@ internal static class BMRPlanUpdater
 		}
 
 		_activeActionIds.Clear();
+		_transientlyBlocked.Clear();
+		_ambiguousRetryIds.Clear();
 		foreach (var planned in actions)
 		{
 			if (IsActive(planned, elapsedSincePoll, out _))
 			{
 				_ = _activeActionIds.Add(planned.ActionId);
+				if (HasNativeOwner(planned.ActionId, nativeMchWeaveOwner, nativeBrdWeaveOwner)
+					|| planned.Target != 0 || planned.TargetParam != 0)
+					_ambiguousRetryIds.Add(planned.ActionId);
 			}
 		}
 
 		_queuedActionIds.IntersectWith(_activeActionIds);
+		_conditionalRetryIds.IntersectWith(_activeActionIds);
+		foreach (var id in _ambiguousRetryIds) AbandonConditionalRetry(id);
 
 		var delegatedDeadlines = new Dictionary<uint, double>();
 		if (_activeActionIds.Count == 0)
@@ -207,11 +223,7 @@ internal static class BMRPlanUpdater
 
 			// Native BMR resolves these entries every frame and consults the shared weave gate.
 			// Keep prediction data, but never create a second executor for the same mitigation.
-			if (planned.ActionId is (uint)ActionID.TacticianPvE or (uint)ActionID.DismantlePvE
-				&& nativeMchWeaveOwner)
-				continue;
-			if (planned.ActionId is (uint)ActionID.TroubadourPvE or (uint)ActionID.NaturesMinnePvE or (uint)ActionID.TheWardensPaeanPvE
-				&& nativeBrdWeaveOwner)
+			if (HasNativeOwner(planned.ActionId, nativeMchWeaveOwner, nativeBrdWeaveOwner))
 				continue;
 
 			// The command queue cannot carry BMR target overrides; native BMR must execute these entries.
@@ -224,6 +236,7 @@ internal static class BMRPlanUpdater
 				&& planned.OptionName.EndsWith("IfNotActive", StringComparison.Ordinal)
 				&& StatusHelper.PlayerHasStatus(false, StatusHelper.RangePhysicalDefense))
 			{
+				if (!_ambiguousRetryIds.Contains(planned.ActionId)) _transientlyBlocked.Add(planned.ActionId);
 				continue;
 			}
 
@@ -250,11 +263,30 @@ internal static class BMRPlanUpdater
 				continue;
 			}
 
+			if (_conditionalRetryIds.Contains(planned.ActionId)
+				&& (!matchingAction.EnoughLevel || matchingAction.Cooldown.CurrentCharges <= 0))
+				continue;
+
 			if (!DataCenter.AddBmrCommandAction(generation, planned.ActionId, matchingAction, deadline)) continue;
+			_conditionalRetryIds.Remove(planned.ActionId);
 			_ = _queuedActionIds.Add(planned.ActionId);
 			PluginLog.Debug($"[BMRPlanUpdater] Queued BMR planned action: {matchingAction.Name} (ActionId: {planned.ActionId}) for {windowEndIn:F1}s");
 		}
-		DataCenter.RetainBmrCommands(generation, delegatedDeadlines);
+		foreach (var id in DataCenter.RetainBmrCommands(generation, delegatedDeadlines, _transientlyBlocked))
+		{
+			_queuedActionIds.Remove(id);
+			_conditionalRetryIds.Add(id);
+		}
+	}
+
+	private static bool HasNativeOwner(uint actionId, bool nativeMch, bool nativeBrd)
+		=> (actionId is (uint)ActionID.TacticianPvE or (uint)ActionID.DismantlePvE && nativeMch)
+			|| (actionId is (uint)ActionID.TroubadourPvE or (uint)ActionID.NaturesMinnePvE or (uint)ActionID.TheWardensPaeanPvE && nativeBrd);
+
+	private static void AbandonConditionalRetry(uint actionId)
+	{
+		// A native owner or changed target may already have fulfilled the action.
+		if (_conditionalRetryIds.Remove(actionId)) _queuedActionIds.Add(actionId);
 	}
 
 	private static bool IsActive(in BMRPlannedAction planned, float elapsedSincePoll, out float windowEndIn)

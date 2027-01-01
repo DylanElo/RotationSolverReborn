@@ -7,5 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../RotationSolver/Engine/Helpers/OwnedCommandQueue.cs" Link="OwnedCommandQueue.cs" />
+    <Compile Include="../../RotationSolver/Engine/Data/BMRPlannedAction.cs" Link="BMRPlannedAction.cs" />
+    <Compile Include="../../RotationSolver/Updaters/BMRPlanUpdater.cs" Link="BMRPlanUpdater.cs" />
   </ItemGroup>
 </Project>
