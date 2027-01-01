@@ -115,6 +115,28 @@ def run_contract(repo,dll,dotnet,source_commit,report):
         require(data==normalized(git(repo,"show",f"{source_commit}:{path.as_posix()}")),
             f"Current source differs from exact commit: {path}")
         current[path.as_posix()]=sha(data)
+    # Tracker Roslyn loads a copied Boundary.cs.txt at runtime. Prove the
+    # input fixture and mandatory scripts match the exact source commit.
+    harness_paths = [
+        "tests/SyncTrackingCheck/Program.cs",
+        "tests/SyncTrackingCheck/Boundary.cs.txt",
+        "tests/SyncTrackingCheck/SyncTrackingCheck.csproj",
+        "tests/SyncTrackingCheck/verify_observation_contract.py",
+        "tests/SyncTrackingCheck/make_observation_oracle.py",
+        "tests/SyncTrackingCheck/observation-oracle/canonical-source-sha256.json",
+        "tests/SyncTrackingCheck/expected.txt",
+        "tests/SyncTrackingCheck/expected-historical-only.txt",
+    ]
+    harness_hashes={}
+    for rel in harness_paths:
+        raw=normalized((repo/rel).read_bytes())
+        require(raw==normalized(git(repo,"show",f"{source_commit}:{rel}")),
+            f"Tracker harness input differs from exact commit: {rel}")
+        harness_hashes[rel]=sha(raw)
+    runtime_boundary=dll.parent/"Boundary.cs.txt"
+    require(runtime_boundary.is_file() and sha(normalized(runtime_boundary.read_bytes()))==
+            harness_hashes["tests/SyncTrackingCheck/Boundary.cs.txt"],
+        "Runtime copied tracker boundary differs from exact-source fixture")
     # A new shared source changes what the extractor compiles; require review.
     shared={p.relative_to(repo).as_posix() for p in (repo/"RotationSolver/RebornRotations/Shared").glob("*.cs")}
     require(shared=={p.as_posix() for p in PATHS if p.parent.name=="Shared"},"Current shared source inventory changed")
@@ -122,7 +144,7 @@ def run_contract(repo,dll,dotnet,source_commit,report):
         (HERE/"observation-oracle/canonical-source-sha256.json").resolve()},"Report must not overwrite evidence")
     require(not report.exists(),"Refusing to overwrite an existing report; use a new evidence path")
     result={"schema":1,"sourceCommit":source_commit.lower(),"pinnedCommit":PINNED,"differences":[],
-        "sourceHashes":{"C0":c0_hashes,"C3":c3_hashes,"candidate":current},
+        "sourceHashes":{"C0":c0_hashes,"C3":c3_hashes,"candidate":current,"harness":harness_hashes},
         "generatorSha256":generator_hash,"runnerSha256":sha(normalized(Path(__file__).read_bytes())),
         "dllSha256":sha(dll.read_bytes()),"groups":{}}
     with tempfile.TemporaryDirectory(prefix="rsr-observation-contract-") as scratch:
@@ -162,6 +184,11 @@ def run_contract(repo,dll,dotnet,source_commit,report):
                 f"{job} trace data does not match emitted hash")
             result["rowComparisons"][job]=row
     report.parent.mkdir(parents=True,exist_ok=True)
+    require(git(repo,"rev-parse","HEAD").decode().strip()==source_commit.lower(),"Source checkout changed during observation gate")
+    for rel,expected in {**current,**harness_hashes}.items():
+        require(sha(normalized((repo/rel).read_bytes()))==expected,"Source/harness changed during observation gate: "+rel)
+    require(sha(normalized(runtime_boundary.read_bytes()))==harness_hashes["tests/SyncTrackingCheck/Boundary.cs.txt"],
+        "Runtime copied tracker boundary changed during gate")
     require(sha(dll.read_bytes())==result["dllSha256"],"Tracker DLL changed during observation gate")
     with report.open("x",encoding="utf-8") as stream:
         json.dump(result,stream,indent=2,sort_keys=True);stream.write("\n")
