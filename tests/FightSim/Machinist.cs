@@ -141,6 +141,23 @@ public sealed class Machinist : IJob
 	/// <summary>No damage buffs of its own: the crit/DH expectation only.</summary>
 	public float SelfMultiplier() => Expected();
 
+	// Calibration experiment only. Legacy replay and live rotation behavior are
+	// unchanged. Rate buffs are not raw potency multipliers: separate ordinary
+	// hits from guaranteed hits and Wildfire. Pet/auto attacks and guaranteed
+	// conversion need independently calibrated evidence before broader use.
+	public bool EnableOrdinaryRateBuffs { get; set; }
+
+	private float OrdinaryRateRatio(IBattleChara target)
+	{
+		if (!EnableOrdinaryRateBuffs) return 1f;
+		bool PartyRate(string name) => Game.Timeline.PartyBuffs.Any(b => b.Name == name && Game.Now >= b.Start && Game.Now < b.End);
+		var actor = Game.Enemies.Find(e => e.Chara == target)?.Actor.Key;
+		var chain = actor != null && (Game.Timeline.EnemyDebuffs ?? []).Any(d => d.Key == actor && d.Name == "Chain Stratagem" && Game.Now >= d.Start && Game.Now < d.End);
+		var critRate = Math.Clamp(_critRate + (PartyRate("Battle Litany") ? .1f : 0) + (chain ? .1f : 0), 0, 1);
+		var dhRate = Math.Clamp(_dhRate + (PartyRate("Battle Voice") ? .2f : 0), 0, 1);
+		return (1 + critRate * (_critDamage - 1)) * (1 + .25f * dhRate) / Expected();
+	}
+
 	/// <summary>An auto-crit, auto-DH hit relative to an ordinary one, with Battle Litany's crit-rate conversion.</summary>
 	private float Guaranteed()
 	{
@@ -231,14 +248,19 @@ public sealed class Machinist : IJob
 		var name = spec.Id.ToString().Replace("PvE", "");
 		var weaponskill = spec.IsGcd;
 		var crit = 1f;
-		if (weaponskill && (spec.Id == FullMetalFieldPvE || p.Statuses.Remove(StatusID.Reassembled)))
+		var guaranteed = weaponskill && (spec.Id == FullMetalFieldPvE || p.Statuses.Remove(StatusID.Reassembled));
+		if (guaranteed)
 		{
 			crit = Guaranteed();
 			Game.Annotate("crit/DH");
 		}
 		void HitAll(float potency, float falloff = 0f)
 		{
-			for (var i = 0; i < affected.Length; i++) Game.Hit(affected[i], (i == 0 ? potency : potency * (1f - falloff)) * crit, name);
+			for (var i = 0; i < affected.Length; i++)
+			{
+				var rate = guaranteed ? 1f : OrdinaryRateRatio(affected[i]);
+				Game.Hit(affected[i], (i == 0 ? potency : potency * (1f - falloff)) * crit * rate, name);
+			}
 		}
 		void Combo(ActionID id)
 		{

@@ -74,7 +74,7 @@ class Boundary {
  public int Repertoire,BloodletterMax=3; public float BuffAlignment=1;
  public int _finaleCodas; public Dictionary<string,float> BuffWeights=new(){{"Synthetic",.30f}};
  public List<StatusInfo> Buffs=new(); public List<Song> Coda=new(); public Song Song; public bool InCombat=true;
- public Dictionary<ulong,(float Remain,float Snapshot)> _dots=new();
+ public Dictionary<ulong,(float Remain,float Snapshot)> _dots=new(),_causticDots=new();
  public IBattleChara? CurrentTarget=new(),Player=new(){Position=Vector3.Zero}; public List<IBattleChara> AllHostileTargets=new();
  public IBattleChara? HostileTarget=>CurrentTarget;
  public IBattleChara? SchedulerTarget=>CurrentTarget??HostileTarget;
