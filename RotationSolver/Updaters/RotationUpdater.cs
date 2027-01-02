@@ -641,14 +641,19 @@ internal static class RotationUpdater
 		return recovered;
 	}
 
-	internal static void UpdateRotationFrame()
+	internal static bool UpdateRotationFrame()
 	{
 		if (Player.Object == null)
 		{
-			return;
+			return false;
 		}
 
-		DataCenter.CurrentRotation?.ProcessFrame();
+		// Keep ICustomRotation.ProcessFrame's public contract intact.
+		var rotation = DataCenter.CurrentRotation;
+		if (rotation is CustomRotation custom)
+			return custom.TryProcessFrame();
+		rotation?.ProcessFrame();
+		return true;
 	}
 
 	private static ICustomRotation? GetRotation(Type t, bool reportFailure)

@@ -59,17 +59,30 @@ internal static class MajorUpdater
 			return;
 		}
 
-		Run("ActionUpdater.UpdateCombatInfo", ActionUpdater.UpdateCombatInfo);
-		Run("RotationUpdater.UpdateRotation", RotationUpdater.UpdateRotation);
-
-		var isActivated = DataCenter.IsActivated();
-		var isStateActive = DataCenter.IsActivatedIPC();
-		ActivatedCoreUpdate(isActivated, isStateActive);
+		// A failed observation stage can have partially modified shared data. Never
+		// select, execute, or auto-target from that cycle; retry normally next cycle.
+		var frameValid = Run("ActionUpdater.UpdateCombatInfo", ActionUpdater.UpdateCombatInfo)
+			&& Run("RotationUpdater.UpdateRotation", RotationUpdater.UpdateRotation);
+		var isActivated = false;
+		if (frameValid)
+		{
+			var coreValid = false;
+			frameValid = Run("ActivatedCoreUpdate", () =>
+			{
+				isActivated = DataCenter.IsActivated();
+				var isStateActive = DataCenter.IsActivatedIPC();
+				coreValid = ActivatedCoreUpdate(isActivated, isStateActive);
+			}) && coreValid;
+		}
+		if (!frameValid)
+		{
+			InvalidateActionFrame();
+		}
 		ActivatedHighlightUpdate(isActivated);
 		CommonUpdate();
 		Run("CleanupUpdate", CleanupUpdate);
 		StateUpdate();
-		Run("Secondary RSRUpdate", MiscAndTargetFreelyUpdate);
+		Run("Secondary RSRUpdate", () => MiscAndTargetFreelyUpdate(frameValid));
 	}
 
 	private static bool ShouldRunThisCycle(IFramework framework, out bool isValid)
@@ -104,12 +117,20 @@ internal static class MajorUpdater
 		catch (Exception ex)
 		{
 			LogOnce("GateUpdate Exception", ex);
+			InvalidateActionFrame();
 			return false;
 		}
 	}
 
+	private static void InvalidateActionFrame()
+	{
+		Service.CanMove = true;
+		ActionUpdater.ClearNextAction();
+	}
+
 	private static void InvalidUpdate()
 	{
+		InvalidateActionFrame();
 		if (_wasActivated)
 		{
 			_wasActivated = false;
@@ -130,11 +151,10 @@ internal static class MajorUpdater
 		}
 
 		RSCommands.UpdateRotationState();
-		ActionUpdater.ClearNextAction();
 		MiscUpdater.UpdateEntry();
 	}
 
-	private static void ActivatedCoreUpdate(bool isActivated, bool isStateActive)
+	private static bool ActivatedCoreUpdate(bool isActivated, bool isStateActive)
 	{
 		var autoOnEnabled = Service.Config.AutoOnYes && (Service.Config.StartOnAllianceIsInCombat2
 			|| Service.Config.StartOnAttackedBySomeone2
@@ -143,11 +163,13 @@ internal static class MajorUpdater
 
 		if (isActivated)
 		{
-			Run("(RSRActivatedCore): TargetUpdater.UpdateTargets", TargetUpdater.UpdateTargets);
+			if (!Run("(RSRActivatedCore): TargetUpdater.UpdateTargets", TargetUpdater.UpdateTargets))
+				return false;
 		}
 		else if (autoOnEnabled)
 		{
-			Run("(RSRActivatedCore): TargetUpdater.UpdateTargetsForAutoOn", TargetUpdater.UpdateTargetsForAutoOn);
+			if (!Run("(RSRActivatedCore): TargetUpdater.UpdateTargetsForAutoOn", TargetUpdater.UpdateTargetsForAutoOn))
+				return false;
 		}
 
 		if (!isActivated)
@@ -166,7 +188,7 @@ internal static class MajorUpdater
 			}
 
 			ResetBmrDataIfLive();
-			return;
+			return true;
 		}
 
 		_wasActivated = true;
@@ -174,17 +196,25 @@ internal static class MajorUpdater
 		if (DataCenter.BMREnabled)
 		{
 			_bmrDataLive = true;
-			Run("(RSRActivatedCore): BossModUpdater.Update", BossModUpdater.Update);
-			Run("(RSRActivatedCore): BMRPlanUpdater.Update", BMRPlanUpdater.Update);
+			if (!Run("(RSRActivatedCore): BossModUpdater.Update", BossModUpdater.Update)
+				|| !Run("(RSRActivatedCore): BMRPlanUpdater.Update", BMRPlanUpdater.Update))
+				return false;
 		}
 		else
 		{
 			ResetBmrDataIfLive();
 		}
 
-		Run("(RSRActivatedCore): StateUpdater.UpdateState", StateUpdater.UpdateState);
-		Run("(RSRActivatedCore): RotationUpdater.UpdateRotationFrame", RotationUpdater.UpdateRotationFrame);
-		Run("(RSRActivatedCore): ActionUpdater.UpdateNextAction", ActionUpdater.UpdateNextAction);
+		if (!Run("(RSRActivatedCore): StateUpdater.UpdateState", StateUpdater.UpdateState))
+			return false;
+		var rotationFrameValid = false;
+		if (!Run("(RSRActivatedCore): RotationUpdater.UpdateRotationFrame", () =>
+			rotationFrameValid = RotationUpdater.UpdateRotationFrame()) || !rotationFrameValid)
+			return false;
+		var recommendationValid = false;
+		if (!Run("(RSRActivatedCore): ActionUpdater.UpdateNextAction", () =>
+			recommendationValid = ActionUpdater.UpdateNextAction()) || !recommendationValid)
+			return false;
 
 		if (isStateActive)
 		{
@@ -199,6 +229,7 @@ internal static class MajorUpdater
 			catch (Exception ex)
 			{
 				LogOnce("(RSRActivatedCore): ActionUpdater.CanDoAction Exception", ex);
+				return false;
 			}
 
 			try
@@ -208,19 +239,21 @@ internal static class MajorUpdater
 			catch (Exception ex)
 			{
 				LogOnce("(RSRActivatedCore): MovingUpdater.UpdateCanMove Exception", ex);
+				return false;
 			}
 
-			if (canDoAction)
+			// A throwing dispatch may already have reached the native action manager.
+			// Never retry it here, and do not issue another optional target update.
+			var dispatchValid = !canDoAction
+				|| Run("(RSRActivatedCore): RSCommands.DoAction", RSCommands.DoAction);
+			if (dispatchValid && DataCenter.IsTargetOnly)
 			{
-				Run("(RSRActivatedCore): RSCommands.DoAction", RSCommands.DoAction);
-			}
-
-			if (DataCenter.IsTargetOnly)
-			{
-				Run("(RSRActivatedCore): RSCommands.UpdateTargetFromNextAction (TargetOnly)", RSCommands.UpdateTargetFromNextAction);
+				dispatchValid = Run("(RSRActivatedCore): RSCommands.UpdateTargetFromNextAction (TargetOnly)", RSCommands.UpdateTargetFromNextAction);
 			}
 
 			Run("(RSRActivatedCore): Wrath_IPCSubscriber.DisableAutoRotation", Wrath_IPCSubscriber.DisableAutoRotation);
+			if (!dispatchValid)
+				return false;
 		}
 		else if (_wasStateActive)
 		{
@@ -231,8 +264,10 @@ internal static class MajorUpdater
 
 		if (!DataCenter.IsTargetOnly && Service.Config.TeachingMode && Service.Config.TeachingModeAutoTarget && DataCenter.InCombat)
 		{
-			Run("(RSRActivatedCore): RSCommands.UpdateTargetFromNextAction (TeachingMode)", RSCommands.UpdateTargetFromNextAction);
+			if (!Run("(RSRActivatedCore): RSCommands.UpdateTargetFromNextAction (TeachingMode)", RSCommands.UpdateTargetFromNextAction))
+				return false;
 		}
+		return true;
 	}
 
 	private static void ResetBmrDataIfLive()
@@ -351,11 +386,11 @@ internal static class MajorUpdater
 		}
 	}
 
-	private static void MiscAndTargetFreelyUpdate()
+	private static void MiscAndTargetFreelyUpdate(bool frameValid)
 	{
 		MiscUpdater.UpdateMisc();
 
-		if (!DataCenter.TargetFreelyEnabled || DataCenter.IsPvP || !DataCenter.State || !DataCenter.InCombat
+		if (!frameValid || !DataCenter.TargetFreelyEnabled || DataCenter.IsPvP || !DataCenter.State || !DataCenter.InCombat
 			|| ActionUpdater.NextAction != null || Player.Object == null || Svc.Targets.Target != null)
 		{
 			return;
@@ -394,35 +429,46 @@ internal static class MajorUpdater
 		}
 	}
 
-	private static void Run(string context, Action action)
+	private static bool Run(string context, Action action)
 	{
 		try
 		{
 			action();
+			return true;
 		}
 		catch (Exception ex)
 		{
 			LogOnce(context + " Exception", ex);
+			return false;
 		}
 	}
 
 	private static void LogOnce(string context, Exception ex)
 	{
-		var key = $"{context}|{ex.GetType().FullName}|{ex.Message}";
-		if (_loggedErrors.Count >= MaxLoggedErrors)
+		// Error reporting is best effort. A broken logger or warning sink must
+		// never prevent the caller from returning failure and invalidating the frame.
+		try
 		{
-			_loggedErrors.Clear();
-		}
+			var key = $"{context}|{ex.GetType().FullName}|{ex.Message}";
+			if (_loggedErrors.Count >= MaxLoggedErrors)
+			{
+				_loggedErrors.Clear();
+			}
 
-		if (!_loggedErrors.Add(key))
-		{
-			return;
-		}
+			if (!_loggedErrors.Add(key))
+			{
+				return;
+			}
 
-		PluginLog.Error($"{context}: {ex}");
-		if (Service.Config.InDebug)
+			PluginLog.Error($"{context}: {ex}");
+			if (Service.Config.InDebug)
+			{
+				_ = BasicWarningHelper.AddSystemWarning(context);
+			}
+		}
+		catch
 		{
-			_ = BasicWarningHelper.AddSystemWarning(context);
+			// No second logging attempt: it could be the same broken sink.
 		}
 	}
 

@@ -91,11 +91,29 @@ internal static class ActionUpdater
 
 	internal static void ClearNextAction()
 	{
-		NextAction = NextGCDAction = null;
-		DesiredPositional = EnemyPositional.None;
+		var actionChanged = _nextAction != null;
+		var gcdChanged = _nextGCDAction != null;
+		var positionalChanged = _desiredPositional != EnemyPositional.None;
+		_nextAction = _nextGCDAction = null;
+		_desiredPositional = EnemyPositional.None;
+		if (gcdChanged) NotifyCleared(() => NextGCDActionChanged?.Invoke(0));
+		if (positionalChanged) NotifyCleared(() => DesiredPositionalChanged?.Invoke((byte)EnemyPositional.None));
+		if (actionChanged) NotifyCleared(() => NextActionChanged?.Invoke(0));
 	}
 
-	internal static void UpdateNextAction()
+	private static void NotifyCleared(Action notify)
+	{
+		try { notify(); }
+		catch (Exception ex)
+		{
+			// Each cleared publication is independent even if its subscriber and
+			// the diagnostic sink both throw.
+			try { LogError("Failed to notify cleared recommendation", ex); }
+			catch { }
+		}
+	}
+
+	internal static bool UpdateNextAction()
 	{
 		// Keep detailed phase-transition evidence, but do not let idle frames prune the pull.
 		ActionTracer.Enabled = Service.Config.EnableActionTracer && DataCenter.InCombat;
@@ -116,15 +134,17 @@ internal static class ActionUpdater
 				NextAction = newAction;
 				NextGCDAction = gcdAction as IBaseAction;
 				if (newAction != null) DataCenter.MarkBmrCommandSelection(newAction);
-				return;
+				return true;
 			}
 
-			NextAction = NextGCDAction = null;
+			ClearNextAction();
+			return customRotation?.IsValid != false;
 		}
 		catch (Exception ex)
 		{
+			ClearNextAction();
 			LogError("Failed to update the next action in the rotation", ex);
-			NextAction = NextGCDAction = null;
+			return false;
 		}
 		finally
 		{
