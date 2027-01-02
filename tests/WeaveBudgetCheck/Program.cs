@@ -440,6 +440,66 @@ Check("unsequenced new GCD cannot reuse prior sequenced anchor as current proof"
     Check("known prior-epoch late confirmation remains free of current debit",w.Used==0);
 }
 
+// Actual-source receipt ledger replay of the Jan 3 DMU 01:17 stall.
+// Relative monotonic receipt times are from the native trace, not ACT timestamps.
+// Synthetic packet counters/targets stand in for unavailable IDs; no extra observed damage is invented.
+{
+    const uint Clean = 7413, Queen = 16501, SecondWind = 7541, Excavator = 36981, Drill = 16498;
+    const ulong Boss = 0x4000688F, Self = 0x100A525C;
+    var w = new WeaveBudget();
+    w.ObserveGcdRequest(Clean, 5119, 0, Boss);
+    w.Record(true, Clean, 1, 5119, .265, Boss);
+    var before = w.GcdReceiptBoundary;
+    w.RecordRequest(Queen, 5120, .718, Self, Queen);
+    w.Record(false, Queen, 2, 5120, 1.078, Self);
+    w.RecordRequest(SecondWind, 5121, 1.5, Self, SecondWind);
+    Check("DMU stall two real weave slots reserved while Second Wind is pending", w.Used == 2 && w.IsAwaitingReceipt(SecondWind));
+
+    var requests = new (ushort seq, double time)[] { (5122, 2.515), (5123, 5), (5124, 7.5), (5125, 10), (5126, 12.5) };
+    foreach (var (seq, at) in requests)
+    {
+        // TryUse allows a GCD to reach the native boundary; each observed accepted
+        // sequence is accounted separately, not treated as a GCD effect.
+        Check("DMU stall GCD acceptance does not reopen slots " + seq,
+            w.TryUse(true, true, false, Excavator, () => w.ObserveGcdRequest(Excavator, seq, at, Boss))
+            && w.Used == 2 && w.GcdReceiptBoundary == before);
+    }
+    w.Record(false, SecondWind, 3, 5121, 12.828, Self);
+    Check("DMU stall delayed Second Wind confirms without a new GCD", w.Used == 2 && w.GcdReceiptBoundary == before
+        && w.TryGetReceipt(5121, out var sw) && sw.Confirmed && sw.IsGcd == false && sw.EffectObservedAt == 12.828);
+    w.Record(true, Excavator, 4, 5122, 13.328, Boss);
+    Check("DMU stall first observed Excavator effect reopens exactly one window", w.Used == 0
+        && w.GcdReceiptBoundary == before + 1 && w.TryGetReceipt(5122, out var ex) && ex.Confirmed);
+    Check("DMU stall no synthetic effects for the four retries",
+        requests.Skip(1).All(r => w.TryGetReceipt(r.seq, out var receipt) && !receipt.Confirmed && !receipt.EffectObservedAt.HasValue));
+    w.ObserveGcdRequest(Drill, 5127, 13.89, Boss);
+    w.Record(true, Drill, 5, 5127, 14.14, Boss);
+    Check("DMU stall observed Drill restores another real boundary", w.GcdReceiptBoundary == before + 2 && w.Used == 0);
+
+    // Synthetic counterfactual: a retry effect could arrive after a newer GCD.
+    // The old callback must be recorded for evidence, without reopening or debiting
+    // the current budget. This was not seen in the actual trace.
+    w.RecordRequest(SecondWind, 5128, 14.875, Self, SecondWind);
+    var current = w.GcdReceiptBoundary;
+    w.Record(true, Excavator, 6, 5123, 15, Boss);
+    Check("synthetic delayed old GCD preserves current budget", w.GcdReceiptBoundary == current && w.Used == 1
+        && w.IsAwaitingReceipt(SecondWind));
+    Check("synthetic delayed old GCD retains observed evidence", w.TryGetReceipt(5123, out var late)
+        && late.Confirmed && late.IsGcd && late.Epoch == -1 && late.RequestObservedAt == 5 && late.RequestedTarget == Boss
+        && late.EffectObservedAt == 15 && late.ObservedTarget == Boss);
+    w.Record(true, Excavator, 7, 5123, 15.5, Boss);
+    Check("synthetic duplicate stale GCD does not replace first observation", w.TryGetReceipt(5123, out late)
+        && late.EffectObservedAt == 15 && w.GcdReceiptBoundary == current && w.Used == 1);
+    w.Record(true, 999, 8, 5118, 15.6, Boss);
+    Check("synthetic unmatched stale GCD records evidence without becoming active", w.TryGetReceipt(5118, out var unmatched)
+        && unmatched.Confirmed && unmatched.Epoch == -1 && !unmatched.RequestObservedAt.HasValue
+        && !w.TryGetLatestReceipt(999, out _, out _) && w.Used == 1 && w.GcdReceiptBoundary == current);
+    w.ObserveGcdRequest(999, 5118, 15.7, Boss);
+    Check("synthetic stale effect-first receipt enriches with request without re-opening", w.TryGetReceipt(5118, out unmatched)
+        && unmatched.Confirmed && unmatched.RequestObservedAt == 15.7 && unmatched.EffectObservedAt == 15.6
+        && unmatched.Epoch == -1 && w.GcdReceiptBoundary == current && w.Used == 1);
+}
+
 if (args.Length == 1)
 {
     var path = Path.GetFullPath(args[0]);

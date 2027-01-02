@@ -2,6 +2,7 @@ using Dalamud.Plugin.Ipc;
 using ECommons.DalamudServices;
 using ECommons.EzIpcManager;
 using ECommons.Logging;
+using System.Threading;
 
 #pragma warning disable CS0649
 
@@ -40,8 +41,15 @@ internal static class BMRPlan_IPCSubscriber
 
 	/// <summary>Longer than the longest mitigation recast this is asked about.</summary>
 	private const float CooldownLookAhead = 150f;
-	private static List<BMRPlannedAction> _cooldownPlan = [];
-	private static long _cooldownPlanAt = long.MinValue;
+	private sealed record class CooldownPlanCache(long Generation, long Timestamp, List<BMRPlannedAction>? Actions);
+	private static CooldownPlanCache? _cooldownPlanCache;
+	private static long _cooldownPlanGeneration;
+
+	private static void InvalidateCooldownPlan()
+	{
+		Interlocked.Increment(ref _cooldownPlanGeneration);
+		Volatile.Write(ref _cooldownPlanCache, null);
+	}
 
 	/// <summary>
 	/// True when the plan will use this action again before a use now would have recharged. Only a plan that something
@@ -51,18 +59,33 @@ internal static class BMRPlan_IPCSubscriber
 	internal static bool PlanNeedsSoon(uint actionId, float recast, bool singleCommandCounts)
 	{
 		var manual = singleCommandCounts ? AutoStatus.DefenseArea | AutoStatus.DefenseSingle : AutoStatus.DefenseArea;
-		if ((DataCenter.CommandStatus & manual) != 0
-			|| !IsEnabled || !DataCenter.InCombat || !(Service.Config.UseBmrPlan || HasNativeMchWeaveOwner))
+		if ((DataCenter.CommandStatus & manual) != 0)
 			return false;
-
-		var now = Environment.TickCount64;
-		if (_cooldownPlanAt == long.MinValue || now - _cooldownPlanAt >= 1000)
+		if (!IsEnabled || !DataCenter.InCombat || !(Service.Config.UseBmrPlan || HasNativeMchWeaveOwner))
 		{
-			_cooldownPlanAt = now;
-			_cooldownPlan = GetUpcomingPlannedActions(CooldownLookAhead) ?? [];
+			// An observed context loss revokes this advice. A quick recovery must
+			// not reuse a still-young reservation from the previous context.
+			InvalidateCooldownPlan();
+			return false;
 		}
 
-		return Updaters.PlannedMchUtilityWeave.IsNeededByPlan(_cooldownPlan, actionId, recast);
+		var now = Environment.TickCount64;
+		var generation = Volatile.Read(ref _cooldownPlanGeneration);
+		var cache = Volatile.Read(ref _cooldownPlanCache);
+		if (cache == null || cache.Generation != generation || now - cache.Timestamp >= 1000)
+		{
+			var snapshot = GetUpcomingPlannedActions(CooldownLookAhead);
+			// Never publish an IPC response across an observed invalidation.
+			if (generation != Volatile.Read(ref _cooldownPlanGeneration))
+				return false;
+			// A failed attempt retains only its retry timestamp, never a positive
+			// or readable-empty provider response. A context change bypasses this throttle.
+			cache = new(generation, now, snapshot);
+			Volatile.Write(ref _cooldownPlanCache, cache);
+		}
+
+		var needed = cache.Actions != null && Updaters.PlannedMchUtilityWeave.IsNeededByPlan(cache.Actions, actionId, recast);
+		return generation == Volatile.Read(ref _cooldownPlanGeneration) && needed;
 	}
 
 	private static ICallGateSubscriber<object>? _actionsChangedSubscriber;
@@ -90,6 +113,7 @@ internal static class BMRPlan_IPCSubscriber
 
 	internal static void UnsubscribeActionsChanged()
 	{
+		InvalidateCooldownPlan();
 		if (_actionsChangedSubscriber != null)
 		{
 			try
@@ -114,6 +138,7 @@ internal static class BMRPlan_IPCSubscriber
 
 	private static void OnActionsChanged()
 	{
+		InvalidateCooldownPlan();
 		PlanVersion++;
 		_actionsChangedCallback?.Invoke();
 	}

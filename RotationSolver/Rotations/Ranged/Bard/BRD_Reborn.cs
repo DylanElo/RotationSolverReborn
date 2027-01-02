@@ -461,6 +461,22 @@ public partial class BRD_Reborn : BardRotation
 				{
 					act = proc;
 				}
+				else if (IsBurst && snapshotTarget.IsTargetable && snapshotTarget.GetTTK() is >= DoTBreakEven and < float.MaxValue
+					&& !StatusHelper.PlayerHasStatus(true, StatusID.Barrage, StatusID.ResonantArrowReady, StatusID.RadiantEncoreReady))
+				{
+					// Optional early refresh must not consume the only remaining GCD for an
+					// already-live Blast entitlement. Do not move genuinely due upkeep, the
+					// Hawk substitution above, another actor, or unknown/too-short timers.
+					// Other observed/pending major GCD payloads retain their existing
+					// priority (including unknown or simultaneous expiry); no general reorder.
+					var blastLeft = StatusHelper.PlayerStatusTime(true, StatusID.BlastArrowReady);
+					if (blastLeft > DataCenter.DefaultGCDRemain + BlastApplicationLeadEstimate
+						&& blastLeft < DataCenter.GCDTime(1) && BlastArrowPvE.CanUse(out var blast)
+						&& BlastArrowPvE.Target.Target?.GameObjectId == snapshotTarget.GameObjectId)
+					{
+						act = blast;
+					}
+				}
 				return true;
 			}
 		}

@@ -46,7 +46,7 @@ internal static class MchHeldOutWildfireCheck
         return 0;
     }
 
-    private static (int Credit, int Landed, bool InstantStatus, bool InstantLastAction, MchWildfireContinuation.Stage ReceiptStageAtFinal)
+    internal static (int Credit, int Landed, bool InstantStatus, bool InstantLastAction, MchWildfireContinuation.Stage ReceiptStageAtFinal)
         Model((float At, ActionID Action)[] events)
     {
         _ = (MCH_Plan)typeof(MchQueenDecisionCheck).GetMethod("Reset", BindingFlags.NonPublic | BindingFlags.Static)!
