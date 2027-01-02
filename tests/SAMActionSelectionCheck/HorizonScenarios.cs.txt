@@ -1,0 +1,104 @@
+// Offline diagnostic only. Actual SAM source is assembled by Program.cs.
+// The future window is supplied by a test fixture, NOT by current BMR scalar
+// or its typed observation. The reference contract is deliberately not wired.
+// A known gap is an expected-red diagnostic, so this mode is not a release gate.
+public static class HorizonScenarios
+{
+    enum Evidence { Missing, Nominal, Censored, ActorBound }
+    record Horizon(Evidence Evidence, ulong Actor, int Spawn, int Generation, float Age,
+        float? StartsIn, float? EndsIn, bool SingleLegalActor);
+    static bool LastLegalOpportunity(Horizon h, ulong actor, int spawn, int generation, float firstDelay,
+        float gcd, float readyRemaining, bool nativeLegal)
+    {
+        // 100 ms is a test contract's guard, not an established server latency bound.
+        const float guard=.1f;
+        return h.Evidence==Evidence.ActorBound && actor!=0 && spawn>=0 && generation>0 && h.Actor==actor && h.Spawn==spawn && h.Generation==generation
+            && float.IsFinite(h.Age) && h.Age>=0 && h.Age<=guard && h.SingleLegalActor && nativeLegal
+            && h.StartsIn is float start && h.EndsIn is float end
+            && float.IsFinite(start) && float.IsFinite(end) && start>0 && end>start && end<float.MaxValue
+            && float.IsFinite(firstDelay) && firstDelay>=0 && float.IsFinite(gcd) && gcd>0
+            && float.IsFinite(readyRemaining) && readyRemaining>firstDelay+guard
+            && firstDelay+guard<start && firstDelay+gcd>=start && end>=readyRemaining;
+    }
+
+    static SAMCycleGcd Reference(SAMCycleGcd existing, Horizon h, ulong actor, int spawn, int generation,
+        float delay, float gcd, float remaining, bool nativeLegal)
+    {
+        // Smallest hypothetical override: do not override a competing payload,
+        // opener requirement, or previously approved GCD. Only replace Combo.
+        return existing==SAMCycleGcd.Combo &&
+            LastLegalOpportunity(h,actor,spawn,generation,delay,gcd,remaining,nativeLegal)
+            ?SAMCycleGcd.Kaeshi:existing;
+    }
+
+    public static int Run()
+    {
+        int pass=0, fail=0;
+        void Check(string label,bool condition) {Console.WriteLine((condition?"PASS ":"FAIL ")+label);if(condition)pass++;else fail++;}
+        const float gcd=2.15f, duration=15, start=1.5f, end=20;
+        var actor=new IBattleChara{GameObjectId=123};
+        actor.Statuses[StatusID.Higanbana]=40;
+        Boundary.CurrentTarget=Boundary.HostileTarget=actor;
+        DataCenter.AllHostileTargets=new(){actor};
+        DataCenter.DefaultGCDRemain=0;
+        StatusHelper.OverrideTimes[StatusID.Tsubamegaeshi]=duration;
+        var rot=new Sync{SenCount=2,GcdSeconds=gcd,TimelineEnabled=true,TimelineAvailable=true,
+            DowntimeIn=start,EncounterTime=100,NumberOfAllHostilesInRange=1};
+        rot.KaeshiSetsugekkaPvE.Available=true;
+        rot.KaeshiSetsugekkaPvE.Setting.StatusNeed=[StatusID.Tsubamegaeshi];
+        rot.KaeshiSetsugekkaPvE.Info.CastTime=0;
+        var decision=rot.GetDecision();
+        Check("real scheduler emits Hold/Spend/Dump for near nominal downtime",
+            decision.Burst==SAMSyncPlusBurstGate.Hold&&decision.Resources==SAMSyncPlusResourcePlan.Spend&&decision.Downtime==SAMSyncPlusDowntimeAction.Dump);
+        Check("real ReadyAction wrapper permits native-legal instant Kaeshi now",rot.ProbeReady(rot.KaeshiSetsugekkaPvE));
+        var state=new SAMCycleState(2,false,false,true,40,gcd,duration,false,false,false,false,false,false);
+        var current=SAMSyncCycle.Select(state,false,false,false,false,false,true,false);
+        Check("current real pure selector returns Combo despite instant availability",current==SAMCycleGcd.Combo);
+        // Harness's Combo fallback is a deliberate null stub; selector's Combo above
+        // distinguishes it from actual action rejection. Verify actual GeneralGCD does
+        // not return the available Kaeshi on the current frame.
+        var selected=rot.GCD();
+        bool selectedEcho=selected?.ID==ActionID.KaeshiSetsugekkaPvE;
+        Console.WriteLine($"C14 current frame: scheduler={decision.Burst}/{decision.Resources}/{decision.Downtime}, cycle={current}, general={selected?.ID.ToString()??"<combo fixture null>"}");
+        // Recorded fixture interval—not leaked to source. The next legal GCD occurs
+        // after start; the same actor returns only after the status is gone.
+        rot.KaeshiSetsugekkaPvE.NativeCheck=()=>false;
+        DataCenter.DefaultGCDRemain=0;
+        StatusHelper.OverrideTimes[StatusID.Tsubamegaeshi]=duration-gcd;
+        Check("modeled next frame inside interval is natively ineligible",!rot.ProbeReady(rot.KaeshiSetsugekkaPvE));
+        rot.KaeshiSetsugekkaPvE.NativeCheck=()=>true;
+        StatusHelper.OverrideTimes[StatusID.Tsubamegaeshi]=0;
+        Check("after independent modeled actor return, expired status remains rejected",!rot.ProbeReady(rot.KaeshiSetsugekkaPvE));
+        bool lost=!selectedEcho&&current==SAMCycleGcd.Combo&&gcd>=start&&end>=duration;
+        Console.WriteLine((lost?"EXPECTED-RED":"UNEXPECTED")+" current source loses the final legal echo in the actor-bound fixture");
+        // Hypothetical affirmative future capability. This value is explicitly
+        // unavailable from either existing BMR endpoint and is not production input.
+        var known=new Horizon(Evidence.ActorBound,123,8,7,0,start,end,true);
+        SAMCycleGcd R(Horizon h,float delay=0,float step=gcd,float remain=duration,bool native=true,
+            SAMCycleGcd prior=SAMCycleGcd.Combo,ulong id=123,int spawn=8,int gen=7)
+            =>Reference(prior,h,id,spawn,gen,delay,step,remain,native);
+        Check("hypothetical actor-bound last opportunity releases Kaeshi from Combo",R(known)==SAMCycleGcd.Kaeshi);
+        Check("nominal even for same actor never certifies loss",R(known with {Evidence=Evidence.Nominal})==SAMCycleGcd.Combo);
+        Check("missing forecast never certifies loss",R(known with {Evidence=Evidence.Missing})==SAMCycleGcd.Combo);
+        Check("censored horizon never certifies loss",R(known with {Evidence=Evidence.Censored})==SAMCycleGcd.Combo);
+        Check("other actor with same global timer does not force release",R(known,id:456)==SAMCycleGcd.Combo);
+        Check("reused actor ID with different spawn does not force release",R(known,spawn:9)==SAMCycleGcd.Combo);
+        Check("different generation does not force release",R(known,gen:8)==SAMCycleGcd.Combo);
+        Check("stale frame does not force release",R(known with {Age=.2f})==SAMCycleGcd.Combo);
+        Check("unavailable native action does not force release",R(known,native:false)==SAMCycleGcd.Combo);
+        Check("other legal actor available does not force release",R(known with {SingleLegalActor=false})==SAMCycleGcd.Combo);
+        Check("next GCD still fits before downtime; preserve hold",R(known with {StartsIn=3})==SAMCycleGcd.Combo);
+        Check("status still survives actor return; preserve hold",R(known with {EndsIn=10})==SAMCycleGcd.Combo);
+        Check("current queued delay cannot land before gap",R(known,delay:1.45f)==SAMCycleGcd.Combo);
+        Check("proc cannot survive execution delay",R(known,delay:1,remain:1)==SAMCycleGcd.Combo);
+        Check("unknown start/end does not force release",R(known with {StartsIn=null})==SAMCycleGcd.Combo&&R(known with {EndsIn=null})==SAMCycleGcd.Combo);
+        Check("NaN/Infinity/Max sentinel are invalid or unknown",R(known with {StartsIn=float.NaN})==SAMCycleGcd.Combo&&R(known with {EndsIn=float.PositiveInfinity})==SAMCycleGcd.Combo&&R(known with {StartsIn=float.MaxValue,EndsIn=null})==SAMCycleGcd.Combo&&R(known with {EndsIn=float.MaxValue})==SAMCycleGcd.Combo);
+        Check("invalid overlapping/inverted window refused",R(known with {EndsIn=1})==SAMCycleGcd.Combo&&R(known with {StartsIn=0})==SAMCycleGcd.Combo);
+        foreach(var action in Enum.GetValues<SAMCycleGcd>())
+            if(action!=SAMCycleGcd.Combo)Check("existing competing payload preserved: "+action,R(known,prior:action)==action);
+        StatusHelper.OverrideTimes.Clear();
+        Console.WriteLine($"C14 diagnostic: {pass} passed / {fail} failed; unresolved current source expected-red={lost}; reference contract ONLY; not release proof.");
+        // Explicit expected-red diagnostic status, not a silently green release gate.
+        return fail>0?2:lost?1:0;
+    }
+}

@@ -14,6 +14,55 @@ internal static class MchQueenDecisionCheck
 	private static readonly List<string> Failures = [];
 	private static readonly IBaseAction NoGcd = BaseAction.Create(None, (ref ActionSetting _) => { });
 
+	// Dedicated opt-in model check: no current production selector or golden score is changed.
+	public static void RunRateApplicability()
+	{
+		var baseId = 0x45AFu;
+		(double Ordinary, double Wildfire) Sample(bool experimental, List<PartyBuff> party, List<EnemyDebuff> enemy)
+		{
+			Reset(baseId, 100);
+			var fixture = Game.Timeline with { PartyBuffs = party, EnemyDebuffs = enemy };
+			Reset(baseId, 100, timeline: fixture);
+			// Reflection keeps the same test executable against the pre-change model.
+			typeof(Machinist).GetProperty("EnableOrdinaryRateBuffs")?.SetValue(Game.Job, experimental);
+			Game.Cooldown(WildfirePvE).FullAt = 0;
+			Machinist.Gauge.Heat = 50;
+			if (!MCH_Reborn.WildfirePvE.CanUse(out var wildfire, skipTTKCheck: true)) throw new InvalidOperationException("WF fixture unavailable");
+			Game.Execute(wildfire);
+			Game.Step(.7f);
+			if (!MCH_Reborn.HeatedSplitShotPvE.CanUse(out var shot, skipTTKCheck: true)) throw new InvalidOperationException("shot fixture unavailable");
+			Game.Execute(shot);
+			var ordinary = Game.DamageApplications.Last(h => h.Action == "HeatedSplitShot").Damage;
+			Game.Step(11);
+			return (ordinary, Game.DamageByAction.GetValueOrDefault("Wildfire"));
+		}
+		const double baseCrit=.2, critDamage=1.55, baseDh=.2;
+		double Expected(double c,double d)=>(1+c*(critDamage-1))*(1+.25*d);
+		bool Near(double a,double b)=>Math.Abs(a-b)<.001;
+		foreach (var experimental in new[] { false, true })
+		{
+			var baseline = Sample(experimental, [], []);
+			var litany = Sample(experimental, [new("Battle Litany","DRG",1,99,110)], []);
+			var voice = Sample(experimental, [new("Battle Voice","BRD",1,99,110)], []);
+			var chain = Sample(experimental, [], [new("boss","Chain Stratagem","SCH",1,99,110)]);
+			var other = Sample(experimental, [], [new("not-boss","Chain Stratagem","SCH",1,99,110)]);
+			var expiry = Sample(experimental, [new("Battle Litany","DRG",1,99,100.5f)], []);
+			var combined = Sample(experimental,[new("Battle Litany","DRG",1,99,110),new("Battle Voice","BRD",1,99,110),new("Starry Muse","PCT",1.05f,99,110)],[new("boss","Chain Stratagem","SCH",1,99,110)]);
+			double Factor(double c,double d)=>experimental?Expected(c,d)/Expected(baseCrit,baseDh):1;
+			var tag=experimental?"opt-in":"legacy";
+			Require(Near(litany.Ordinary/baseline.Ordinary,Factor(.3,.2)),tag+" ordinary Battle Litany crit-rate effect");
+			Require(Near(voice.Ordinary/baseline.Ordinary,Factor(.2,.4)),tag+" ordinary Battle Voice direct-hit-rate effect");
+			Require(Near(chain.Ordinary/baseline.Ordinary,Factor(.3,.2)),tag+" ordinary Chain Stratagem target-specific effect");
+			Require(Near(other.Ordinary,baseline.Ordinary),tag+" other actor's Chain cannot boost this weapon hit");
+			Require(Near(expiry.Ordinary,baseline.Ordinary),tag+" expired rate effect cannot boost attack");
+			Require(Near(combined.Ordinary/baseline.Ordinary,1.05*Factor(.4,.4)),tag+" additive crit rates and separate direct damage multiplier");
+			Require(new[]{litany,voice,chain,other,expiry}.All(r=>Near(r.Wildfire,baseline.Wildfire)),tag+" Wildfire ignores rate-only effects");
+			Require(Near(combined.Wildfire/baseline.Wildfire,1.05),tag+" Wildfire keeps direct damage buff");
+		}
+		Console.WriteLine($"MCH ordinary rate applicability: {_checks} passed / {Failures.Count} failed.");
+		if(Failures.Count!=0)throw new InvalidOperationException(string.Join(Environment.NewLine,Failures));
+	}
+
 	public static void Run()
 	{
 		PrintSources();
