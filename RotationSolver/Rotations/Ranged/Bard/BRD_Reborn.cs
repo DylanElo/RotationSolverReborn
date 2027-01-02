@@ -449,10 +449,8 @@ public partial class BRD_Reborn : BardRotation
 
 		// No "DoTs end within 30s" gate: an Iron Jaws just before the burst left 38s, which blocked the snapshot in it (10-17 clear:
 		// 1 of 9 bursts had Iron Jaws under all four buffs, tops 3-5). BurstEndRefreshPays already weighs the clipped time.
-		if (UptimeForDoT && CanUseDoT(IronJawsPvE, out act, skipStatusProvideCheck: true) && IronJawsPvE.Target.Target != null
-			&& BurstEndRefreshPays(BuffSnapshotOn(IronJawsPvE.Target.Target), DotSnapshotOn(IronJawsPvE.Target.Target),
-				IronJawsPvE.Target.Target?.StatusTime(true, StatusID.Stormbite, StatusID.Windbite) ?? 0f,
-				IronJawsPvE.Target.Target?.GetTTK() ?? float.NaN, BMRDowntimeIn))
+		if (UptimeForDoT && CanUseDoT(IronJawsPvE, out act, skipStatusProvideCheck: true) && IronJawsPvE.Target.Target is { } snapshotTarget
+			&& BurstEndRefreshPaysOn(snapshotTarget))
 		{
 			if (StatusHelper.PlayerHasStatus(true, StatusID.BattleVoice, StatusID.RadiantFinale, StatusID.RagingStrikes) && BurstEndsNextGcd)
 			{
