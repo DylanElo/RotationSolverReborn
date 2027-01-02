@@ -171,7 +171,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	{
 		get
 		{
-			UpdateDungeonTracker();
+			if (_burstCandidateTarget == null) UpdateDungeonTracker();
 			return VPRSyncPlusPolicy.ShouldReserve(
 				IsBurst,
 				AutomaticDungeon && _dungeon.BankBurst,
@@ -322,7 +322,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			_decisionComputedInCombat = inCombat;
 			_decisionComputedTarget = targetId;
 			UpdateBurstTracker();
-			UpdateDungeonTracker();
+			if (_burstCandidateTarget == null) UpdateDungeonTracker();
 
 			_decision = EvaluateBurstDecision();
 
@@ -577,6 +577,9 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 
 		var previousTarget = _burstCandidateTarget;
 		var previousDecision = _candidateDecision;
+		// Sample the actual actor before entering the outer candidate scope. A candidate
+		// may use its own boss-icon gate, but cannot commit that icon to the dungeon tracker.
+		if (previousTarget == null) UpdateDungeonTracker();
 		try
 		{
 			_burstCandidateTarget = candidate;

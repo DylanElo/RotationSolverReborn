@@ -1,0 +1,137 @@
+
+public static class Scenarios{
+public static int Run(){
+    int count=0,failed=0;
+    void Check(string name,Func<bool> test){
+        count++;
+        try{if(test())Console.WriteLine("PASS "+name);else{failed++;Console.WriteLine("FAIL "+name);}}
+        catch(Exception e){failed++;Console.WriteLine("FAIL "+name+" "+e.GetBaseException().Message);}
+    }
+    // Boundary assumptions are explicit: stable synthetic actor observations plus a hypothetical
+    // native-approved candidate. No in-game action, effect receipt or timing model.
+    (IBattleChara A,IBattleChara B) World(bool bBoss,bool dungeon=true){
+        var a=new IBattleChara{GameObjectId=1,Boss=false};
+        var b=new IBattleChara{GameObjectId=2,Boss=bBoss};
+        Boundary.CurrentTarget=Boundary.HostileTarget=a;
+        DataCenter.AllHostileTargets=[a,b];
+        DataCenter.Territory=new(){ContentType=dungeon?TerritoryContentType.Dungeons:TerritoryContentType.Raids};
+        DataCenter.CombatTimeRaw=0;
+        StatusHelper.Statuses.Clear();
+        return (a,b);
+    }
+    void PrepareTrash(Boundary r,Action observe){
+        r.InCombat=true;DataCenter.CombatTimeRaw=4;observe();
+        r.InCombat=false;DataCenter.CombatTimeRaw=0;observe();
+        r.InCombat=true;DataCenter.CombatTimeRaw=5;observe();
+    }
+    FakeAction Admitted(IBattleChara t){
+        var a=new FakeAction(ActionID.None);
+        if(!a.CanUse(t))throw new Exception("fixture candidate did not resolve");
+        return a;
+    }
+    foreach(var kind in new[]{"SAM","VPR"}){
+        foreach(var mode in new[]{"control","same","reject","throw","observed-boss","not-auto"}){
+            Check($"{kind} dungeon {mode}",()=>{
+                var (a,b)=World(bBoss:true);
+                var sam=kind=="SAM"?new SAMSyncPlusFixture():null;
+                var vpr=kind=="VPR"?new VPRSyncPlusFixture():null;
+                Boundary r=sam!=null?sam:vpr!;
+                Action observe=()=>{if(sam!=null)sam.Observe();else vpr!.Observe();};
+                Func<bool> reserve=()=>sam!=null?sam.ReadReserve():vpr!.ReadReserve();
+                Func<(bool Boss,bool Bank,bool Completed)> state=()=>sam!=null?sam.DungeonState:vpr!.DungeonState;
+                Func<ulong> target=()=>sam!=null?sam.TargetId:vpr!.TargetId;
+                Func<bool> restored=()=>sam!=null?sam.ContextRestored:vpr!.ContextRestored;
+                Func<IBaseAction,Func<bool>,bool> probe=(act,fn)=>sam!=null?sam.Probe(act,fn):vpr!.Probe(act,fn);
+                Func<string> gate=()=>sam!=null?sam.ReadGate():vpr!.ReadGate();
+                if(sam!=null)sam.Mode(mode!="not-auto");else vpr!.Mode(mode!="not-auto");
+                PrepareTrash(r,observe);
+                var before=state();var reserved=reserve();var oldGate=gate();
+                if(mode=="not-auto"){
+                    var nonAutoDenied=!probe(Admitted(b),()=>false);
+                    return nonAutoDenied&&state()==before&&!reserved&&!reserve()&&restored();
+                }
+                if(before!=(false,true,false)||!reserved||oldGate!="Hold")throw new Exception($"invalid setup {before} reserve={reserved} gate={oldGate}");
+                if(mode=="control")return reserve()&&state()==before&&gate()=="Hold";
+                if(mode=="observed-boss"){
+                    Boundary.CurrentTarget=Boundary.HostileTarget=b;observe();
+                    return state().Boss&&!reserve()&&gate()=="Commit";
+                }
+                bool entered=false,denied=false;var probeTarget=mode=="same"?a:b;
+                try{
+                    denied=!probe(Admitted(probeTarget),()=>{
+                        entered=target()==probeTarget.GameObjectId;
+                        if(mode=="throw")throw new InvalidOperationException("fixture callback rejected");
+                        return false;
+                    });
+                }catch(InvalidOperationException e) when(mode=="throw"&&e.Message=="fixture callback rejected"){denied=true;}
+                var after=state();var restoredTarget=target()==a.GameObjectId&&restored();
+                DataCenter.CombatTimeRaw=6;observe(); // explicit new observation of same trash, not boss
+                var afterReserve=reserve();var newGate=gate();
+                Console.WriteLine($"  {kind} {mode}: before boss={before.Boss} bank={before.Bank} reserve={reserved} gate={oldGate}; after probe boss={after.Boss} bank={after.Bank} targetRestored={restoredTarget}; next trash reserve={afterReserve} gate={newGate}");
+                return entered&&denied&&restoredTarget&&after==before&&state()==before&&afterReserve&&newGate==oldGate;
+            });
+        }
+    }
+
+    foreach(var kind in new[]{"SAM","VPR"}){
+        foreach(var mode in new[]{"accepted-boss","nested-boss-trash","initial-actual-boss","long-actual-trash","actual-boss-complete","nonauto-default","prepull-default"}){
+            Check($"{kind} scoped dungeon {mode}",()=>{
+                var (a,b)=World(bBoss:true);
+                var sam=kind=="SAM"?new SAMSyncPlusFixture():null;
+                var vpr=kind=="VPR"?new VPRSyncPlusFixture():null;
+                Boundary r=sam!=null?sam:vpr!;
+                void Mode(bool auto){if(sam!=null)sam.Mode(auto);else vpr!.Mode(auto);}
+                Action observe=()=>{if(sam!=null)sam.Observe();else vpr!.Observe();};
+                Func<bool> reserve=()=>sam!=null?sam.ReadReserve():vpr!.ReadReserve();
+                Func<(bool Boss,bool Bank,bool Completed)> state=()=>sam!=null?sam.DungeonState:vpr!.DungeonState;
+                Func<ulong> target=()=>sam!=null?sam.TargetId:vpr!.TargetId;
+                Func<bool> restored=()=>sam!=null?sam.ContextRestored:vpr!.ContextRestored;
+                Func<IBaseAction,Func<bool>,bool> probe=(act,fn)=>sam!=null?sam.Probe(act,fn):vpr!.Probe(act,fn);
+                Mode(true);
+                if(mode=="initial-actual-boss"){
+                    Boundary.CurrentTarget=Boundary.HostileTarget=b;DataCenter.CombatTimeRaw=4;r.InCombat=true;
+                    bool inside=false;
+                    if(!probe(Admitted(a),()=>{inside=state().Boss&&!reserve()&&target()==a.GameObjectId;return true;}))return false;
+                    return inside&&state().Boss&&!reserve()&&restored()&&target()==b.GameObjectId;
+                }
+                if(mode=="prepull-default"){
+                    Boundary.CurrentTarget=Boundary.HostileTarget=b;DataCenter.CombatTimeRaw=0;r.InCombat=false;
+                    // Preserve legacy current-target boss-icon classification before engagement.
+                    observe();return state().Boss&&!reserve();
+                }
+                PrepareTrash(r,observe);
+                var before=state();if(before!=(false,true,false)||!reserve())throw new Exception("bank setup");
+                if(mode=="accepted-boss"){
+                    bool inside=false; bool accepted=probe(Admitted(b),()=>{inside=target()==b.GameObjectId&&!reserve()&&state()==before;return true;});
+                    return accepted&&inside&&restored()&&target()==a.GameObjectId&&state()==before&&reserve();
+                }
+                if(mode=="nested-boss-trash"){
+                    bool outer=false,inner=false,outerRestored=false;
+                    bool denied=!probe(Admitted(b),()=>{
+                        outer=target()==b.GameObjectId&&!reserve()&&state()==before;
+                        try{probe(Admitted(a),()=>{inner=target()==a.GameObjectId&&reserve()&&state()==before;throw new InvalidOperationException("nested trash rejection");});}
+                        catch(InvalidOperationException e) when(e.Message=="nested trash rejection"){}
+                        outerRestored=target()==b.GameObjectId&&!reserve()&&state()==before;
+                        return false;
+                    });
+                    return denied&&outer&&inner&&outerRestored&&restored()&&target()==a.GameObjectId&&state()==before&&reserve();
+                }
+                if(mode=="long-actual-trash"){
+                    DataCenter.CombatTimeRaw=90;
+                    bool inside=false;probe(Admitted(a),()=>{inside=state().Boss&&!reserve();return false;});
+                    return inside&&state().Boss&&!reserve()&&restored();
+                }
+                if(mode=="actual-boss-complete"){
+                    Boundary.CurrentTarget=Boundary.HostileTarget=b;DataCenter.CombatTimeRaw=6;observe();
+                    if(!state().Boss||reserve())return false;
+                    r.InCombat=false;DataCenter.CombatTimeRaw=0;observe();
+                    return state()==(false,false,true);
+                }
+                Mode(false);observe();
+                return state()==(false,false,false)&&!reserve()&&!probe(Admitted(b),()=>false)&&state()==(false,false,false)&&restored();
+            });
+        }
+    }
+    Console.WriteLine($"Scoped dungeon observation: {count-failed}/{count} passed");
+    return failed==0?0:1;
+}}

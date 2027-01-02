@@ -68,3 +68,17 @@ dotnet tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll --fixtures tests/
 python tests/VPRLogReplay/check_chain_mutations.py --dll tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll --fixtures tests/FightSim/replay_gate/vpr-fixtures
 ```
 The mutation gate uses copied runner bytes, exact production source copies and a modified scorer template in temporary directories. Four independent mutants must trigger their exact named behavioral assertion; a crash or compiler failure alone does not count.
+
+### Additional opt-in receipt-limited and observed-HP diagnostics (draft #33/#38 successor)
+
+The current observed-world diagnostic deliberately retains retrospectively recorded external buff end times. The older #33 experiment instead provided a one-poll duration placeholder for an active status (or no remaining duration once its removal is reached) and withheld timeline availability. These are separate model assumptions; replacing the existing diagnostic would change the evidence. The following optional test-only mode retains its stricter proxy **in addition** to the frozen oracle and existing observed-world tests:
+
+```sh
+dotnet tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll --fixtures tests/FightSim/replay_gate/vpr-fixtures --output /tmp/vpr-receipt-prefix --check-receipt-prefix
+dotnet tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll --fixtures tests/FightSim/replay_gate/vpr-fixtures --output /tmp/vpr-receipt --receipt-limited-only
+dotnet tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll --fixtures tests/FightSim/replay_gate/vpr-fixtures --output /tmp/vpr-receipt-hp --receipt-limited-only --hp-samples /local/actor-hp-samples
+```
+
+The first command compares actual source-linked policy-facing observation and action prefixes at two representative cutoffs per fixture, with oracle negative controls, and separately checks active-status duration leakage in the existing model and synthetic actor-specific HP action/input prefixes. The synthetic HP controls use fabricated values, not private logs. The second and third are stress experiments, which can return nonzero; never re-record the golden baseline, mark existing causal red as passing, or equate model counterexamples to native failure.
+
+External HP files (optional, local only) must be named `<fixture label>.json` and contain `{"label":"<fixture label>","samples":[{"t":0,"target":1,"ratio":0.95},...]}`. Times must be monotonic receipt/observation times; target IDs must match the anonymized fixture identities. They are not arbitrary future forecasts or inferred from reference casts. The adapter requires three distinct fresh samples within a 30s window spanning at least 1s, resets after HP recovery and never shares data across actors. It returns an explicit nullable HP-to-zero proxy and quality, not a confidence guarantee. A healthy target can become unavailable long before theoretical HP reaches zero. Action-time HP evidence is emitted separately, and the causal chain and expiry evidence remains intact. No native gameplay, DPS, or fix certification. The old #33/#38 DMU counterexamples remain historical findings from their exact older models; do not claim that updated policy still reproduces the same occurrence without actually running it. The existing mandatory release gates and fixtures remain unchanged.
