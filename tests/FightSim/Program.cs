@@ -143,6 +143,9 @@ if (args.Contains("--check-target-prefix"))
 	ObservedTargetCheck.Run(timeline);
 	return 0;
 }
+// Deliberately independent expected-red world-prefix diagnostic, not a historical release gate.
+if (args.Contains("--check-observed-world-prefix"))
+    return ObservedWorldPrefixCheck.Run(timeline, args.Contains("--observed-world-only"));
 if (args.Contains("--check-target-availability"))
 {
 	TargetAvailabilityCheck.Run(timeline);
@@ -218,12 +221,13 @@ var checkWindows = hpChecks.Select(c => (Start: c.Actor!.Spans[0][0], End: c.Act
 var checkDamage = new List<double[]>();
 var ctFinaleRuns = 0;
 var observedTargetOnly = args.Contains("--observed-target-only");
-Console.WriteLine(observedTargetOnly
+var observedWorldOnly = args.Contains("--observed-world-only");
+Console.WriteLine(observedWorldOnly ? "World observation: reached samples only; unknown plan/downtime and geometry; remaining model assumptions apply" : observedTargetOnly
 	? "Target selection: reached observations only (other model forecasts unchanged)"
 	: "Target selection: legacy oracle fallback");
 for (var seed = seedStart; seed < seedStart + seeds; seed++)
 {
-	Game.Reset(timeline, NewJob(), seed, observedTargetOnly);
+	Game.Reset(timeline, NewJob(), seed, observedTargetOnly, observedWorldOnly);
 	var rotation = (CustomRotation)Activator.CreateInstance(rotationType)!;
 	ApplyConfig(rotation, jobName, rotationType.FullName!);
 	if (args.Contains("--manafont-unblocked") && jobName == "BLM") BlackMageRotation.ManafontPvE.Setting.StatusProvide = null; // experiment: Manafont no longer refuses while Thunderhead is held

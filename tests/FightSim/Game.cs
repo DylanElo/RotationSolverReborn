@@ -72,9 +72,21 @@ public sealed record DamageApplication(float Time, string Action, string? Target
 public sealed class Enemy(TimelineActor actor, ulong objectId)
 {
 	public TimelineActor Actor { get; } = actor;
-	public IBattleChara Chara { get; } = new() { GameObjectId = objectId, BaseId = actor.BaseId, Name = actor.Name, HealthRatio = () => Sample(actor.Hp, 1f) };
-	public bool Present => Actor.PresentFrom is not { } since || Game.Now >= since;
-	public bool Targetable => Present && Actor.Spans.Any(s => Game.Now >= s[0] && Game.Now < s[1]) && Chara.GetHealthRatio() > 0f;
+	public IBattleChara Chara { get; } = new() { GameObjectId = objectId, BaseId = actor.BaseId, Name = actor.Name, HealthRatio = () => Sample(actor.Hp, Game.ObservedWorldOnly ? float.NaN : 1f) };
+	public bool Present => Game.ObservedWorldOnly
+		? Game.Now >= (Actor.PresentFrom ?? (Actor.Spans.Count > 0 ? Actor.Spans[0][0] : float.PositiveInfinity))
+		: Actor.PresentFrom is not { } since || Game.Now >= since;
+	public bool HasObservedHp => Actor.Hp.Count > 0 && Actor.Hp[0][0] <= Game.Now;
+	public bool HasObservedPosition
+	{
+		get
+		{
+			var span = Actor.Spans.Find(s => Game.Now >= s[0] && Game.Now < s[1]);
+			// An old position remains a last-known sample, not a confirmed return pose.
+			return Actor.Pos.Any(p => p[0] <= Game.Now && (span == null || p[0] >= span[0]));
+		}
+	}
+	public bool Targetable => Present && Actor.Spans.Any(s => Game.Now >= s[0] && Game.Now < s[1]) && (Game.ObservedWorldOnly && !HasObservedHp || Chara.GetHealthRatio() > 0f);
 
 	public (float X, float Y) Position
 	{
@@ -82,12 +94,13 @@ public sealed class Enemy(TimelineActor actor, ulong objectId)
 		{
 			// shortcut: carry a return pose back at most 500ms to span entry; exact subsecond positions are not logged.
 			var span = Actor.Spans.Find(s => Game.Now >= s[0] && Game.Now < s[1]);
-			if (span != null && Game.Now - span[0] <= 0.5f)
+			if (!Game.ObservedWorldOnly && span != null && Game.Now - span[0] <= 0.5f)
 			{
 				var entry = Actor.Pos.Find(p => p[0] >= span[0] && p[0] < span[1]);
 				if (entry != null && entry[0] <= span[0] + 0.5f && Game.Now < entry[0]) return (entry[1], entry[2]);
 			}
-			return (Sample(Actor.Pos, 1, 100f), Sample(Actor.Pos, 2, 100f));
+			var fallback = Game.ObservedWorldOnly ? float.NaN : 100f;
+			return (Sample(Actor.Pos, 1, fallback), Sample(Actor.Pos, 2, fallback));
 		}
 	}
 
@@ -104,7 +117,7 @@ public sealed class Enemy(TimelineActor actor, ulong objectId)
 			var mid = (lo + hi) / 2;
 			if (rows[mid][0] <= Game.Now) { found = mid; lo = mid + 1; } else hi = mid - 1;
 		}
-		return found < 0 ? (rows.Count > 0 ? rows[0][column] : fallback) : rows[found][column];
+		return found < 0 ? (!Game.ObservedWorldOnly && rows.Count > 0 ? rows[0][column] : fallback) : rows[found][column];
 	}
 }
 
@@ -136,6 +149,11 @@ public static class Game
 	public const float PotionMultiplier = 1.07f; // ponytail: assumed Gemdraught gain on ~BiS dex; both sim and log use it
 
 	public static Timeline Timeline { get; private set; } = null!;
+	/// <summary>Opt-in recorded world prefix. Unknown geometry/HP is not a known coordinate/HP.
+	/// The encounter, player, stats and explicit party roster remain scenario metadata.</summary>
+	public static bool ObservedWorldOnly { get; private set; }
+	internal static bool HasObservedPlayerPosition => Timeline.PlayerPos.Count > 0 && Timeline.PlayerPos[0][0] <= Now;
+	public static bool PlanEnabled => !ObservedWorldOnly && Timeline.PlanWindows.Count > 0;
 	public static IJob Job { get; private set; } = null!;
 	public static float Now { get; private set; }
 	public static Random Rng { get; private set; } = new(0);
@@ -188,9 +206,10 @@ public static class Game
 	private static string _applicationAction = "";
 	private static IBattleChara[] _applicationTargets = [];
 
-	public static void Reset(Timeline timeline, IJob job, int seed, bool observedTargetOnly = false)
+	public static void Reset(Timeline timeline, IJob job, int seed, bool observedTargetOnly = false, bool observedWorldOnly = false)
 	{
 		Level = 100;
+		ObservedWorldOnly = observedWorldOnly;
 		Profile = FightProfile.Find(timeline) ?? FightProfile.Fru; // decision checks build logs with stand-in actors
 		IsInFRU = Profile == FightProfile.Fru;
 		OutOfRange = 0f;
@@ -209,12 +228,16 @@ public static class Game
 		Now = 0f;
 		Player = new IBattleChara { GameObjectId = 1, Name = timeline.Player };
 		ulong id = 100;
-		Enemies = timeline.Actors.Select(a => new Enemy(a, id++)).ToList();
+		Enemies = observedWorldOnly ? [] : timeline.Actors.Select(a => new Enemy(a, id++)).ToList();
+		_nextObservedActorId = 100;
+		_observedActorKeys.Clear();
 		// Older (BRD-only) timelines have no party list: the jobs seen buffing, plus the player's own.
-		PartyJobs = timeline.PartyJobs ?? timeline.PartyBuffs.Select(b => b.Job).Distinct().Append(job.Abbr).Distinct().ToList();
+		PartyJobs = timeline.PartyJobs ?? (observedWorldOnly
+			? [job.Abbr]
+			: timeline.PartyBuffs.Select(b => b.Job).Distinct().Append(job.Abbr).Distinct().ToList());
 		_gcdReadyAt = _gcdTotal = _lockUntil = _potionReadyAt = _nextAuto = _castLandsAt = 0f;
 		_targetCursor = 0;
-		_observedTargetOnly = observedTargetOnly;
+		_observedTargetOnly = observedTargetOnly || observedWorldOnly;
 		_lastActionAt = -1e9f;
 		LastAction = LastGcd = LastAbility = null;
 		Cooldowns.Clear();
@@ -229,16 +252,18 @@ public static class Game
 		_applicationCast = -1;
 		_applicationAction = "";
 		_applicationTargets = [];
-		_downtimeForecast = new DowntimeForecast(timeline);
+		if (!observedWorldOnly) _downtimeForecast = new DowntimeForecast(timeline);
 		_castsByKey = (timeline.EnemyCasts ?? []).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.ToList());
 		_ttkCache.Clear();
-		StartAt = timeline.LoggedCasts.Count > 0 ? timeline.LoggedCasts[0][0].GetSingle() : 0f;
-		foreach (var a in timeline.Actors) if (a.Spans[0][0] < StartAt + 2f) a.Spans[0][0] = 0f; // the opening boss is there from the pull
+		// Causal replay begins at the supplied pull clock, not a future action by the logged player.
+		StartAt = observedWorldOnly ? 0f : timeline.LoggedCasts.Count > 0 ? timeline.LoggedCasts[0][0].GetSingle() : 0f;
+		if (!observedWorldOnly)
+			foreach (var a in timeline.Actors) if (a.Spans[0][0] < StartAt + 2f) a.Spans[0][0] = 0f; // legacy opening oracle
 		Refresh();
 	}
 
-	public static float DowntimeIn => ForecastOverride?.Start ?? _downtimeForecast.At(Now).Start;
-	public static float DowntimeEndIn => ForecastOverride?.End ?? _downtimeForecast.At(Now).End;
+	public static float DowntimeIn => ForecastOverride?.Start ?? (ObservedWorldOnly ? float.MaxValue : _downtimeForecast.At(Now).Start);
+	public static float DowntimeEndIn => ForecastOverride?.End ?? (ObservedWorldOnly ? float.MaxValue : _downtimeForecast.At(Now).End);
 
 	public static Cooldown Cooldown(ActionID id)
 	{
@@ -263,6 +288,7 @@ public static class Game
 	private static bool Reaches(IBattleChara chara)
 	{
 		if (!Profile.CheckRange || Enemies.Find(e => e.Chara == chara) is not { } enemy) return true;
+		if (ObservedWorldOnly && (!HasObservedPlayerPosition || !enemy.HasObservedPosition)) return false;
 		// shortcut: the log only places an actor when something hits it, so this is its last known spot.
 		var (x, y) = enemy.Position;
 		var dx = x - Enemy.Sample(Timeline.PlayerPos, 1, 100f);
@@ -279,11 +305,13 @@ public static class Game
 	{
 		var main = Enemies.FirstOrDefault(e => e.Chara == target);
 		if (spec.Shape == AoeShape.Single || main == null) return [target];
+		if (ObservedWorldOnly && (!HasObservedPlayerPosition || !main.HasObservedPosition)) return [target];
 		var (tx, ty) = main.Position;
 		var (px, py) = (Enemy.Sample(Timeline.PlayerPos, 1, 100f), Enemy.Sample(Timeline.PlayerPos, 2, 100f));
 		return Enemies.Where(e => Hostiles.Contains(e.Chara)).Where(e =>
 		{
 			if (e.Chara == target) return true;
+			if (ObservedWorldOnly && !e.HasObservedPosition) return false;
 			var (x, y) = e.Position;
 			var r = Hitbox(e.Chara);
 			if (spec.Shape == AoeShape.CircleOnTarget) return Math.Sqrt((x - tx) * (x - tx) + (y - ty) * (y - ty)) <= spec.Radius + r;
@@ -321,7 +349,7 @@ public static class Game
 	/// the P4 pair's): a window in the next phase stays hidden until that phase is entered, at the preceding kill. Timelines
 	/// written before this was modelled (the BRD ones validated without it) say nothing and see every window.
 	/// </summary>
-	public static List<BMRPlannedAction> PlannedActions(float lookAhead) => Timeline.PlanWindows
+	public static List<BMRPlannedAction> PlannedActions(float lookAhead) => ObservedWorldOnly ? [] : Timeline.PlanWindows
 		.Where(w => w.End > Now && w.Start - Now <= lookAhead && (!Timeline.PlanHiddenAcrossKills || _downtimeForecast.IsInCurrentPhase(Now, w.Start)))
 		.Select(w => new BMRPlannedAction($"BossMod.Autorotation.Class{Job.Abbr}Utility", "Burst", w.Potion ? "WindowWithPotion" : "Window", 0, 0, w.Start - Now, w.End - Now, 0, 0))
 		.ToList();
@@ -408,6 +436,8 @@ public static class Game
 	private static float _ttkCachedAt = -1;
 	private static float _nextAuto;
 	private static int _targetCursor;
+	private static ulong _nextObservedActorId;
+	private static readonly HashSet<string> _observedActorKeys = [];
 	private static bool _observedTargetOnly;
 	private static Enemy? EnemyByKey(string? key) => key == null ? null : Enemies.Find(e => e.Actor.Key == key);
 
@@ -420,6 +450,19 @@ public static class Game
 
 	private static void Refresh()
 	{
+		if (ObservedWorldOnly)
+		{
+			// Allocate identities at their first observation, not by future actor roster order.
+			foreach (var actor in Timeline.Actors.Where(a => !_observedActorKeys.Contains(a.Key)
+				&& Now >= (a.PresentFrom ?? (a.Spans.Count > 0 ? a.Spans[0][0] : float.PositiveInfinity)))
+				.OrderBy(a => a.PresentFrom ?? a.Spans[0][0]).ThenBy(a => a.Key, StringComparer.Ordinal))
+			{
+				_observedActorKeys.Add(actor.Key);
+				Enemies.Add(new Enemy(actor, _nextObservedActorId++));
+			}
+			if (Timeline.PartyJobs == null)
+				PartyJobs = Timeline.PartyBuffs.Where(b => b.Start <= Now).Select(b => b.Job).Distinct().Append(Job.Abbr).Distinct().ToList();
+		}
 		var wasHostile = Hostiles.ToHashSet();
 		Hostiles = Enemies.Where(e => e.Targetable).Select(e => e.Chara).ToList();
 		foreach (var gone in wasHostile.Where(h => !Hostiles.Contains(h))) gone.Statuses.Clear(); // a jump or phase change drops our DoTs
@@ -463,7 +506,7 @@ public static class Game
 		{
 			_hpRecordedAt = Now;
 			if (HpRecord.Count >= 240) HpRecord.Dequeue();
-			HpRecord.Enqueue((new SimDateTime(Now), Hostiles.ToDictionary(h => h.GameObjectId, h => h.GetHealthRatio())));
+			HpRecord.Enqueue((new SimDateTime(Now), Hostiles.Where(h => !ObservedWorldOnly || !float.IsNaN(h.GetHealthRatio())).ToDictionary(h => h.GameObjectId, h => h.GetHealthRatio())));
 		}
 	}
 

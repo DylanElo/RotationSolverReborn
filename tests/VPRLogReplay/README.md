@@ -48,3 +48,9 @@ The full-action normalized potency sensitivity changes by +1581.695 to +2072.507
 dotnet run --project tests/VPRLogReplay -c Release -- --fixtures "$study\replay\fixtures" --source-directory "$study\replay\timing-dmu-token-final-source" --output "$study\replay\timing-dmu-token-final-after"
 python tests/VPRLogReplay/score.py "$study\replay\fixtures" "$study\replay\timing-dmu-token-sharedqueue2-before" "$study\replay\timing-dmu-token-final-after" "$study\replay\timing-dmu-token-final-coverage"
 ```
+
+### Opt-in observed-world diagnostic (C13)
+
+Run `--fixtures tests/FightSim/replay_gate/vpr-fixtures --output <new-directory> --observed-world-only` with VPRLogReplay to expose interruptions without the target lifetime and future downtime oracle. Reached target loss remains the historical log proxy, while future TTK is unknown, forecast flags are unknown and buff names are learned from reached intervals. Per-case output retains expiry events and measured modeled targetable/unavailable time within the resource window. A window can have targetable time and still not have a legal enough GCD/weave opportunity; observed elapsed targetable seconds alone do not establish avoidability. Future log duration, fixed action timings, actual buff end, ideal melee range/facing, and simplified receipts remain model assumptions. The diagnostic collects all fixtures before returning nonzero if any sequence is interrupted, unfinished, illegal, or stalls. This is a stress test, not a revised golden baseline or a recommendation for live rotation changes.
+
+Use `--check-causal-prefix` with the same fixtures and separate output directory to verify a matching action/decision prefix, oracle negative control, and reached loss control. The historical VPR baseline remains untouched.
