@@ -96,6 +96,23 @@ function dotnet {
         foreach($line in $lines){Write-Output $line}
         return
     }
+    if($a[0] -eq 'run' -and $a[2] -ceq 'tests/CandidatePurityCheck'){
+        $lines=@(
+            foreach($job in 'SAM','VPR'){
+                foreach($case in 'control','same','reject','throw','observed-boss','not-auto'){"PASS $job dungeon $case"}
+                foreach($case in 'accepted-boss','nested-boss-trash','initial-actual-boss','long-actual-trash','actual-boss-complete','nonauto-default','prepull-default'){"PASS $job scoped dungeon $case"}
+            }
+        )
+        switch($global:__ReleaseIntegritySmoke.failureMode){
+            'dungeon-candidate-fail' {$global:LASTEXITCODE=7; $lines[0]='FAIL same case'}
+            'dungeon-candidate-missing' {$lines=@($lines[1..25])}
+            'dungeon-candidate-duplicate' {$lines[0]=$lines[1]}
+            'dungeon-candidate-skip' {$lines+=('SKIP missing scenario')}
+        }
+        foreach($line in $lines){Write-Output $line}
+        Write-Output 'Scoped dungeon observation: 26/26 passed'
+        return
+    }
     if($a -contains '--check-brd-optional-jaws-payload'){
         # Independently frozen synthetic specimen; no native selector is executed in this smoke.
         $specimen=@(
@@ -188,6 +205,10 @@ function Run-Entrypoint {
     $expectedErrors=@{
        'wrong-source'='Model report missing or not a green exact-source result'
        'failed-test'='Gate failed: ActionExecutionTimingCheck'
+       'dungeon-candidate-fail'='Gate failed: CandidatePurityCheck'
+       'dungeon-candidate-missing'='CandidatePurityCheck missing exact 26-case transcript'
+       'dungeon-candidate-duplicate'='CandidatePurityCheck missing exact 26-case transcript'
+       'dungeon-candidate-skip'='CandidatePurityCheck missing exact 26-case transcript'
        'blm-boundary-fail'='Gate failed: BlmGcdAbilityBoundaryCheck'
        'blm-policy-fail'='Gate failed: Blm-gcd-ability-policy'
        'mch-rate-fail'='Gate failed: Mch-rate-applicability'
@@ -249,7 +270,7 @@ function Run-Entrypoint {
             Assert-Smoke "$Plugin publication rejects tampered staged ZIP" $rejected
         }
         if($Plugin -eq 'RSR'){
-            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 56 -and @($m.gates|Where-Object {$_.name -ceq 'Bard-optional-jaws-payload'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--check-brd-optional-jaws-payload*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-post83-heldout-evidence'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--check-mch-post83-held-out-wildfire*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-purity'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-MchDiagnosticReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Ranged-selection-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-RangedSelectionReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-heldout-evidence'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-queen-target'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-rate-applicability'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 5)
+            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 57 -and @($m.gates|Where-Object {$_.name -ceq 'CandidatePurityCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Bard-optional-jaws-payload'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--check-brd-optional-jaws-payload*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-post83-heldout-evidence'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--check-mch-post83-held-out-wildfire*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-purity'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-MchDiagnosticReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Ranged-selection-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-RangedSelectionReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-heldout-evidence'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-queen-target'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-rate-applicability'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 5)
         }else{
             Assert-Smoke "BMR explicit $Profile and exact copy gate" ($m.profile -ceq $Profile -and $m.gates.Count -eq 3)
         }
@@ -262,7 +283,7 @@ try{
     if($Plugin -eq 'RSR'){
         Copy-Item -LiteralPath "$PSScriptRoot/Invoke-RotationReleaseChecks.ps1" -Destination $tools
         # Independent inventory intentionally matches pending repository test folders.
-        $suiteDirs=@('ActionExecutionTimingCheck','BlmGcdAbilityBoundaryCheck','BLMSyncPlusPolicyCheck','BRDPlanFailureCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck','CommandHandlerCheck',
+        $suiteDirs=@('ActionExecutionTimingCheck','BlmGcdAbilityBoundaryCheck','BLMSyncPlusPolicyCheck','BRDPlanFailureCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck','CandidatePurityCheck','CommandHandlerCheck',
           'ConfigIpcThreadCheck','CountdownEndCheck','DelayedFreeTargetCheck','FinalKillCheck','MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
           'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck','OwnedCommandQueueCheck',
           'PartyBuffListCheck','PhysicalShadowObservationCheck','PlannedMchUtilityWeaveCheck','RangedActionSelectionCheck','RotationConfigLifecycleCheck',
@@ -289,6 +310,10 @@ try{
         Run-Entrypoint 'intact' $true
         Run-Entrypoint 'wrong-source' $false
         Run-Entrypoint 'failed-test' $false
+        Run-Entrypoint 'dungeon-candidate-fail' $false
+        Run-Entrypoint 'dungeon-candidate-missing' $false
+        Run-Entrypoint 'dungeon-candidate-duplicate' $false
+        Run-Entrypoint 'dungeon-candidate-skip' $false
         Run-Entrypoint 'blm-boundary-fail' $false
         Run-Entrypoint 'blm-policy-fail' $false
         Run-Entrypoint 'mch-rate-fail' $false

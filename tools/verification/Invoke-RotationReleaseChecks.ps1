@@ -12,7 +12,7 @@ $dll=Join-Path $dir 'RotationSolver.dll'
 $package=Join-Path $dir 'RotationSolver/latest.zip'
 $names=@('ECommons.dll','RebornMaterial.dll','RotationSolver.deps.json','RotationSolver.dll','RotationSolver.json')
 $testSuites=@(
-  'ActionExecutionTimingCheck','BlmGcdAbilityBoundaryCheck','BLMSyncPlusPolicyCheck','BRDPlanFailureCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck',
+  'ActionExecutionTimingCheck','BlmGcdAbilityBoundaryCheck','BLMSyncPlusPolicyCheck','BRDPlanFailureCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck','CandidatePurityCheck',
   'CommandHandlerCheck','ConfigIpcThreadCheck','CountdownEndCheck','DelayedFreeTargetCheck','FinalKillCheck',
   'MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
   'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck',
@@ -102,8 +102,25 @@ try{
     $initialZip=Assert-ReleaseZip $package @($snapshot.files)
     foreach($check in $testSuites){
         # The BLM boundary harness extracts exact source; other suites receive the built artifact.
-        $checkInput=if($check -eq 'BlmGcdAbilityBoundaryCheck'){$root}else{$dll}
+        $checkInput=if($check -in 'BlmGcdAbilityBoundaryCheck','CandidatePurityCheck'){$root}else{$dll}
         Invoke-Gate $check dotnet @('run','--project',"tests/$check",'-c','Release','--',$checkInput)
+        if($check -eq 'CandidatePurityCheck'){
+            $lines=@(Get-Content -LiteralPath (Join-Path $evidence 'CandidatePurityCheck.log'))
+            $pass=@($lines | Where-Object {$_ -clike 'PASS *'})
+            $expected=@(
+                foreach($job in 'SAM','VPR'){
+                    foreach($mode in 'control','same','reject','throw','observed-boss','not-auto'){"PASS $job dungeon $mode"}
+                    foreach($mode in 'accepted-boss','nested-boss-trash','initial-actual-boss','long-actual-trash','actual-boss-complete','nonauto-default','prepull-default'){"PASS $job scoped dungeon $mode"}
+                }
+            )
+            if($pass.Count -ne 26 -or @($lines | Where-Object {$_ -match '^(FAIL|INVALID|SKIP)(\s|$)'}).Count -ne 0 -or
+                @($lines | Where-Object {$_ -ceq 'Scoped dungeon observation: 26/26 passed'}).Count -ne 1){
+                throw 'CandidatePurityCheck missing exact 26-case transcript'
+            }
+            foreach($label in $expected){
+                if(@($pass | Where-Object {$_ -ceq $label}).Count -ne 1){throw 'CandidatePurityCheck missing exact 26-case transcript'}
+            }
+        }
     }
     # Independently verify every reviewed selector case and actual consumed source receipt.
     # A zero exit from the source harness alone is not proof that all required cases ran.
