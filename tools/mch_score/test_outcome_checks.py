@@ -186,5 +186,86 @@ class OutcomeChecks(unittest.TestCase):
         self.assertEqual((result["hits"], result["outcome"], result["evidence"]),
                          (None, "unknown", "conflicting_status_credit"))
 
+    def test_unobserved_reassemble_consumption_never_graded_tool_success(self):
+        events = [event(0, "Reassemble"), event(2, "Excavator")]
+        r = self.analyse(events, availability=dict(COMPLETE, statuses=False))["reassemble"][0]
+        self.assertEqual(r["action"], "Excavator")  # preserve the useful estimate
+        self.assertEqual(r["evidence"], "next_gcd_estimate")
+        self.assertEqual(r["outcome"], "consumption_unverified")
+        r = self.analyse(events + [event(.1, "Reassembled", "applybuff", target=1)])["reassemble"][0]
+        self.assertEqual(r["outcome"], "consumption_unverified")  # application is not consumption
+
+    def test_reassemble_removal_without_matching_application_is_not_confirmed(self):
+        events = [event(0, "Reassemble"), event(2, "Drill"),
+                  event(2, "Reassembled", "removebuff", target=1),
+                  event(0, "Medicated", "applybuff", target=1, duration=30000)]
+        r = self.analyse(events)["reassemble"][0]
+        self.assertEqual(r["outcome"], "consumption_unverified")
+        self.assertEqual(r["action"], "Drill")
+        self.assertEqual(r["evidence"], "status_removal_without_application")
+        self.assertEqual(self.analyse(events)["potions"][0]["coverage"]["reassemble_consumptions"], 0)
+
+    def test_missing_reassemble_status_removal_cannot_grade_aoe_success(self):
+        events = [event(0, "Reassemble"), event(2, "Scattergun")]
+        events += [event(2.1, "Scattergun", "damage", target=i, amount=50, packetID=11) for i in (10, 11, 12)]
+        r = self.analyse(events, availability=dict(COMPLETE, statuses=False))["reassemble"][0]
+        self.assertEqual(r["action"], "Scattergun")
+        self.assertEqual(r["outcome"], "aoe_context_unknown")
+
+    def test_overlapping_reassemble_attempts_do_not_double_claim_one_consumption(self):
+        events = [event(0, "Reassemble"), event(1, "Reassemble"),
+                  event(1.1, "Reassembled", "applybuff", target=1),
+                  event(2, "Drill"), event(2, "Reassembled", "removebuff", target=1),
+                  event(0, "Medicated", "applybuff", target=1, duration=30000)]
+        result = self.analyse(events)
+        # Both presses can precede the one application within telemetry tolerance.
+        # The evidence cannot prove which press granted the buff; don't award either.
+        self.assertEqual(sum(r["outcome"] == "appropriate" for r in result["reassemble"]), 0)
+        self.assertEqual(result["potions"][0]["coverage"]["reassemble_consumptions"], 0)
+
+    def test_separate_reassemble_application_removal_pairs_are_not_suppressed(self):
+        events = [event(0, "Reassemble"), event(.1, "Reassembled", "applybuff", target=1),
+                  event(2, "Drill"), event(2, "Reassembled", "removebuff", target=1),
+                  event(3, "Reassemble"), event(3.1, "Reassembled", "applybuff", target=1),
+                  event(5, "Excavator"), event(5, "Reassembled", "removebuff", target=1),
+                  event(0, "Medicated", "applybuff", target=1, duration=30000)]
+        result = self.analyse(events)
+        self.assertEqual([r["outcome"] for r in result["reassemble"]], ["appropriate", "appropriate"])
+        self.assertEqual(result["potions"][0]["coverage"]["reassemble_consumptions"], 2)
+
+    def test_aoe_grade_requires_known_targets_in_same_observed_packet(self):
+        events = [event(0, "Reassemble"), event(.1, "Reassembled", "applybuff", target=1),
+                  event(2, "Scattergun", packetID=11), event(2, "Reassembled", "removebuff", target=1)]
+        genuine = [event(2.1, "Scattergun", "damage", target=i, amount=50, packetID=11) for i in (10, 11, 12)]
+        self.assertEqual(self.analyse(events + genuine)["reassemble"][0]["outcome"], "appropriate_aoe")
+        unrelated = genuine[:2] + [event(2.1, "Scattergun", "damage", target=12, amount=50, packetID=12)]
+        self.assertEqual(self.analyse(events + unrelated)["reassemble"][0]["outcome"], "aoe_context_unknown")
+        unknown = genuine[:2] + [event(2.1, "Scattergun", "damage", target=0, amount=50, packetID=11)]
+        self.assertEqual(self.analyse(events + unknown)["reassemble"][0]["outcome"], "aoe_context_unknown")
+
+    def test_empty_or_invalid_owned_pet_identity_cannot_grade_missing_finisher(self):
+        events = [event(0, "Automaton Queen")]
+        for pet_ids in ([], [0, None, 0xE0000000, 1]):
+            q = self.analyse(events, pets=pet_ids)["queens"][0]
+            self.assertEqual(q["outcome"], "unknown")
+            self.assertIsNone(q["damage"])
+
+    def test_matched_reassemble_removal_observed_even_in_incomplete_stream(self):
+        events = [event(0, "Reassemble"), event(.1, "Reassembled", "applybuff", target=1),
+                  event(2, "Excavator"), event(2, "Reassembled", "removebuff", target=1)]
+        r = self.analyse(events, availability=dict(COMPLETE, statuses=False))["reassemble"][0]
+        self.assertEqual((r["outcome"], r["evidence"]), ("appropriate", "status_removal_and_cast"))
+
+    def test_missing_death_stream_is_not_evidence_of_lost_queen_finisher(self):
+        events = [event(0, "Automaton Queen"), event(3, "Roller Dash", "damage", source=8, amount=100)]
+        q = self.analyse(events, pets=[8], availability=dict(COMPLETE, deaths=False))["queens"][0]
+        self.assertEqual(q["outcome"], "unknown")
+        self.assertEqual(q["damage"], 100)
+        self.assertEqual(self.analyse(events, pets=[8])["queens"][0]["outcome"], "missing_finisher")
+        observed = events + [event(15, "Crowned Collider", "damage", source=8, amount=200)]
+        self.assertEqual(self.analyse(observed, pets=[8], availability=dict(COMPLETE, deaths=False))["queens"][0]["outcome"], "complete")
+        death = events + [event(10, "Death", "death", target=1)]
+        self.assertEqual(self.analyse(death, pets=[8], availability=dict(COMPLETE, deaths=False))["queens"][0]["outcome"], "censored")
+
 if __name__ == "__main__":
     unittest.main()

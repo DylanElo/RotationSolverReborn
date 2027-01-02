@@ -54,7 +54,7 @@ jobs:
         run: dotnet restore --locked-mode RotationSolver/RotationSolver.csproj
 
       - name: Restore GameData
-        run: dotnet restore RotationSolver.GameData/RotationSolver.GameData.csproj
+        run: dotnet restore --locked-mode RotationSolver.GameData/RotationSolver.GameData.csproj
 
       - name: Build Plugin
         run: dotnet build --no-restore -c Release RotationSolver/RotationSolver.csproj -p:AssemblyVersion=$env:tag -p:FileVersion=$env:tag -p:PackageVersion=$env:tag -p:InformationalVersion=$env:tag
