@@ -339,7 +339,9 @@ public partial class BRD_Reborn : BardRotation
 				return true;
 			}
 
-			if (TwoStackPPBeforeEmpyreal(Repertoire, EmpyrealArrowPvE.Cooldown.WillHaveOneChargeGCD()))
+			if (TwoStackPPBeforeEmpyreal(Repertoire, EnhancedEmpyrealArrowTrait.EnoughLevel
+				&& EmpyrealArrowPvE.IsEnabled && EmpyrealArrowPvE.Info.EnoughLevelAndQuest()
+				&& EmpyrealArrowPvE.Cooldown.WillHaveOneChargeGCD()))
 			{
 				return true;
 			}

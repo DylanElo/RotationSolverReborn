@@ -149,7 +149,8 @@ namespace RotationSolver.Engine.Actions
 		// Only the traits that change what a level-synced Machinist can do; the rest count as learned.
 		public bool EnoughLevel => name switch
 		{
-			"HotShotMasteryTrait" => 76, "SpreadShotMasteryTrait" => 82, "EnhancedMultiweaponTrait" => 98, _ => 1,
+			"HotShotMasteryTrait" => 76, "SpreadShotMasteryTrait" => 82, "EnhancedMultiweaponTrait" => 98,
+			"EnhancedEmpyrealArrowTrait" => 68, _ => 1,
 		} <= FightSim.Game.Level;
 	}
 

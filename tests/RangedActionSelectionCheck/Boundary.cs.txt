@@ -57,7 +57,7 @@ static class StatusHelper {
 enum MCHSyncPlusWildfireWeave { EveryBurst, Other }
 class Boundary {
  // ACTIONS
- public FakeInfo HotShotMasteryTrait=new(),SpreadShotMasteryTrait=new(),MinstrelsCodaTrait=new();
+ public FakeInfo HotShotMasteryTrait=new(),SpreadShotMasteryTrait=new(),MinstrelsCodaTrait=new(),EnhancedEmpyrealArrowTrait=new();
  public bool PaddingFatebreaker,HasBarrage,HasHawksEye,HasRagingStrikes,HasBattleVoice,HasRadiantFinale,IsBurst=true,LongPlannedHold,DOTBoss;
  public bool HasReassembled,IsOverheated,ShouldSpendRemainingReassemble,ShouldHoldFlexibleResources,ShouldHoldReassembleForBuffs;
  public bool HasFullMetalMachinist,HasWildfire,ShouldCommitPersonalBurst,ShouldUseBarrelOnCooldown,ShouldHoldBarrel,ShouldUseWildfire;

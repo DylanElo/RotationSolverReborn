@@ -86,6 +86,28 @@ public static class Scenarios {
  foreach(var hold in new[]{false,true})Check("BRD Finale wait cannot suppress Empyreal during hold or AutoBurst off "+hold,()=>{var b=Bard();b.Song=Song.WanderersMinuet;b.IsBurst=hold;b.HoldBurst=hold;b.EmpyrealArrowPvE.Available=true;b.RadiantFinalePvE.Cooldown.CurrentCharges=0;b.RadiantFinalePvE.Cooldown.RecastTimeRemain=2;b.BattleVoicePvE.Cooldown.CurrentCharges=1;b.BattleVoicePvE.Cooldown.RecastTimeRemain=0;Eq(b.OGCD(b.BurstShotPvE),ActionID.EmpyrealArrowPvE);});
  Check("BRD Barrage last call follows earliest raid buff",()=>{var b=Bard();b.HasRagingStrikes=b.HasBattleVoice=b.HasRadiantFinale=true;b.Song=Song.WanderersMinuet;b.BarragePvE.Available=b.EmpyrealArrowPvE.Available=true;StatusHelper.Statuses[StatusID.RagingStrikes]=11;StatusHelper.Statuses[StatusID.BattleVoice]=7;StatusHelper.Statuses[StatusID.RadiantFinale]=8;Eq(b.Weave(b.IronJawsPvE),ActionID.BarragePvE);});
  Check("BRD Barrage does not wait for a future Empyreal",()=>{var b=Bard();b.HasRagingStrikes=true;b.BarragePvE.Available=true;b.EmpyrealArrowPvE.Cooldown.CurrentCharges=0;b.EmpyrealArrowPvE.Cooldown.RecastTimeRemain=2;StatusHelper.Statuses[StatusID.RagingStrikes]=15;Eq(b.Weave(b.BurstShotPvE),ActionID.BarragePvE);});
+ foreach(var terminal in new[]{false,true})foreach(var state in new[]{"ready","disabled","unlearned","below-EA-level","below-trait-level","distant-CD","PP-unavailable"}) {
+  Check("BRD two-stack PP needs possible EA repertoire "+state+" terminal="+terminal,()=>{
+   var b=Bard();b.Song=Song.WanderersMinuet;b.Repertoire=2;
+   b.FinalKillIn=terminal?8f:float.NaN;
+   b.EmpyrealArrowPvE.Available=true;b.PitchPerfectPvE.Available=state!="PP-unavailable";
+   b.EmpyrealArrowPvE.IsEnabled=state!="disabled";b.EmpyrealArrowPvE.Info.Learned=state!="unlearned";
+   b.EmpyrealArrowPvE.EnoughLevel=state!="below-EA-level";b.EnhancedEmpyrealArrowTrait.EnoughLevel=state!="below-trait-level";
+   if(state=="distant-CD"){b.EmpyrealArrowPvE.Cooldown.CurrentCharges=0;b.EmpyrealArrowPvE.Cooldown.RecastTimeRemain=15;}
+   Eq(b.OGCD(b.BurstShotPvE),state=="ready"?ActionID.PitchPerfectPvE:state is "below-trait-level" or "PP-unavailable"?ActionID.EmpyrealArrowPvE:ActionID.None);
+  });
+ }
+ foreach(var reserved in new[]{false,true})Check("BRD one optional slot preserves two-stack PP and capped charge when EA disabled; reserved="+reserved,()=>{
+  var b=Bard();b.Song=Song.WanderersMinuet;b.Repertoire=2;b.PitchPerfectPvE.Available=true;
+  b.EmpyrealArrowPvE.Available=true;b.EmpyrealArrowPvE.IsEnabled=false;b.HeartbreakShotPvE.Available=true;
+  b.BloodletterPvE.Cooldown.CurrentCharges=b.HeartbreakShotPvE.Cooldown.CurrentCharges=3;
+  b.BloodletterPvE.Cooldown.MaxCharges=b.HeartbreakShotPvE.Cooldown.MaxCharges=3;
+  b.ReserveCtCodaWeave=reserved;
+  Eq(b.OGCD(b.BurstShotPvE),reserved?ActionID.None:ActionID.HeartbreakShotPvE);
+  if(!reserved){b.Repertoire=3;Eq(b.OGCD(b.BurstShotPvE),ActionID.PitchPerfectPvE);}
+ });
+ Check("BRD capped PP is still available with disabled EA",()=>{var b=Bard();b.Song=Song.WanderersMinuet;b.Repertoire=3;b.PitchPerfectPvE.Available=true;b.EmpyrealArrowPvE.IsEnabled=false;Eq(b.OGCD(b.BurstShotPvE),ActionID.PitchPerfectPvE);});
+ Check("BRD last-tick terminal PP drains without EA eligibility",()=>{var b=Bard();b.Song=Song.WanderersMinuet;b.Repertoire=2;b.FinalKillIn=3;b.PitchPerfectPvE.Available=true;b.EmpyrealArrowPvE.IsEnabled=false;Eq(b.OGCD(b.BurstShotPvE),ActionID.PitchPerfectPvE);});
  Check("BRD two-stack Pitch Perfect protects ready Empyreal with Finale ready",()=>{var b=Bard();b.Song=Song.WanderersMinuet;b.Repertoire=2;b.EmpyrealArrowPvE.Available=b.PitchPerfectPvE.Available=true;Eq(b.OGCD(b.BurstShotPvE),ActionID.PitchPerfectPvE);});
  Check("BRD Pitch Perfect then Empyreal sequence",()=>{var b=Bard();b.Song=Song.WanderersMinuet;b.Repertoire=2;b.EmpyrealArrowPvE.Available=b.PitchPerfectPvE.Available=true;Eq(b.Weave(b.BurstShotPvE),ActionID.PitchPerfectPvE);b.Repertoire=0;b.PitchPerfectPvE.Available=false;Eq(b.Weave(b.BurstShotPvE),ActionID.EmpyrealArrowPvE);});
  Check("BRD capped Pitch Perfect precedes Empyreal",()=>{var b=Bard();b.Song=Song.WanderersMinuet;b.Repertoire=3;b.EmpyrealArrowPvE.Available=b.PitchPerfectPvE.Available=true;Eq(b.Weave(b.BurstShotPvE),ActionID.PitchPerfectPvE);});

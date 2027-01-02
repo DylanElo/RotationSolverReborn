@@ -21,7 +21,7 @@ $testSuites=@(
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
 )
-$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Bard-Apex','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
+$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Bard-Apex','Ranged-selection-source-receipt','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
 $required=@($testSuites+$extra)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
     throw 'Evidence directory must be empty'
@@ -57,6 +57,13 @@ try{
         $checkInput=if($check -eq 'BlmGcdAbilityBoundaryCheck'){$root}else{$dll}
         Invoke-Gate $check dotnet @('run','--project',"tests/$check",'-c','Release','--',$checkInput)
     }
+    # Independently verify every reviewed selector case and actual consumed source receipt.
+    # A zero exit from the source harness alone is not proof that all required cases ran.
+    Invoke-Gate 'Ranged-selection-source-receipt' python @(
+        'tools/verification/Check-RangedSelectionReceipt.py',
+        '--log',(Join-Path $evidence 'RangedActionSelectionCheck.log'),
+        '--manifest','tests/RangedActionSelectionCheck/required-receipts.json',
+        '--source-root',$root,'--source-commit',$snapshot.source.commit,'--source-tree',$snapshot.source.tree)
     Invoke-Gate 'python-mch-score' python @('-m','unittest','discover','-s','tools/mch_score','-p','test_*.py','-v')
     $gate='tests/FightSim/replay_gate'
     Invoke-Gate 'python-replay-gate' python @('-m','unittest','discover','-s',$gate,'-p','test_*.py','-v')
