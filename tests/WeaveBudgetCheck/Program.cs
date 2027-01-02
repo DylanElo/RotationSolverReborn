@@ -374,6 +374,72 @@ budget.Record(true, 100, 34004, 0, 5);
 Check("unsequenced new GCD cannot reuse prior sequenced anchor as current proof", !budget.HasConfirmedAfterCurrentGcd(34645));
 
 
+// Local reservation occurrence regressions: an outer callback may unwind after nested work.
+{
+    const uint A=200, B=201, Alias=999;
+    const ulong Target=77;
+    void RaceStart(WeaveBudget w) => w.Record(true,100,1,400,1);
+    bool RaceUse(WeaveBudget w,uint id,Func<bool> send,double now) => w.TryUse(true,false,false,id,send,now:now);
+
+    // Outer local caller returns after a new GCD and a nested callback started a new reservation.
+    // Native result belongs only to the occurrence that began before that GCD.
+    var w=new WeaveBudget(); RaceStart(w);
+    var outer=w.TryUse(true,false,false,A,()=>{
+        w.Record(true,100,2,401,3);
+        Check("new GCD opens one actual local reservation", RaceUse(w,A,()=>true,3.05));
+        return false;
+    },now:1.2);
+    Check("old false cannot cancel same-ID reservation belonging to new GCD", !outer && w.Used==1 && w.IsAwaitingReceipt(A));
+    Check("outer return cannot replace newer local result",w.LastUseObservation is { ActionId:A, Accepted:true } obs && obs.GcdBoundary==w.GcdReceiptBoundary);
+    Check("second current-window local action allowed", RaceUse(w,B,()=>true,3.1));
+    Check("third current-window action not executed", !RaceUse(w,Alias,()=>true,3.2));
+
+    // Same failure through an escaping native/observer exception, without claiming whether that old
+    // exception occurred before or after physical acceptance. Current reservation stays independent.
+    w.Reset(); RaceStart(w);
+    try {
+        RaceUse(w,A,()=>{
+            w.Record(true,100,2,401,3);
+            RaceUse(w,A,()=>true,3.05);
+            throw new InvalidOperationException("synthetic delayed fault");
+        },1.2);
+    } catch(InvalidOperationException) {}
+    Check("old fault cannot cancel new same-ID reservation",w.Used==1 && w.IsAwaitingReceipt(A));
+
+    // A nested different-ID local call may return before the outer observer runs.
+    // Raw ID is the only existing evidence linking transformed ID to current local reservation.
+    w.Reset(); RaceStart(w);
+    RaceUse(w,A,()=>{
+        RaceUse(w,B,()=>{w.RecordRequest(B,401,1.3,Target,B);return true;},1.25);
+        w.RecordRequest(Alias,402,1.4,Target,A);
+        return true;
+    },1.2);
+    Check("nested return restores outer active raw reservation",w.Used==2 && w.TryGetReceipt(402,out var raceTransformed) && raceTransformed.RawRequestedId==A);
+    w.Record(false,A,3,402,1.5,Target);
+    w.Record(false,B,4,401,1.6,Target);
+    Check("both transformed/nested receipts settle exactly once", w.Used==2 && !w.IsAwaitingReceipt(A) && !w.IsAwaitingReceipt(B));
+    Check("settled nested double weave does not open third slot",!RaceUse(w,Alias,()=>true,1.7));
+
+    // Ordinary false and effect-first behavior stay untouched.
+    w.Reset(); RaceStart(w);
+    Check("known false without accepted/effect evidence cancels own reservation", !RaceUse(w,A,()=>false,1.1) && w.Used==0);
+    RaceUse(w,A,()=>{w.Record(false,A,2,0,1.2,Target);return false;},1.1);
+    Check("source-zero effect keeps conservative debit even when return false",w.Used==1 && !w.IsAwaitingReceipt(A));
+    w.Reset(); RaceStart(w);
+    RaceUse(w,A,()=>true,1.1);
+    Check("unknown pending provisional is not accepted receipt",w.Used==1 && w.IsAwaitingReceipt(A) && !w.TryGetLatestReceipt(A,out _,out _));
+    Check("native busy cannot release provisional",!w.RefreshIdleWindow(false,2.5f,2,nativeIdle:false) && w.Used==1);
+    Check("first continuous native idle observation",!w.RefreshIdleWindow(false,2.5f,3));
+    Check("existing sustained idle recovery releases provisional only",w.RefreshIdleWindow(false,2.5f,5.5) && w.Used==0);
+
+    // Distinct old native sequence proven before current GCD never spends current slots.
+    w.Reset(); RaceStart(w);
+    w.RecordRequest(A,401,1.1,Target,A);
+    w.Record(true,100,2,402,3);
+    w.Record(false,A,3,401,3.1,Target);
+    Check("known prior-epoch late confirmation remains free of current debit",w.Used==0);
+}
+
 if (args.Length == 1)
 {
     var path = Path.GetFullPath(args[0]);
