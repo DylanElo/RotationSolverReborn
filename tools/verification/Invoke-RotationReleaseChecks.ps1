@@ -21,7 +21,7 @@ $testSuites=@(
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
 )
-$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-queen-target','Mch-heldout-evidence','Mch-post83-heldout-evidence','Mch-diagnostic-purity','Mch-diagnostic-source-receipt','Bard-Apex','Bard-optional-jaws-payload','Ranged-selection-source-receipt','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
+$extra=@('TargetOnly-ordinary-authority','python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-queen-target','Mch-heldout-evidence','Mch-post83-heldout-evidence','Mch-diagnostic-purity','Mch-diagnostic-source-receipt','Bard-Apex','Bard-optional-jaws-payload','Ranged-selection-source-receipt','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
 $required=@($testSuites+$extra)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
     throw 'Evidence directory must be empty'
@@ -32,6 +32,9 @@ $results=[System.Collections.Generic.List[object]]::new()
 
 function Invoke-Gate {
     param([string]$Name,[string]$Program,[string[]]$Arguments)
+    if (@($results | Where-Object {$_.name -ieq $Name}).Count -ne 0) {
+        throw "Duplicate test gate invocation: $Name"
+    }
     Write-Host "== $Name"
     $log=Join-Path $evidence "$Name.log"
     $null=New-Item -ItemType File -Path $log
@@ -112,6 +115,8 @@ try{
         '--log',(Join-Path $evidence 'RangedActionSelectionCheck.log'),
         '--manifest','tests/RangedActionSelectionCheck/required-receipts.json',
         '--source-root',$root,'--source-commit',$snapshot.source.commit,'--source-tree',$snapshot.source.tree)
+    # Ordinary action/manual authority only; tagged movement remains HOLD.
+    Invoke-Gate 'TargetOnly-ordinary-authority' dotnet @('run','--project','tests/NativeBoundaryCheck','-c','Release','--','--check-target-only-authority','--source',$root)
     Invoke-Gate 'python-mch-score' python @('-m','unittest','discover','-s','tools/mch_score','-p','test_*.py','-v')
     $gate='tests/FightSim/replay_gate'
     Invoke-Gate 'python-replay-gate' python @('-m','unittest','discover','-s',$gate,'-p','test_*.py','-v')

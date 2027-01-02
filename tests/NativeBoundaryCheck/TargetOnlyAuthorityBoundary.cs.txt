@@ -1,0 +1,412 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Threading;
+
+public enum ActionID : uint { Test = 100, Other = 101 }
+public enum ActionType : uint { Action=1, Item=2 }
+public enum ActionCate { None, Ability, Spell, Weaponskill, Autoattack }
+public enum SpecialActionType { None, MeleeRangedAttack, FixedDistanceMoveForward, FixedDistanceMoveBackward, HostileMovingForward, FriendlyMovingForward, HostileFriendlyMovingForward, HostileMovingAttack, ObjectBasedMovement }
+public enum SpecialCommandType { EndSpecial, Intercepting }
+internal struct ActionManager
+{
+    internal ushort LastUsedActionSequence;
+    internal enum UseActionMode:uint { Macro=2 }
+}
+internal sealed class FakeConfig
+{
+    internal bool InterceptAction3=true, InterceptMacro=true, InterceptPassing=true, BmrSafetyCheckIntercept=true;
+    internal bool InterceptSpell3=true, InterceptWeaponskill3=true, InterceptAbility3=true, InterceptCooldown=false;
+    internal float InterceptActionTime=5;
+}
+internal static class Service
+{
+    internal static FakeConfig Config = new();
+    internal static uint GetAdjustedActionId(uint id) => id;
+}
+internal static class Player
+{
+    internal static bool Available=true;
+    internal static FakePlayer? Object=new();
+}
+internal sealed class FakePlayer
+{
+    internal uint CurrentHp=100;
+    internal float TotalCastTime, CurrentCastTime;
+}
+internal static class StatusHelper
+{
+    internal static uint RotationLockoutStatus=1, PurifyPvPStatuses=2;
+    internal static bool Locked=false;
+    internal static bool PlayerHasStatus(bool all,uint status)=>status==RotationLockoutStatus && Locked;
+}
+internal static partial class DataCenter
+{
+    internal static bool State=true, IsPvP=false, IsTargetOnly=false, InCombat=true;
+    internal static float AnimationLock=0, CalculatedActionAhead=.5f;
+    internal static FakeWeaves Weaves=new();
+    internal static IAction? CurrentInterceptedAction;
+    internal static bool SafeDestination=true;
+    internal static int SafetyReads;
+
+    internal static void ResetQueue() => CommandIntents.Peek(double.PositiveInfinity);
+}
+internal sealed class FakeWeaves
+{
+    internal bool IsRsrRequest=false;
+    internal int Used=0, Requests;
+    internal void ObserveGcdRequest(uint id,ushort sequence,double now,ulong target)=>Requests++;
+    internal bool RecordRequest(uint id,ushort sequence,double now,ulong target,uint raw){Requests++;return true;}
+}
+internal static class IActionHelper
+{
+    internal static uint LastEffectId=0;
+    internal static bool IsLastAction(bool _,IAction action)=>LastEffectId==action.AdjustedID;
+}
+internal static class RSCommands
+{
+    internal static IAction? CurrentAction;
+    internal static SpecialCommandType Special=SpecialCommandType.EndSpecial;
+    internal static int SpecialChanges;
+    internal static void DoSpecialCommandType(SpecialCommandType type) { Special=type;SpecialChanges++; }
+    internal static bool CanDoAnAction(bool _) => true;
+}
+internal static partial class ActionUpdater
+{
+    internal static IAction? NextAction;
+    internal static bool PlayerHasLockActions()=>false;
+    internal static bool IsPlayerOccupied()=>false;
+}
+internal static class ActionHelper
+{
+    internal static bool CanUseGCD=true;
+    internal static ActionCate GetActionCate(Lumina.Excel.Sheets.Action action)=>action.GetActionCate();
+}
+internal static class RotationUpdater { internal static object CurrentRotationActions=new(), CurrentDutyRotationActions=new(); }
+internal sealed record CommandTarget(ulong ObjectId) { internal static CommandTarget FromObject(ulong id)=>new(id); }
+internal sealed class FakeSetting { internal SpecialActionType SpecialType; internal uint ObjectBasedMovementObjectOID; }
+internal sealed class FakeTargetInfo
+{
+    internal bool CheckSafety=true;
+    public bool IsTargetArea {get;set;}
+    internal bool ShouldCheckMoveSafety()=>CheckSafety;
+}
+internal sealed class FakeCooldown
+{
+    public int CurrentCharges {get;set;} = 1;
+    public bool HasOneCharge=>CurrentCharges>0;
+    public float RecastTimeRemainOneChargeRaw {get;set;} = 10;
+}
+internal sealed class FakeInfo { public bool IsRealGCD {get;set;} }
+internal interface IAction
+{
+    uint ID{get;} uint AdjustedID{get;} string Name{get;} bool IsIntercepted{get;} bool EnoughLevel{get;}
+    FakeCooldown Cooldown{get;}
+}
+internal interface IBaseAction : IAction { FakeSetting Setting{get;} FakeTargetInfo TargetInfo{get;} FakeInfo Info{get;} }
+internal sealed class FakeAction : IBaseAction
+{
+    public uint ID {get;set;} =100;
+    public uint AdjustedID {get;set;} =100;
+    public string Name=> "Test action";
+    public bool IsIntercepted {get;set;} = true;
+    public bool EnoughLevel {get;set;} = true;
+    public FakeCooldown Cooldown{get;}=new();
+    public FakeSetting Setting{get;}=new();
+    public FakeTargetInfo TargetInfo{get;}=new();
+    public FakeInfo Info{get;}=new();
+}
+internal static class ActionExtensions
+{
+    internal static FakeAction? Match=new();
+    internal static FakeAction? GetActionFromID(this ActionID _,bool __,object a,object b)=>Match;
+}
+internal static class ObjectHelper
+{
+    internal static bool PositionKnown=true;
+    internal static int PositionReads;
+    internal static bool TryGetOwnedObjectPosition(uint id,out Vector3 position){PositionReads++;position=default;return PositionKnown;}
+}
+namespace Lumina.Excel.Sheets
+{
+    internal readonly struct Action
+    {
+        internal ActionCate GetActionCate()=>FakeData.Cate;
+        internal bool IsRealGCD()=>FakeData.RealGcd;
+    }
+}
+internal static class Svc { internal static FakeData Data=new(); }
+internal sealed class FakeData
+{
+    internal static ActionCate Cate=ActionCate.Ability;
+    internal static bool RealGcd=false;
+    internal FakeSheet<T>? GetExcelSheet<T>() where T:struct=>new();
+}
+internal sealed class FakeSheet<T> where T:struct
+{
+    internal T? GetRow(uint _)=>new T();
+    internal bool TryGetRow(uint _,out T row){row=new();return true;}
+}
+internal static class ActionTracer
+{
+    internal static void ActionRequested(uint id,ushort seq,bool scope,int used){}
+    internal static void ActionReceipt(ushort seq,string label,FakeWeaves weaves){}
+}
+internal static class PluginLog
+{
+    internal static void Warning(string _){}
+    internal static void Error(string _){}
+    internal static void Debug(string _){}
+}
+internal static unsafe partial class ActionQueueManager
+{
+    private const ulong InvalidGameObjectId=0xE0000000;
+    private unsafe delegate bool NativeAction(ActionManager* manager,uint kind,uint id,ulong target,uint param,uint type,int pvp,bool* ground);
+    private unsafe delegate bool NativeLocation(ActionManager* manager,uint kind,uint id,ulong target,Vector3* location,uint param,byte a7);
+    private sealed class Hook<T>(T original) where T:Delegate { internal T Original=>original; }
+    private static Hook<NativeAction>? _useActionHook=new(NativeOriginal);
+    private static Hook<NativeLocation>? _useActionLocationHook=new(NativeLocationOriginal);
+    internal static int OriginalCalls, LocationCalls;
+    internal static bool NativeResult=true, NativeThrow=false, Blacklisted=false;
+    internal static (uint kind,uint id,ulong target,uint param,uint mode,int pvp) LastArgs;
+    private static bool NativeOriginal(ActionManager* manager,uint kind,uint id,ulong target,uint param,uint type,int pvp,bool* ground)
+    {
+        OriginalCalls++; LastArgs=(kind,id,target,param,type,pvp);
+        if(NativeResult) manager->LastUsedActionSequence++;
+        if(NativeThrow) throw new Exception("uncertain native action");
+        return NativeResult;
+    }
+    private static bool NativeLocationOriginal(ActionManager* manager,uint kind,uint id,ulong target,Vector3* location,uint param,byte a7)
+    {
+        LocationCalls++; if(NativeResult) manager->LastUsedActionSequence++; return NativeResult;
+    }
+    // The unrelated static blacklist is modeled. The actual ShouldInterceptAction,
+    // CanInterceptAction, HandleInterceptedAction and native invocation routes are linked.
+    private static bool BlackListedInterceptActionsContains(ActionID _) => Blacklisted;
+    internal static bool Invoke(uint actionId=100,uint mode=0) { ActionManager manager=new(){LastUsedActionSequence=123}; return UseActionDetour(&manager,1,actionId,0xA001,7,mode,0,null); }
+    internal static bool InvokeLocation() { ActionManager manager=new(){LastUsedActionSequence=123}; Vector3 loc=default; return UseActionLocationDetour(&manager,1,100,0xA001,&loc,7,0); }
+    internal static void Reset()
+    {
+        OriginalCalls=LocationCalls=0; NativeResult=true; NativeThrow=Blacklisted=false;
+        Service.Config=new(); Player.Available=true;Player.Object=new();
+        DataCenter.State=DataCenter.InCombat=DataCenter.IsTargetOnly=true;DataCenter.IsPvP=false;DataCenter.AnimationLock=0;
+        DataCenter.Weaves=new();DataCenter.CurrentInterceptedAction=null;DataCenter.ResetQueue();
+        DataCenter.SafeDestination=ObjectHelper.PositionKnown=true;DataCenter.SafetyReads=ObjectHelper.PositionReads=0;
+        DataCenter.BMRIsPositionSafe=_=>{ DataCenter.SafetyReads++;return DataCenter.SafeDestination; };
+        StatusHelper.Locked=false;IActionHelper.LastEffectId=0;
+        RSCommands.CurrentAction=null;RSCommands.Special=SpecialCommandType.EndSpecial;RSCommands.SpecialChanges=0;
+        ActionUpdater.NextAction=null;ActionExtensions.Match=new();FakeData.Cate=ActionCate.Ability;FakeData.RealGcd=false;
+    }
+}
+public static class TargetOnlyScenarios
+{
+    // Exact positive gate inventory; the separate movement-contract diagnostic is
+    // deliberately not a release gate.
+    private static readonly string[] Expected =
+    [
+        "Normal command removal after matching effect unchanged",
+        "Normal macro queued target retained",
+        "Normal ordinary policy unchanged pass=False",
+        "Normal ordinary policy unchanged pass=True",
+        "Normal safe object movement unchanged pass=False",
+        "Normal safe object movement unchanged pass=True",
+        "Normal unsafe object movement unchanged pass=False",
+        "Normal unsafe object movement unchanged pass=True",
+        "Off native pass unchanged",
+        "TargetOnly CanDoAction refuses even valid next recommendation",
+        "TargetOnly accepted press does not become stale queued command",
+        "TargetOnly cooldown unavailable unchanged",
+        "TargetOnly explicit movement safety disabled legacy path preserved",
+        "TargetOnly interceptor disabled unchanged",
+        "TargetOnly location pass unchanged",
+        "TargetOnly macro target passed intact",
+        "TargetOnly missing object OID remains intercepted",
+        "TargetOnly movement with absent BMR safety endpoint remains intercepted",
+        "TargetOnly movement with throwing BMR safety endpoint remains intercepted",
+        "TargetOnly native exception never retried",
+        "TargetOnly native rejection preserved",
+        "TargetOnly ordinary pass=False",
+        "TargetOnly ordinary pass=True",
+        "TargetOnly other category disabled unchanged",
+        "TargetOnly safe object movement legacy path preserved pass=False",
+        "TargetOnly safe object movement legacy path preserved pass=True",
+        "TargetOnly same recommended action unchanged",
+        "TargetOnly tagged dash legacy path preserved pass=False",
+        "TargetOnly tagged dash legacy path preserved pass=True",
+        "TargetOnly tagged ranged fallback remains legacy",
+        "TargetOnly unresolved object movement pass=False",
+        "TargetOnly unresolved object movement pass=True",
+        "TargetOnly unsafe object movement pass=False",
+        "TargetOnly unsafe object movement pass=True",
+    ];
+    public static int Run(bool movementContractDiagnostic)
+    {
+        int pass=0,fail=0;
+        var seen=new HashSet<string>();
+        void Req(bool b,string label){if(!b)throw new Exception(label);}
+        void Case(string name,System.Action body)
+        {
+            if(!seen.Add(name)) throw new Exception("duplicate scenario "+name);
+            ActionQueueManager.Reset();
+            try { body();pass++;Console.WriteLine("PASS "+name); }
+            catch(Exception e){fail++;Console.WriteLine("FAIL "+name+": "+e.Message);}
+        }
+        bool Clean()=>DataCenter.CommandNextAction==null&&DataCenter.CurrentInterceptedAction==null&&RSCommands.SpecialChanges==0;
+        bool Queued()=>DataCenter.CommandNextAction==ActionExtensions.Match&&DataCenter.CurrentInterceptedAction==ActionExtensions.Match&&RSCommands.Special==SpecialCommandType.Intercepting&&RSCommands.SpecialChanges==1;
+        void Native(bool result,bool returned,uint mode=0)
+        {
+            Req(returned==result&&ActionQueueManager.OriginalCalls==1,"native result/call not preserved");
+            Req(ActionQueueManager.LastArgs==(1u,100u,0xA001ul,7u,mode,0),"native arguments changed");
+        }
+        void ObjectMove()
+        {
+            ActionExtensions.Match!.Setting.SpecialType=SpecialActionType.ObjectBasedMovement;
+            ActionExtensions.Match.Setting.ObjectBasedMovementObjectOID=55;
+        }
+
+        if (movementContractDiagnostic)
+        {
+            // Aspirational contract only. Existing BMR position-safety query can fail-open;
+            // no object/dash behavior changes in this candidate and these remain deliberately red.
+            foreach(bool passing in new[]{false,true})
+                Case("HOLD TargetOnly safe object movement human pass="+passing,()=>{
+                    Service.Config.InterceptPassing=passing;ObjectMove();Native(true,ActionQueueManager.Invoke());
+                    Req(Clean(),"human movement contract not met");
+                });
+            Case("HOLD TargetOnly movement safety disabled human pass",()=>{
+                Service.Config.BmrSafetyCheckIntercept=false;Service.Config.InterceptPassing=false;ObjectMove();
+                Native(true,ActionQueueManager.Invoke());Req(Clean(),"movement contract not met");
+            });
+            Console.WriteLine($"TargetOnly movement contract HOLD: {pass} pass, {fail} fail (simulated native boundary, safety requires explicit review)");
+            return fail==0?0:1;
+        }
+
+        foreach (bool passing in new[]{false,true})
+        {
+            Case("TargetOnly ordinary pass="+passing,()=>{
+                Service.Config.InterceptPassing=passing;
+                Native(true,ActionQueueManager.Invoke());
+                Req(Clean(),"human press created pending command or special mode");
+                Req(DataCenter.Weaves.Requests==1,"native observation lost");
+            });
+            Case("TargetOnly safe object movement legacy path preserved pass="+passing,()=>{
+                Service.Config.InterceptPassing=passing;ObjectMove();
+                Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&Queued(),"object movement behavior expanded/changed");
+                Req(ObjectHelper.PositionReads==1&&DataCenter.SafetyReads==1,"BMR safety check bypassed");
+            });
+            Case("TargetOnly tagged dash legacy path preserved pass="+passing,()=>{
+                Service.Config.InterceptPassing=passing;ActionExtensions.Match!.Setting.SpecialType=SpecialActionType.HostileMovingForward;
+                Req(ActionQueueManager.Invoke()==passing&&ActionQueueManager.OriginalCalls==(passing?1:0)&&Queued(),"tagged movement behavior expanded/changed");
+            });
+            Case("TargetOnly unsafe object movement pass="+passing,()=>{
+                Service.Config.InterceptPassing=passing;ObjectMove();DataCenter.SafeDestination=false;
+                Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&Clean(),"known unsafe move executed/queued");
+                Req(ObjectHelper.PositionReads==1&&DataCenter.SafetyReads==1,"BMR safety check bypassed");
+            });
+            Case("TargetOnly unresolved object movement pass="+passing,()=>{
+                Service.Config.InterceptPassing=passing;ObjectMove();ObjectHelper.PositionKnown=false;
+                Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&Clean(),"unresolved destination executed/queued");
+                Req(ObjectHelper.PositionReads==1&&DataCenter.SafetyReads==0,"unknown object position ignored");
+            });
+            Case("Normal ordinary policy unchanged pass="+passing,()=>{
+                DataCenter.IsTargetOnly=false;Service.Config.InterceptPassing=passing;
+                Req(ActionQueueManager.Invoke()==passing&&ActionQueueManager.OriginalCalls==(passing?1:0)&&Queued(),"normal interception policy modified");
+            });
+            Case("Normal safe object movement unchanged pass="+passing,()=>{
+                DataCenter.IsTargetOnly=false;Service.Config.InterceptPassing=passing;ObjectMove();
+                Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&Queued(),"normal safe movement interception modified");
+                Req(ObjectHelper.PositionReads==1&&DataCenter.SafetyReads==1,"normal safety check bypassed");
+            });
+            Case("Normal unsafe object movement unchanged pass="+passing,()=>{
+                DataCenter.IsTargetOnly=false;Service.Config.InterceptPassing=passing;ObjectMove();DataCenter.SafeDestination=false;
+                Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&Clean(),"normal unsafe movement policy modified");
+            });
+        }
+        Case("TargetOnly native rejection preserved",()=>{
+            Service.Config.InterceptPassing=false;ActionQueueManager.NativeResult=false;Native(false,ActionQueueManager.Invoke());
+            Req(Clean()&&DataCenter.Weaves.Requests==0,"failed native call fabricated pending/acceptance");
+        });
+        Case("TargetOnly native exception never retried",()=>{
+            Service.Config.InterceptPassing=false;ActionQueueManager.NativeThrow=true;Native(false,ActionQueueManager.Invoke());
+            Req(Clean(),"uncertain native call fabricated pending command");
+        });
+        Case("TargetOnly macro target passed intact",()=>{
+            Service.Config.InterceptPassing=false;Native(true,ActionQueueManager.Invoke(mode:2),2);
+            Req(Clean(),"macro press queued or special changed");
+        });
+        Case("Normal macro queued target retained",()=>{
+            DataCenter.IsTargetOnly=false;Service.Config.InterceptPassing=false;
+            Req(!ActionQueueManager.Invoke(mode:2)&&Queued(),"normal macro queue changed");
+            Req(DataCenter.GetCommandTarget(ActionExtensions.Match!)?.ObjectId==0xA001,"macro target lost");
+        });
+        Case("TargetOnly same recommended action unchanged",()=>{
+            Service.Config.InterceptPassing=false;ActionUpdater.NextAction=ActionExtensions.Match;Native(true,ActionQueueManager.Invoke());Req(Clean(),"recommended press queued");
+        });
+        Case("TargetOnly interceptor disabled unchanged",()=>{
+            Service.Config.InterceptAction3=false;Service.Config.InterceptPassing=false;Native(true,ActionQueueManager.Invoke());Req(Clean(),"disabled interception queued");
+        });
+        Case("TargetOnly other category disabled unchanged",()=>{
+            Service.Config.InterceptAbility3=false;Service.Config.InterceptPassing=false;Native(true,ActionQueueManager.Invoke());Req(Clean(),"disabled category queued");
+        });
+        Case("TargetOnly cooldown unavailable unchanged",()=>{
+            ActionExtensions.Match!.Cooldown.CurrentCharges=0;Service.Config.InterceptPassing=false;Native(true,ActionQueueManager.Invoke());Req(Clean(),"unavailable action queued");
+        });
+        Case("TargetOnly explicit movement safety disabled legacy path preserved",()=>{
+            Service.Config.BmrSafetyCheckIntercept=false;Service.Config.InterceptPassing=false;ObjectMove();
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&Queued(),"movement behavior expanded/changed");
+            Req(ObjectHelper.PositionReads==0&&DataCenter.SafetyReads==0,"disabled safety path changed");
+        });
+        Case("TargetOnly movement with absent BMR safety endpoint remains intercepted",()=>{
+            ObjectMove();DataCenter.BMRIsPositionSafe=null;
+            Req(DataCenter.IsMovementDestinationSafe(default),"existing unknown safety behavior changed");
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&Queued(),"unknown BMR safety granted new native movement");
+            Req(ObjectHelper.PositionReads==1&&DataCenter.SafetyReads==0,"unexpected safety observation");
+        });
+        Case("TargetOnly movement with throwing BMR safety endpoint remains intercepted",()=>{
+            ObjectMove();DataCenter.BMRIsPositionSafe=_=>{ DataCenter.SafetyReads++;throw new Exception("provider unavailable"); };
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&Queued(),"throwing BMR safety granted new native movement");
+            Req(ObjectHelper.PositionReads==1&&DataCenter.SafetyReads==1,"safety query bypassed");
+        });
+        Case("TargetOnly missing object OID remains intercepted",()=>{
+            ObjectMove();ActionExtensions.Match!.Setting.ObjectBasedMovementObjectOID=0;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&Queued(),"unknown destination granted new native movement");
+            Req(ObjectHelper.PositionReads==0&&DataCenter.SafetyReads==0,"missing OID behavior changed");
+        });
+        Case("TargetOnly tagged ranged fallback remains legacy",()=>{
+            ActionExtensions.Match!.Setting.SpecialType=SpecialActionType.MeleeRangedAttack;Service.Config.InterceptPassing=false;
+            Req(!ActionQueueManager.Invoke()&&ActionQueueManager.OriginalCalls==0&&Queued(),"tagged action unexpectedly bypassed interception");
+        });
+        Case("Off native pass unchanged",()=>{
+            DataCenter.State=false;Service.Config.InterceptPassing=false;Native(true,ActionQueueManager.Invoke());Req(Clean(),"off press queued");
+        });
+        Case("TargetOnly location pass unchanged",()=>{
+            Service.Config.InterceptPassing=false;
+            Req(ActionQueueManager.InvokeLocation()&&ActionQueueManager.LocationCalls==1&&Clean(),"ground location path changed");
+        });
+        Case("TargetOnly CanDoAction refuses even valid next recommendation",()=>{
+            ActionUpdater.NextAction=ActionExtensions.Match;
+            Req(!ActionUpdater.CanDoAction(),"TargetOnly generated an automated dispatch");
+            DataCenter.IsTargetOnly=false;
+            Req(ActionUpdater.CanDoAction(),"normal valid recommendation fixture did not reach dispatch guard");
+        });
+        Case("TargetOnly accepted press does not become stale queued command",()=>{
+            Service.Config.InterceptPassing=true;
+            var result=ActionQueueManager.Invoke();
+            Native(true,result);
+            DataCenter.IsTargetOnly=false; // only model a mode transition; do not execute anything.
+            Req(DataCenter.CommandNextAction==null,"native press left a latent command before any effect observation");
+        });
+        Case("Normal command removal after matching effect unchanged",()=>{
+            DataCenter.IsTargetOnly=false;Service.Config.InterceptPassing=true;
+            Native(true,ActionQueueManager.Invoke());Req(Queued(),"normal pending command not created");
+            IActionHelper.LastEffectId=100;
+            Req(DataCenter.CommandNextAction==null,"normal matching-effect cleanup changed");
+        });
+        Console.WriteLine($"TargetOnly authority diagnostic: {pass} pass, {fail} fail (actual extracted arbitration and queue source, simulated native delegates and observations)");
+        var expected = new HashSet<string>(Expected, StringComparer.Ordinal);
+        bool exact = Expected.Length==34 && expected.Count==34 && pass+fail==34 && seen.SetEquals(expected);
+        Console.WriteLine($"TargetOnly inventory {(exact ? "PASS" : "FAIL")} expected={expected.Count} seen={seen.Count} missing={expected.Except(seen).Count()} extra={seen.Except(expected).Count()} failed={fail}");
+        return exact&&fail==0?0:1;
+    }
+}

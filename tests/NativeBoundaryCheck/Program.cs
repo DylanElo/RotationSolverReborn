@@ -25,6 +25,12 @@ if (args.Contains("--unbound"))
     return;
 }
 
+if (args.Contains("--check-target-only-authority") || args.Contains("--target-only-movement-contract-diagnostic"))
+{
+    Environment.ExitCode = TargetOnlyAuthorityCheck.Run(args);
+    return;
+}
+
 if (args.Contains("--invocation-only"))
 {
     Environment.ExitCode = NativeInvocationFaultCheck.Run();

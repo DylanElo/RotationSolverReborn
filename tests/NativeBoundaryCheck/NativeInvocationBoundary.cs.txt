@@ -3,7 +3,7 @@ using System.Numerics;
 public enum ActionID : uint { X=100, Y=101 }
 public enum ActionType : uint { Action=1, Item=2 }
 public enum ActionCate { Ability, Spell, Autoattack }
-public enum SpecialActionType { Normal, ObjectBasedMovement }
+public enum SpecialActionType { None, ObjectBasedMovement }
 internal struct ActionManager
 {
     internal ushort LastUsedActionSequence;
@@ -31,7 +31,7 @@ internal static class StatusHelper
 }
 internal static class DataCenter
 {
-    internal static bool State=true, IsPvP=false;
+    internal static bool State=true, IsPvP=false, IsTargetOnly=false;
     internal static int CombatReads, ThrowCombatAt;
     internal static bool InCombat
     {
@@ -126,7 +126,7 @@ internal static unsafe partial class ActionQueueManager
         OriginalCalls=LocationCalls=Queued=ThrowOriginalAt=ThrowLocationAt=0;
         NativeResult=IncrementSequence=InterceptAllowed=CooldownAllowed=true;Blacklisted=false;
         Service.Config=new();Service.AdjustmentReads=Service.ThrowAdjustmentAt=0;
-        DataCenter.CombatReads=DataCenter.ThrowCombatAt=0;DataCenter.Weaves=new();
+        DataCenter.CombatReads=DataCenter.ThrowCombatAt=0;DataCenter.Weaves=new();DataCenter.IsTargetOnly=false;
         RSCommands.CurrentAction=new();ActionUpdater.NextAction=null;ActionExtensions.Match=new();
         PluginLog.ThrowWarnings=PluginLog.ThrowErrors=false;PluginLog.Warnings=PluginLog.Errors=0;
     }
