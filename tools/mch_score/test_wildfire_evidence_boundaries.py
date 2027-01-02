@@ -73,6 +73,26 @@ class WildfireEvidenceBoundaries(unittest.TestCase):
                                  (count, expected_outcome, expected_label))
                 self.assertEqual(result["landed_hits"], 6)
 
+    def test_delayed_visible_removal_does_not_override_terminal_credit(self):
+        # Anonymous relative effect observations, not request/selector times.
+        # Six landed effects precede the observed removal, yet terminal credit is five.
+        effects = [event(t, "Full Metal Field" if i == 0 else "Blazing Shot", "damage",
+                         packetID=i + 1, amount=100)
+                   for i, t in enumerate((1.839, 4.237, 5.869, 7.261, 8.709, 10.365))]
+        observed = [event(0, "Wildfire"), event(.676, "Wildfire", "applydebuff"),
+                    *effects, event(9.693, "Wildfire", "applydebuffstack", stack=5),
+                    event(10.613, "Wildfire", "damage", amount=999)]
+        terminal = score(observed + [event(10.613, "Wildfire", "removedebuff", stack=5)])
+        self.assertEqual((terminal["landed_hits"], terminal["hits"], terminal["evidence"],
+                          terminal["terminal_stack_count"], terminal["outcome"]),
+                         (6, 5, "terminal_status_credit", 5, "partial"))
+        # Without the independent terminal stack, the score is reconstruction only,
+        # not six confirmed credits. A missing terminal update must not be invented.
+        unconfirmed = score(observed + [event(10.613, "Wildfire", "removedebuff")])
+        self.assertEqual((unconfirmed["landed_hits"], unconfirmed["status_stack_lower_bound"],
+                          unconfirmed["terminal_stack_count"], unconfirmed["evidence"]),
+                         (6, 5, None, "landed_damage_reconstruction"))
+
     def test_known_carrier_other_actor_and_instance_do_not_add_packet_credit(self):
         events = [event(0, "Wildfire", targetInstance=2)]
         events += [dict(x, targetInstance=2) for x in packet_hits(5)]

@@ -155,6 +155,56 @@ static class Scenarios {
   Check("secured FRU phase still banks despite live buffs",!objective.SelectWildfire(out _)&&objective.Probe().Resources==MCHSyncPlusResourcePlan.Bank);
   var future=New(false,Burst(60));future.PartyBurstActive=true;future.FullPartyBurstActive=false;
   Check("future authored FRU burst keeps early partial buffs held",!future.SelectWildfire(out _));
+  // C02: noTimeToWait includes time *before* the plan opens. It must not be used
+  // as authority to spend a partial-buff Wildfire for a distant authored window.
+  MCHSyncPlusDecision PlanCase(float start,float downtime,bool full=false,bool started=true,
+   float since=1f,bool late=false,bool banked=false,bool reserved=false,bool auto=true)
+   =>MCHPlanScheduler.Evaluate(new MCHPlanSnapshot(auto,reserved,banked,downtime,10f,start,true,full,since,6f,late,started));
+  bool Held(MCHSyncPlusDecision d)=>d.Wildfire==MCHSyncPlusBurstGate.Hold&&d.Resources==MCHSyncPlusResourcePlan.Bank;
+  bool Commit(MCHSyncPlusDecision d)=>d.Wildfire==MCHSyncPlusBurstGate.Commit&&d.Resources==MCHSyncPlusResourcePlan.Spend;
+  Check("C02 distant +80s authored partial +45s downtime stays held",Held(PlanCase(80f,45f)));
+  Check("C02 distant lone buff +80s authored +45s downtime stays held",Held(PlanCase(80f,45f,started:false)));
+  Check("C02 future first frame strictly outside 8s slide cannot spend partial",Held(PlanCase(8.001f,12f)));
+  Check("C02 exact 8s slide with significant party burst still commits when wait cannot fit",Commit(PlanCase(8f,12f)));
+  Check("C02 near lone buff with genuine limited time retains emergency commit",Commit(PlanCase(3f,15f,started:false,since:2)));
+  Check("C02 near lone buff with enough time remains held before opening",Held(PlanCase(3f,45f,started:false,since:2)));
+  Check("C02 open partial burst with limited time still commits",Commit(PlanCase(-1f,12f)));
+  Check("C02 late grace with partial burst retains expiry override",Commit(PlanCase(100f,12f,late:true)));
+  Check("C02 late grace with partial burst retains elapsed overlap commit",Commit(PlanCase(100f,float.MaxValue,since:7f,late:true)));
+  Check("C02 full buffs remain allowed far ahead of plan",Commit(PlanCase(80f,45f,full:true)));
+  Check("C02 unknown downtime remains hold",Held(PlanCase(80f,float.MaxValue)));
+  Check("C02 unavailable forecast remains hold",Held(PlanCase(80f,float.NaN)));
+  Check("C02 objective secured outranks partial/full burst",Held(PlanCase(80f,45f,full:true,banked:true)));
+  Check("C02 resource reservation outranks partial/full burst",Held(PlanCase(80f,45f,full:true,reserved:true)));
+  Check("C02 disabled auto burst keeps Free/Spend",PlanCase(80f,45f,auto:false).Wildfire==MCHSyncPlusBurstGate.Free&&PlanCase(80f,45f,auto:false).Resources==MCHSyncPlusResourcePlan.Spend);
+  var imminent=PlanCase(80f,5f,full:true);
+  Check("C02 insufficient payload horizon retains Hold/Spend dump",imminent.Wildfire==MCHSyncPlusBurstGate.Hold&&imminent.Resources==MCHSyncPlusResourcePlan.Spend&&imminent.Downtime==MCHSyncPlusDowntimeAction.Dump);
+  MCH_Plan LivePartial(float start,float downtime,bool significant=true,bool full=false){
+   var p=New(false,Burst(start));p.BMRActive=true;p.DowntimeIn=downtime;p.PartyBurstActive=true;p.FullPartyBurstActive=full;
+   p.SecondsInPartyBurst=1;p._expectedAnchorJobs=4;p._activeAnchorJobs=significant?2:1;return p;
+  }
+  var farPartial=LivePartial(80f,45f);
+  Check("C02 actual authored scheduler holds both Wildfire and personal commit in distant partial case",Held(farPartial.Probe())&&!farPartial.CommitAllowed()&&!farPartial.SelectWildfire(out _));
+  var farLone=LivePartial(80f,45f,significant:false);
+  Check("C02 actual authored lone off-cycle buff cannot trigger Wildfire",Held(farLone.Probe())&&!farLone.SelectWildfire(out _));
+  var nearPartial=LivePartial(3f,15f,significant:false);
+  Check("C02 actual authored near-window limited time remains viable",Commit(nearPartial.Probe())&&nearPartial.SelectWildfire(out selected)&&selected==nearPartial.WildfirePvE);
+  var fullFar=LivePartial(80f,45f,full:true);
+  Check("C02 actual full-buff far window override remains viable",Commit(fullFar.Probe())&&fullFar.SelectWildfire(out _));
+  var farKill=LivePartial(80,45);farKill.FinalKillIn=8;
+  Check("C02 actual final-kill owner still precedes authored hold",Commit(farKill.Probe())&&farKill.SelectWildfire(out _));
+  var farLate=LivePartial(80f,12f);
+  _ = Poll(farLate,0); // Establish the plan generation before seeding the prior window grace.
+  typeof(MCH_Plan).GetField("_windowEnd",Private)!.SetValue(farLate,DateTime.Now.AddSeconds(-5));
+  Check("C02 actual late-window grace preserved with future window present",Commit(farLate.Probe())&&farLate.SelectWildfire(out _));
+  var noPlanLimited=New();noPlanLimited.PartyBurstActive=true;noPlanLimited.BMRActive=true;noPlanLimited.DowntimeIn=12;
+  Check("C02 no-plan scheduler still commits partial buffs under genuine limited time",Commit(noPlanLimited.Probe())&&noPlanLimited.SelectWildfire(out _));
+  var hidden=LivePartial(80f,45f);DataCenter.IsInFRU=true;_ = Poll(hidden,0);
+  BMRPlan_IPCSubscriber.Entries=[]; var hiddenWindow=(MCHPlanWindow?)Poll(hidden,0);
+  var nextBurst=(float?)typeof(MCH_Plan).GetProperty("SecondsUntilExpectedPartyBurst",Private)!.GetValue(hidden);
+  var preparation=(float?)typeof(MCH_Plan).GetProperty("BarrelPreparationIn",Private)!.GetValue(hidden);
+  Check("C02 FRU hidden window preserves the 999s stand-in for independent Barrel",hiddenWindow?.StartIn==999&&nextBurst==999&&preparation==999&&MCHSyncPlusPolicy.ShouldUseDowntimeBarrel(15,nextBurst)&&!MCHSyncPlusPolicy.ShouldUseDowntimeBarrel(15,60));
+  Check("C02 FRU hidden far window is not a partial buff emergency release",Held(hidden.Probe())&&!hidden.SelectWildfire(out _));
   foreach(uint id in new uint[]{0x45A7,0x45A9,0x45AB}){
    var phase=New(false,Burst(15));DataCenter.IsInFRU=true;phase.SchedulerTarget!.BaseId=id;
    Check($"FRU phase {id:X} independent Barrel remains allowed without live buffs",phase.BarrelAllowed());
