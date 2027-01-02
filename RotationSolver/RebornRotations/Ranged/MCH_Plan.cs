@@ -304,7 +304,12 @@ internal static class MCHPlanScheduler
 			var sinceOpening = opening - s.WindowStartIn;
 			var secondsIn = s.JustAfterWindow ? s.SecondsInBurst : Math.Min(s.SecondsInBurst, sinceOpening);
 			var remainingWait = Math.Max(0f, s.OverlapWait - secondsIn);
-			var noTimeToWait = s.DowntimeIn is >= 0f and < float.MaxValue && remainingWait + s.PayloadWindow > s.DowntimeIn;
+			// Limited uptime is an exception to the overlap wait inside the slide (or late grace),
+			// not a reason to advance a distant authored or hidden window on partial buffs.
+			// Before opening, remainingWait includes the time until opening and thus is not
+			// by itself evidence that the current party buff belongs to this planned window.
+			var noTimeToWait = (s.JustAfterWindow || s.WindowStartIn <= WindowSlide)
+				&& s.DowntimeIn is >= 0f and < float.MaxValue && remainingWait + s.PayloadWindow > s.DowntimeIn;
 			if (!s.JustAfterWindow && sinceOpening < 0f && !s.AllRaidBuffs && !noTimeToWait)
 				return new(MCHSyncPlusBurstGate.Hold, MCHSyncPlusResourcePlan.Bank, $"raid buffs early; planned window in {s.WindowStartIn:F1}s");
 			return s.AllRaidBuffs || remainingWait <= 0f || noTimeToWait
