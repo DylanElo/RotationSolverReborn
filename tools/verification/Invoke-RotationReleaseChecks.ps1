@@ -21,7 +21,7 @@ $testSuites=@(
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
 )
-$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-queen-target','Mch-heldout-evidence','Mch-diagnostic-purity','Mch-diagnostic-source-receipt','Bard-Apex','Ranged-selection-source-receipt','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
+$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-queen-target','Mch-heldout-evidence','Mch-post83-heldout-evidence','Mch-diagnostic-purity','Mch-diagnostic-source-receipt','Bard-Apex','Ranged-selection-source-receipt','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
 $required=@($testSuites+$extra)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
     throw 'Evidence directory must be empty'
@@ -79,6 +79,39 @@ try{
     # This gate preserves an observed timing counterexample, never claims six live credits.
     Invoke-Gate 'Mch-heldout-evidence' dotnet @($sim,'--check-mch-held-out-wildfire')
     if(@(Get-Content -LiteralPath (Join-Path $evidence 'Mch-heldout-evidence.log') | Where-Object {$_ -ceq 'Held-out observation: model 5/6, earlier-effect control 6/6, observed maximum status 5/6; 5 controls passed.'}).Count -ne 1){throw 'Mch-heldout-evidence missing exact observation transcript'}
+    # Preserve both later observed credit-loss cases as a separate diagnostic,
+    # not as a timing-policy success. Fail closed on any missing/duplicate/red receipt.
+    Invoke-Gate 'Mch-post83-heldout-evidence' dotnet @($sim,'--check-mch-post83-held-out-wildfire')
+    $post83Expected=@(
+        'PASS A fixed effect simulator credits six but observed terminal stack is 5 of six actual landed effects'
+        'PASS B fixed effect simulator credits five, six actual landed effects, observed terminal stack five'
+        'PASS five observed stack updates follow five respective landed effects; no sixth update inferred'
+        'PASS A/B final effect to observed removal margins .805s/.089s; not server deadlines'
+        'PASS receipt continuation has expired before both final effect observations'
+        'PASS A FMF request alone neither confirms action nor opens GCD receipt boundary'
+        'PASS A observed FMF latency .542s and only one confirmed FMF receipt'
+        'PASS A matched Hypercharge receipt follows confirmed FMF sequence'
+        'PASS A WF-to-FMF request cadence falls within successful range; observed FMF response latency above comparator range'
+        'PASS B two observed FMF requests .984s apart; neither request alone is an effect or fresh GCD'
+        'PASS B one matched FMF effect confirms retry sequence only; earlier unmatched request remains unresolved'
+        'PASS B matched Hypercharge receipt does not resolve earlier unmatched FMF'
+    )
+    $post83Log=@(Get-Content -LiteralPath (Join-Path $evidence 'Mch-post83-heldout-evidence.log'))
+    $post83Passed=@($post83Log | Where-Object {$_ -clike 'PASS *'})
+    if($post83Passed.Count -ne 12 -or @($post83Log | Where-Object {$_ -match '^(FAIL|INVALID|SKIP)(\s|$)'}).Count -ne 0){
+        throw 'Mch-post83-heldout-evidence missing exact named control inventory'
+    }
+    foreach($label in $post83Expected){
+        if(@($post83Passed | Where-Object {$_ -ceq $label}).Count -ne 1){
+            throw 'Mch-post83-heldout-evidence missing exact named control inventory'
+        }
+    }
+    if(@($post83Log | Where-Object {$_ -clike 'Post-#83 held-out observation:*'}).Count -ne 1 -or
+        @($post83Log | Where-Object {$_ -ceq 'Post-#83 held-out observation: A model 6/6, B model 5/6; both observed terminal 5/6; 12 controls passed.'}).Count -ne 1 -or
+        @($post83Log | Where-Object {$_ -clike 'DIAGNOSTIC HOLD:*'}).Count -ne 1 -or
+        @($post83Log | Where-Object {$_ -ceq 'DIAGNOSTIC HOLD: A normal request spacing with delayed FMF observation and B unmatched FMF request/retry are distinct evidence classes. No server-rejection, legal late-weave slack, or clipping inference.'}).Count -ne 1){
+        throw 'Mch-post83-heldout-evidence missing exact observation summary or HOLD'
+    }
     Invoke-Gate 'Mch-diagnostic-purity' dotnet @($sim,'--check-mch-diagnostic-purity')
     Invoke-Gate 'Mch-diagnostic-source-receipt' python @(
         'tools/verification/Check-MchDiagnosticReceipt.py','--log',(Join-Path $evidence 'Mch-diagnostic-purity.log'),
