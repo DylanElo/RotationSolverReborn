@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+var horizonDiagnostic=args.Contains("--sam-horizon-diagnostic");
 var root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../"));
 var source=File.ReadAllText(Path.Combine(root,"RotationSolver/RebornRotations/Melee/SAM_SyncPlus.cs"));
 var tree=CSharpSyntaxTree.ParseText(source).GetRoot();
@@ -32,9 +33,11 @@ var boundary=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Boundary.cs
 var assembled="using System;using System.Linq;using System.Collections.Generic;using System.ComponentModel;enum ActionID{None,"+string.Join(',',actions)+"}enum StatusID{"+string.Join(',',statuses)+"}"+boundary+"class Sync:Boundary{"+members+"}class Combo:ComboBoundary{"+combo+"}"+types+shared+cycle+File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Scenarios.cs.txt"))
     +"enum STtoAOEStrategy { Hagakure, Setsugekka } class BaseAoe:Sync { public STtoAOEStrategy STtoAOE; public bool HasFugetsu=true,HasFuka=true,HasGetsu,HasKa; protected override bool GeneralGCD(out IAction? act) {"
     +baseAoe+" act=null;return false; } }"+File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"BaseAoeScenarios.cs.txt"));
+if(horizonDiagnostic)assembled+=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"HorizonScenarios.cs.txt"));
 var compilation=CSharpCompilation.Create("SamSelection",[CSharpSyntaxTree.ParseText(assembled)],((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p=>MetadataReference.CreateFromFile(p)),new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 using var stream=new MemoryStream();var result=compilation.Emit(stream);
 if(!result.Success){foreach(var d in result.Diagnostics.Where(d=>d.Severity==DiagnosticSeverity.Error))Console.WriteLine(d);File.WriteAllText(Path.Combine(Path.GetTempPath(),"sam-selection-generated.cs"),assembled);return 2;}
 stream.Position=0;var assembly=AssemblyLoadContext.Default.LoadFromStream(stream);var coreResult=(int)assembly.GetType("Scenarios")!.GetMethod("Run")!.Invoke(null,null)!;
 var aoeResult=(int)assembly.GetType("BaseAoeScenarios")!.GetMethod("Run")!.Invoke(null,null)!;
-return coreResult==0&&aoeResult==0?0:1;
+var horizonResult=horizonDiagnostic?(int)assembly.GetType("HorizonScenarios")!.GetMethod("Run")!.Invoke(null,null)!:0;
+return coreResult==0&&aoeResult==0&&horizonResult==0?0:1;

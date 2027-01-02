@@ -79,6 +79,8 @@ if (args.Contains("--check-mch-pandora-wildfire"))
 	return 0;
 }
 
+if (args.Contains("--check-mch-rate-applicability")) { MchQueenDecisionCheck.RunRateApplicability(); return 0; }
+
 if (args.Contains("--check-mch-preparation"))
 {
 	MchQueenDecisionCheck.RunPreparation();

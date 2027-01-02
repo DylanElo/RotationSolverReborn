@@ -158,8 +158,9 @@ public partial class BRD_Reborn
 
 	private float _lastTargetHp;
 
-	/// <summary>Per enemy (the FRU P4 pair each carry their own DoTs): last seen Stormbite time left and the multiplier it snapshotted.</summary>
+	/// <summary>Per enemy and independent DoT family: last observed finite timer and estimated multiplier.</summary>
 	private readonly Dictionary<ulong, (float Remain, float Snapshot)> _dots = [];
+	private readonly Dictionary<ulong, (float Remain, float Snapshot)> _causticDots = [];
 
 	/// <summary>Codas the current (or next) own Radiant Finale consumed; 0 when unknown.</summary>
 	private int _finaleCodas;
@@ -221,10 +222,6 @@ public partial class BRD_Reborn
 		return multiplier;
 	}
 
-	/// <summary>
-	/// Records, per enemy, the multiplier present when our Stormbite was last applied or refreshed (its timer jumped up).
-	/// Every hostile is watched, so switching between the P4 pair keeps both snapshots. A DoT first seen already running reads 1.
-	/// </summary>
 	private int CountCodas()
 	{
 		var count = 0;
@@ -248,6 +245,10 @@ public partial class BRD_Reborn
 		return sb.ToString();
 	}
 
+	/// <summary>
+	/// Track each DoT family's observed timer independently, even when switching targets.
+	/// A timer jump samples current buffs as an estimate, not the server's application or damage snapshot.
+	/// </summary>
 	private void TrackDotSnapshots()
 	{
 		// Codas only reach 0 when Finale consumes them, so the last nonzero count before the buff is the count it used.
@@ -257,20 +258,32 @@ public partial class BRD_Reborn
 		if (!InCombat)
 		{
 			_dots.Clear();
+			_causticDots.Clear();
 			return;
 		}
 
 		foreach (var target in AllHostileTargets)
 		{
-			var remain = target.StatusTime(true, StatusID.Stormbite, StatusID.Windbite);
-			_dots[target.GameObjectId] = (remain, NextDotSnapshot(
-				_dots.TryGetValue(target.GameObjectId, out var dot) ? dot : null, remain, () => BuffSnapshotOn(target)));
+			float? sampled = null;
+			float CurrentMultiplier() => sampled ??= BuffSnapshotOn(target);
+			TrackDotSnapshot(_dots, target.GameObjectId, target.StatusTime(true, StatusID.Stormbite, StatusID.Windbite), CurrentMultiplier);
+			TrackDotSnapshot(_causticDots, target.GameObjectId, target.StatusTime(true, StatusID.CausticBite, StatusID.VenomousBite), CurrentMultiplier);
 		}
+	}
+
+	// StatusTime returns MaxValue during the transient ApplyStatus window, and for a status without a readable timer.
+	// Neither is proof of a refresh; preserve the last finite observation until the status list can be sampled.
+	internal static bool ObservedDotTimer(float remain) => float.IsFinite(remain) && remain >= 0f && remain < float.MaxValue;
+
+	private static void TrackDotSnapshot(Dictionary<ulong, (float Remain, float Snapshot)> dots, ulong targetId, float remain, Func<float> current)
+	{
+		if (!ObservedDotTimer(remain)) return;
+		dots[targetId] = (remain, NextDotSnapshot(dots.TryGetValue(targetId, out var dot) ? dot : null, remain, current));
 	}
 
 	/// <summary>One enemy's snapshot after a frame: re-read on a refresh, kept otherwise, 1 when first seen.</summary>
 	internal static float NextDotSnapshot((float Remain, float Snapshot)? seen, float remain, Func<float> current)
-		=> seen is not { } dot ? 1f : DotRefreshed(dot.Remain, remain) ? current() : dot.Snapshot;
+		=> seen is not { } dot ? 1f : ObservedDotTimer(remain) && DotRefreshed(dot.Remain, remain) ? current() : dot.Snapshot;
 
 	private float DotSnapshotOn(IBattleChara? target)
 		=> target != null && _dots.TryGetValue(target.GameObjectId, out var dot) ? dot.Snapshot : 1f;
@@ -297,6 +310,30 @@ public partial class BRD_Reborn
 		var clipped = Math.Min(remain, horizon);
 		var cost = horizon <= remain ? IronJawsLoss * now : IronJawsLoss * remain / DotDuration;
 		return DotPotencyPerSecond * (clipped * (now - dotSnapshot) + (horizon - clipped) * (now - 1f)) > cost;
+	}
+
+	private bool BurstEndRefreshPaysOn(IBattleChara target)
+	{
+		var storm = target.StatusTime(true, StatusID.Stormbite, StatusID.Windbite);
+		var caustic = target.StatusTime(true, StatusID.CausticBite, StatusID.VenomousBite);
+		var causticSnapshot = _causticDots.TryGetValue(target.GameObjectId, out var dot) ? dot.Snapshot : 1f;
+		return BurstEndRefreshPaysForPair(BuffSnapshotOn(target), DotSnapshotOn(target), storm,
+			causticSnapshot, caustic, target.GetTTK(), BMRDowntimeIn);
+	}
+
+	/// <summary>Estimated combined gain using separately observed multipliers and the earlier known timer.</summary>
+	internal static bool BurstEndRefreshPaysForPair(float now, float stormSnapshot, float stormRemain,
+		float causticSnapshot, float causticRemain, float ttk, float downtimeIn)
+	{
+		// Only the optional early refresh uses this estimate. Native due/maintenance selection is unchanged.
+		if (!ObservedDotTimer(stormRemain) || !ObservedDotTimer(causticRemain) || stormRemain <= 0f || causticRemain <= 0f)
+			return false;
+		// Iron Jaws refreshes both when the earlier timer comes due, so the alternative's old
+		// multipliers last only to that common refresh. Preserve the existing horizon/cost model.
+		var nextDue = Math.Min(stormRemain, causticRemain);
+		var weightedSnapshot = stormSnapshot == causticSnapshot
+			? stormSnapshot : (25f * stormSnapshot + 20f * causticSnapshot) / 45f;
+		return BurstEndRefreshPays(now, weightedSnapshot, nextDue, ttk, downtimeIn);
 	}
 
 	/// <summary>Cast before Return becomes Stun; the old 7-10s interval was entirely inside the lockout.</summary>
