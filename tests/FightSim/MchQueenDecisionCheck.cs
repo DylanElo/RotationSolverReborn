@@ -1047,6 +1047,30 @@ internal static class MchQueenDecisionCheck
 			Require(metal.Action != null && metal.Time <= barrel.Time + 5.5f && metal.Time < 877,
 				$"Full Metal Field follows the returning Barrel inside Starry Muse; Barrel {barrel.Time:F2}, FMF {(metal.Action == null ? "none" : metal.Time.ToString("F2"))}");
 		});
+		foreach (var mode in new[] { "visible crystal", "departed crystal", "departed crystal with other hostile", "visible crystal short uptime" })
+		Case("crystal priority requires current hostile evidence: " + mode, () =>
+		{
+			var rotation = Reset(0x45A3, 375);
+			var crystal = Game.Target!;
+			Game.CurrentTargetOverride = crystal;
+			Game.TtkOverride = 30;
+			Game.ForecastOverride = (mode == "visible crystal short uptime" ? 5f : 90f, 100f);
+			Machinist.Gauge.Battery = 80;
+			if (mode.StartsWith("departed"))
+			{
+				Game.Hostiles.Clear();
+				if (mode.EndsWith("other hostile")) Game.Hostiles.Add(new IBattleChara { GameObjectId = 999, BaseId = 0x45A5, Name = "Ice Veil" });
+			}
+			Require(crystal.IsTargetable == mode.StartsWith("visible"), "fixture exposes raw hard target separately from native hostile membership");
+			Require((bool)Property(rotation, "CrystalQueenFirst")!.GetValue(rotation)! == (mode == "visible crystal"),
+				"special first-weave authority is limited to a currently attackable full-health crystal: " + mode);
+			if (!Game.Hostiles.Any())
+			{
+				Require(MCH_Reborn.AutomatonQueenPvE.CanUse(out _, skipTTKCheck: true), "native self-targeted summon is executable even with no living hostile");
+				Require(Select(rotation, "EmergencyAbility")?.ID != (uint)AutomatonQueenPvE,
+					"emergency selector refuses a summon justified solely by a departed raw target");
+			}
+		});
 		Case("crystal burst Queen takes the first weave", () =>
 		{
 			// 10-21 live: control returns at the crystals with the buffs already rolling; Air Anchor takes Battery to 90, then
