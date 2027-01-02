@@ -6,5 +6,6 @@
     <None Update="Boundary.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Scenarios.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="ReawakenChainEvidence.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="ObservedHp.cs.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
