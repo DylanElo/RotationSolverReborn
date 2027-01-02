@@ -63,6 +63,58 @@ function dotnet {
         if($global:__ReleaseIntegritySmoke.failureMode -eq 'mch-heldout-wrong'){Write-Output 'Held-out observation: model 6/6, earlier-effect control 6/6, observed maximum status 5/6; 5 controls passed.';return}
         Write-Output 'Held-out observation: model 5/6, earlier-effect control 6/6, observed maximum status 5/6; 5 controls passed.';return
     }
+    if($a -contains '--check-brd-optional-jaws-payload'){
+        # Independently frozen synthetic specimen; no native selector is executed in this smoke.
+        $specimen=@(
+        'PASS fixture admits native-modeled transformed Blast before deadline'
+        'PASS finite last-chance Blast outranks optional early jaws: expected BlastArrowPvE, got BlastArrowPvE'
+        'PASS one selected modeled GCD spends Blast before it expires rather than dropping entitlement'
+        'PASS long Blast entitlement preserves optional burst snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS no Blast entitlement preserves optional burst snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS disabled Blast preserves optional burst snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS synced level without Blast preserves optional burst snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS genuinely due ordinary jaws remains prior even if Blast short: expected IronJawsPvE, got IronJawsPvE'
+        'PASS no-burst ordinary Blast remains: expected BlastArrowPvE, got BlastArrowPvE'
+        'PASS imminent downtime skips optional snapshot, keeps existing Blast: expected BlastArrowPvE, got BlastArrowPvE'
+        'PASS AoE last-chance Blast outranks optional early jaws: expected BlastArrowPvE, got BlastArrowPvE'
+        'PASS AoE distant Blast preserves optional snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS existing early Hawk spend remains prior rather than altering other payload policies: expected RefulgentArrowPvE, got RefulgentArrowPvE'
+        'PASS currently untargetable actor cannot admit Blast: expected None, got None'
+        'PASS entitlement exactly one normal GCD does not gain last-chance privilege: expected IronJawsPvE, got IronJawsPvE'
+        'PASS insufficient modeled current application lead preserves optional snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS unknown actor lifetime cannot enlarge last-chance exception: expected IronJawsPvE, got IronJawsPvE'
+        'PASS short target lifetime keeps ordinary existing Blast, no optional snapshot: expected BlastArrowPvE, got BlastArrowPvE'
+        'PASS Blast resolved to another actor does not enlarge exception: expected IronJawsPvE, got IronJawsPvE'
+        'PASS unknown timer sentinel does not gain last-chance privilege: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing Barrage expiring preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing Barrage unknown preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing Barrage distant preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing ResonantArrowReady expiring preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing ResonantArrowReady unknown preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing ResonantArrowReady distant preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing RadiantEncoreReady expiring preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing RadiantEncoreReady unknown preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing RadiantEncoreReady distant preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS ordinary Barrage remains before Blast outside optional branch: expected RefulgentArrowPvE, got RefulgentArrowPvE'
+        'PASS manual AutoBurst off with live buffs preserves optional snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS pending observation preserves prior finite timer rather than using current buff as confirmed snapshot'
+        'PASS later finite jump stores observation-time estimate after buff faded, not an application-receipt multiplier'
+        'PASS timer jump alone samples current buff even with no modeled native action request or effect'
+        'BRD optional Jaws/Blast boundary: 34 passed, 0 failed; actual selector with modeled status/native action boundary.'
+        )
+        switch($global:__ReleaseIntegritySmoke.failureMode){
+            'bard-optional-fail' {$global:LASTEXITCODE=7; $specimen[0]='FAIL same case'}
+            'bard-optional-missing' {$specimen=$specimen[1..34]}
+            'bard-optional-duplicate' {$specimen[1]=$specimen[0]}
+            'bard-optional-invalid' {$specimen[1]='INVALID same case'}
+            'bard-optional-false-green' {$specimen[1]='FAIL same case'}
+            'bard-optional-skip' {$specimen[1]='SKIP same case'}
+            'bard-optional-case' {$specimen[1]=$specimen[1].ToLowerInvariant()}
+            'bard-optional-summary' {$specimen[34]='BRD optional Jaws/Blast boundary: 33 passed, 0 failed; actual selector with modeled status/native action boundary.'}
+            'bard-optional-summary-duplicate' {$specimen+=@($specimen[34])}
+        }
+        Write-Output $specimen;return
+    }
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'mch-diagnostics-fail' -and $a -contains '--check-mch-diagnostic-purity'){$global:LASTEXITCODE=7}
     Write-Output 'synthetic native CLI response'
 }
@@ -110,6 +162,15 @@ function Run-Entrypoint {
        'mch-queen-short'='Mch-queen-target missing full 265-assertion transcript'
        'mch-heldout-fail'='Gate failed: Mch-heldout-evidence'
        'mch-heldout-wrong'='Mch-heldout-evidence missing exact observation transcript'
+       'bard-optional-fail'='Gate failed: Bard-optional-jaws-payload'
+       'bard-optional-missing'='Bard-optional-jaws-payload invalid exact 34-case transcript'
+       'bard-optional-duplicate'='Bard-optional-jaws-payload invalid exact 34-case transcript'
+       'bard-optional-invalid'='Bard-optional-jaws-payload invalid exact 34-case transcript'
+       'bard-optional-false-green'='Bard-optional-jaws-payload invalid exact 34-case transcript'
+       'bard-optional-skip'='Bard-optional-jaws-payload invalid exact 34-case transcript'
+       'bard-optional-case'='Bard-optional-jaws-payload invalid exact 34-case transcript'
+       'bard-optional-summary'='Bard-optional-jaws-payload invalid exact 34-case transcript'
+       'bard-optional-summary-duplicate'='Bard-optional-jaws-payload invalid exact 34-case transcript'
        'ranged-receipt-fail'='Gate failed: Ranged-selection-source-receipt'
        'mch-diagnostics-fail'='Gate failed: Mch-diagnostic-purity'
        'mch-diagnostic-receipt-fail'='Gate failed: Mch-diagnostic-source-receipt'
@@ -145,7 +206,7 @@ function Run-Entrypoint {
             Assert-Smoke "$Plugin publication rejects tampered staged ZIP" $rejected
         }
         if($Plugin -eq 'RSR'){
-            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 54 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-purity'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-MchDiagnosticReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Ranged-selection-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-RangedSelectionReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-heldout-evidence'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-queen-target'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-rate-applicability'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 5)
+            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 55 -and @($m.gates|Where-Object {$_.name -ceq 'Bard-optional-jaws-payload'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--check-brd-optional-jaws-payload*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-purity'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-MchDiagnosticReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Ranged-selection-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-RangedSelectionReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-heldout-evidence'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-queen-target'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-rate-applicability'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 5)
         }else{
             Assert-Smoke "BMR explicit $Profile and exact copy gate" ($m.profile -ceq $Profile -and $m.gates.Count -eq 3)
         }
@@ -192,6 +253,15 @@ try{
         Run-Entrypoint 'mch-queen-short' $false
         Run-Entrypoint 'mch-heldout-fail' $false
         Run-Entrypoint 'mch-heldout-wrong' $false
+        Run-Entrypoint 'bard-optional-fail' $false
+        Run-Entrypoint 'bard-optional-missing' $false
+        Run-Entrypoint 'bard-optional-duplicate' $false
+        Run-Entrypoint 'bard-optional-invalid' $false
+        Run-Entrypoint 'bard-optional-false-green' $false
+        Run-Entrypoint 'bard-optional-skip' $false
+        Run-Entrypoint 'bard-optional-case' $false
+        Run-Entrypoint 'bard-optional-summary' $false
+        Run-Entrypoint 'bard-optional-summary-duplicate' $false
         Run-Entrypoint 'ranged-receipt-fail' $false
         Run-Entrypoint 'mch-diagnostics-fail' $false
         Run-Entrypoint 'mch-diagnostic-receipt-fail' $false

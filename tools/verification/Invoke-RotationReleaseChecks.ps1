@@ -21,7 +21,7 @@ $testSuites=@(
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
 )
-$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-queen-target','Mch-heldout-evidence','Mch-diagnostic-purity','Mch-diagnostic-source-receipt','Bard-Apex','Ranged-selection-source-receipt','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
+$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-queen-target','Mch-heldout-evidence','Mch-diagnostic-purity','Mch-diagnostic-source-receipt','Bard-Apex','Bard-optional-jaws-payload','Ranged-selection-source-receipt','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
 $required=@($testSuites+$extra)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
     throw 'Evidence directory must be empty'
@@ -39,6 +39,53 @@ function Invoke-Gate {
     $code=$LASTEXITCODE
     $results.Add([ordered]@{name=$Name;exitCode=$code;log=(Get-ReleaseFileRecord $log)})
     if ($code -ne 0) { throw "Gate failed: $Name (exit $code)" }
+}
+
+# Exact source-linked specimen: no abbreviated, duplicate, altered or failed case is admissible.
+function Assert-BardOptionalJawsPayloadTranscript {
+    param([string]$Log)
+    $expected=@(
+        'PASS fixture admits native-modeled transformed Blast before deadline'
+        'PASS finite last-chance Blast outranks optional early jaws: expected BlastArrowPvE, got BlastArrowPvE'
+        'PASS one selected modeled GCD spends Blast before it expires rather than dropping entitlement'
+        'PASS long Blast entitlement preserves optional burst snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS no Blast entitlement preserves optional burst snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS disabled Blast preserves optional burst snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS synced level without Blast preserves optional burst snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS genuinely due ordinary jaws remains prior even if Blast short: expected IronJawsPvE, got IronJawsPvE'
+        'PASS no-burst ordinary Blast remains: expected BlastArrowPvE, got BlastArrowPvE'
+        'PASS imminent downtime skips optional snapshot, keeps existing Blast: expected BlastArrowPvE, got BlastArrowPvE'
+        'PASS AoE last-chance Blast outranks optional early jaws: expected BlastArrowPvE, got BlastArrowPvE'
+        'PASS AoE distant Blast preserves optional snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS existing early Hawk spend remains prior rather than altering other payload policies: expected RefulgentArrowPvE, got RefulgentArrowPvE'
+        'PASS currently untargetable actor cannot admit Blast: expected None, got None'
+        'PASS entitlement exactly one normal GCD does not gain last-chance privilege: expected IronJawsPvE, got IronJawsPvE'
+        'PASS insufficient modeled current application lead preserves optional snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS unknown actor lifetime cannot enlarge last-chance exception: expected IronJawsPvE, got IronJawsPvE'
+        'PASS short target lifetime keeps ordinary existing Blast, no optional snapshot: expected BlastArrowPvE, got BlastArrowPvE'
+        'PASS Blast resolved to another actor does not enlarge exception: expected IronJawsPvE, got IronJawsPvE'
+        'PASS unknown timer sentinel does not gain last-chance privilege: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing Barrage expiring preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing Barrage unknown preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing Barrage distant preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing ResonantArrowReady expiring preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing ResonantArrowReady unknown preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing ResonantArrowReady distant preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing RadiantEncoreReady expiring preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing RadiantEncoreReady unknown preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS competing RadiantEncoreReady distant preserves existing optional branch: expected IronJawsPvE, got IronJawsPvE'
+        'PASS ordinary Barrage remains before Blast outside optional branch: expected RefulgentArrowPvE, got RefulgentArrowPvE'
+        'PASS manual AutoBurst off with live buffs preserves optional snapshot: expected IronJawsPvE, got IronJawsPvE'
+        'PASS pending observation preserves prior finite timer rather than using current buff as confirmed snapshot'
+        'PASS later finite jump stores observation-time estimate after buff faded, not an application-receipt multiplier'
+        'PASS timer jump alone samples current buff even with no modeled native action request or effect'
+        'BRD optional Jaws/Blast boundary: 34 passed, 0 failed; actual selector with modeled status/native action boundary.'
+    )
+    $actual=@(Get-Content -LiteralPath $Log)
+    if($actual.Count -ne 35){throw 'Bard-optional-jaws-payload invalid exact 34-case transcript'}
+    for($i=0;$i -lt $expected.Count;$i++){
+        if($actual[$i] -cne $expected[$i]){throw 'Bard-optional-jaws-payload invalid exact 34-case transcript'}
+    }
 }
 
 Push-Location $root
@@ -85,6 +132,8 @@ try{
         '--dll',$sim,'--source-root',$root,'--source-commit',$snapshot.source.commit,'--source-tree',$snapshot.source.tree)
 
     Invoke-Gate 'Bard-Apex' dotnet @($sim,$timeline,'--check-brd-apex-policy')
+    Invoke-Gate 'Bard-optional-jaws-payload' dotnet @($sim,$timeline,'--check-brd-optional-jaws-payload')
+    Assert-BardOptionalJawsPayloadTranscript (Join-Path $evidence 'Bard-optional-jaws-payload.log')
     Invoke-Gate 'Dot-targeting' dotnet @($sim,$timeline,'--check-dot-targeting')
     Invoke-Gate 'Observed-target-prefix' dotnet @($sim,$timeline,'--check-target-prefix')
     # Positive observed-world gate. Legacy world-oracle counterexample remains an opt-in red.

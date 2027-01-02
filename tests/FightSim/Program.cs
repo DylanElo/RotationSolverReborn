@@ -160,6 +160,12 @@ if (args.Contains("--check-target-availability"))
 	TargetAvailabilityCheck.Run(timeline);
 	return 0;
 }
+if (args.Contains("--check-brd-optional-jaws-payload"))
+{
+	BardOptionalJawsPayloadCheck.Run(timeline);
+	return 0;
+}
+
 if (args.Contains("--check-brd-apex-policy"))
 {
 	BardApexPolicyCheck.Run(timeline);
