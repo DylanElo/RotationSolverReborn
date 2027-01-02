@@ -106,6 +106,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	private ulong _timingComputedTarget;
 	private int _timingComputedResources;
 	private VPRSyncPlusTimingChoice _timingChoice;
+	private bool _decisionSampleValid;
 	private float _decisionComputedAt = float.MinValue;
 	private bool _decisionComputedInCombat;
 	private ulong _decisionComputedTarget;
@@ -316,6 +317,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 			if (now == _decisionComputedAt && inCombat == _decisionComputedInCombat
 				&& targetId == _decisionComputedTarget) return _decision;
 
+			_decisionSampleValid = false;
 			_decisionComputedAt = now;
 			_decisionComputedInCombat = inCombat;
 			_decisionComputedTarget = targetId;
@@ -340,6 +342,7 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 
 			RecordBurstCasts();
 			LogRotationState();
+			_decisionSampleValid = true;
 			return _decision;
 		}
 	}
@@ -857,21 +860,14 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	{
 		if (!LogBurstReport) return;
 
+		// Report the completed scheduler decision, not another set of action-gate
+		// queries. Those queries can scan buffs, change target caches and recalculate
+		// timing; enabling diagnostics must not change the selector's inputs.
 		var state =
-			$"burst:[reawaken:{(AllowReawaken ? 1 : 0)} ire:{(ShouldUseSerpentsIre ? 1 : 0)}] "
-			+ $"res[bank:{(ShouldHoldFlexibleResources ? 1 : 0)}] "
-			+ $"gauge[serpent:{SerpentOffering} anguine:{AnguineTributeStacks} uncoiled:{RattlingCoilStacks}] "
+			$"gauge[serpent:{SerpentOffering} anguine:{AnguineTributeStacks} uncoiled:{RattlingCoilStacks}] "
 			+ $"plan[{_decision.Burst}/{_decision.Resources}: {VPRSyncPlusPolicy.StableDecisionReason(_decision.Reason)}] "
 			+ $"buffs[{_activePartyBuffs}/{_expectedPartyBuffsCount}] "
 			+ $"cadence[{(_partyCadence.IsDisputed ? "uncertain" : _partyCadence.StableAt < 0f ? "learning" : "learned")}]";
-		// Log individual vetoes only while a ready burst is blocked. Boolean transitions
-		// keep this bounded; continuous countdown values would produce a line every frame.
-		if (ReawakenReady && !HasReawakenedActive && !AllowReawaken)
-			state += $" veto[auto:{!IsBurst} combo:{FinishNormalCombo} swift:{!(SwiftTime > SwiftTimer)}"
-				+ $" hunter:{!(HuntersTime > HuntersTimer)} dying:{TargetDying} short:{TargetEndsBeforeBurstPayload}"
-				+ $" downtime:{DowntimeWithin(ReawakenExecutionWindow)} commit:{!ShouldCommitPersonalBurst}"
-				+ $" pool:{VPRSyncPlusPolicy.ShouldPoolGauge(SynchronizePartyBurst, PartyBurstActive, HasReadyToReawaken, SerpentOffering, SerpentsIrePvE.EnoughLevel && SerpentsIrePvE.IsEnabled && SerpentsIrePvE.Cooldown.ElapsedAfter(ReawakenDelayTimer), SecondsUntilExpectedPartyBurst, Decision.ForceRelease)}"
-				+ $" target:{SchedulerTarget?.GameObjectId:X}]";
 
 		if (state == _lastRotationState) return;
 		_lastRotationState = state;
@@ -882,20 +878,31 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 	public override void DisplayRotationStatus()
 	{
 		base.DisplayRotationStatus();
-		var decision = Decision;
+		// Drawing can run even if selection was skipped. Never evaluate Decision
+		// or virtual plan gates here; they own mutable observations and hold timers.
+		if (!ReferenceEquals(DataCenter.CurrentRotation, this) || !InCombat || IsDead
+			|| DataCenter.Job != ECommons.ExcelServices.Job.VPR
+			|| !_decisionSampleValid || _candidateDecision.HasValue
+			|| !_decisionComputedInCombat || _decisionComputedAt != EncounterTime
+			|| _decisionComputedTarget != (SchedulerTarget?.GameObjectId ?? 0))
+		{
+			ImGui.Text("VPR Sync: no current selector sample.");
+			return;
+		}
 
-		ImGui.Text($"VPR Sync: {decision.Burst} - {decision.Reason}");
+		var decision = _decision;
+		ImGui.Text($"VPR Sync: cached selector value (not a live probe): {decision.Burst} - {decision.Reason}");
 		ImGui.Text("Buff timing: Reawaken and Uncoiled Fury; Ire uses its cooldown.");
-		ImGui.Text($"Resources: {(decision.Resources == VPRSyncPlusResourcePlan.Bank ? "banking" : "spending")}");
+		ImGui.Text($"Resources in sample: {(decision.Resources == VPRSyncPlusResourcePlan.Bank ? "banking" : "spending")}");
 		var plan = SyncPlusBurstPlan switch
 		{
 			VPRSyncPlusPlan.Automatic => "Automatic (timeline + dungeons)",
 			VPRSyncPlusPlan.TrustParty => "Trust party buffs",
 			_ => "Solo / ignore party buffs",
 		};
-		ImGui.Text($"Plan: {plan}");
+		ImGui.Text($"Plan setting: {plan}");
 		ImGui.Text($"Scheduler: {(TimelineAvailable ? $"BossMod timeline ({DataCenter.BMRActiveModuleName ?? "active"})" : "party-buff prediction (no timeline)")}");
-		ImGui.Text($"Watching: {(_expectedPartyBuffs?.Length > 0 ? _expectedPartyBuffs : "no party buffs")} ({_activePartyBuffs}/{_expectedPartyBuffsCount} live)");
+		ImGui.Text($"Latest tracked buffs (independent of selector sample): {(_expectedPartyBuffs?.Length > 0 ? _expectedPartyBuffs : "no party buffs")} ({_activePartyBuffs}/{_expectedPartyBuffsCount})");
 
 		if (TimelineAvailable)
 		{
@@ -905,8 +912,8 @@ public sealed class VPR_SyncPlus : VPR_Reborn
 		{
 			var expected = SecondsUntilExpectedPartyBurst;
 			ImGui.Text(expected.HasValue
-				? $"Predicted party burst in: {expected.Value:F1}s"
-				: _partyCadence.IsDisputed ? "Predicted party burst: uncertain cadence" : "Predicted party burst in: learning first window");
+				? $"Tracked cadence prediction in: {expected.Value:F1}s"
+				: _partyCadence.IsDisputed ? "Tracked cadence: uncertain" : "Tracked cadence prediction in: learning first window");
 		}
 	}
 
