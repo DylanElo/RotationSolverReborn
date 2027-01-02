@@ -174,6 +174,15 @@ namespace RotationSolver.Updaters
 									}
 									else
 									{
+										// TargetOnly has no dispatcher. Ordinary, non-movement presses
+										// belong to the player; do not queue or suppress them. Keep all
+										// tagged action/movement safety routes unchanged until their
+										// independent authority contract can be established.
+										if (DataCenter.IsTargetOnly && matchingAction is IBaseAction { Setting.SpecialType: SpecialActionType.None })
+										{
+											return UseOriginal(actionManager, actionType, actionID, targetObjectID, param, useType, pvp, isGroundTarget, ref originalEntered, ref originalResult);
+										}
+
 										HandleInterceptedAction(matchingAction, actionID, macroTarget);
 										if (Service.Config.InterceptPassing)
 										{
