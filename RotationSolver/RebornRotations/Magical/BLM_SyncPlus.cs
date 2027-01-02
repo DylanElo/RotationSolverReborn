@@ -348,7 +348,8 @@ public sealed class BLM_SyncPlus : BLM_Reborn
 		var suppressHardCast = BLMSyncPlusPolicy.ShouldSuppressHardCastForDowntime(DowntimeIn, CastInterruptionWindow, NextGCDisInstant);
 		if (TimelineAvailable && suppressHardCast)
 		{
-			if (FoulPvE.CanUse(out act, skipAoeCheck: !XenoglossyPvE.EnoughLevel)) return true;
+			// Foul is a hard cast until level-80 Enhanced Foul. The global instant-cast grant already bypasses this branch.
+			if (FoulPvE.CanUse(out act, skipAoeCheck: !XenoglossyPvE.EnoughLevel) && EnhancedFoulTrait.EnoughLevel) return true;
 			if (XenoglossyPvE.CanUse(out act)) return true;
 			// Paradox replaces Fire in Astral Fire and Blizzard in Umbral Ice; Blizzard in Astral Fire is a Blizzard I hard-cast.
 			if (IsParadoxActive && ParadoxPvE.EnoughLevel && (InAstralFire ? FirePvE : BlizzardPvE).CanUse(out act)) return true;
