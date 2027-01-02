@@ -81,6 +81,9 @@ public sealed class MCH_Plan : MCH_SyncPlus
 					// No answer is not the same as a hidden window: play without a plan until BossMod answers again.
 					_windows = [];
 					_planSeen = false;
+					// Late burst/potion grace is evidence from that plan read, not from a fresh
+					// connection. A failed lease must not authorize the next authored window.
+					_windowEnd = _potionWindowEnd = DateTime.MinValue;
 				}
 			}
 			var age = (float)(now - _answeredAt).TotalSeconds;
