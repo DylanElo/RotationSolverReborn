@@ -10,6 +10,7 @@
     <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath></Reference>
     <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference>
     <None Update="NativeInvocationBoundary.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TargetOnlyAuthorityBoundary.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../RotationSolver/Engine/Actions/ActionCooldownInfo.cs" Link="Production/ActionCooldownInfo.cs"/>
     <Compile Include="../../RotationSolver/Engine/Actions/ICooldown.cs" Link="Production/ICooldown.cs"/>
     <Compile Include="../../RotationSolver/Integrations/IPC/BMRPlan_IPCSubscriber.cs" Link="Production/BMRPlan_IPCSubscriber.cs"/>
