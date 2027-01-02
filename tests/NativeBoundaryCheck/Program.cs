@@ -110,7 +110,14 @@ EzIPC.Version = () => 2; IPCSubscriber_Common.Ready = false;
 Check("disconnected plugin cannot own weave", !BMRPlan_IPCSubscriber.HasNativeMchWeaveOwner && !BMRPlan_IPCSubscriber.HasNativeBrdWeaveOwner);
 IPCSubscriber_Common.Ready = true;
 DataCenter.InCombat = true; Service.Config.UseBmrPlan = true;
-void AgeCache() => typeof(BMRPlan_IPCSubscriber).GetField("_cooldownPlanAt", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null,Environment.TickCount64-1100);
+void AgeCache()
+{
+    const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+    if (typeof(BMRPlan_IPCSubscriber).GetField("_cooldownPlanCache", flags) is { } cache)
+        cache.SetValue(null, null);
+    else
+        typeof(BMRPlan_IPCSubscriber).GetField("_cooldownPlanAt", flags)!.SetValue(null,Environment.TickCount64-1100);
+}
 AgeCache();
 Check("soon planned action reserves matching cooldown", BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
 var reads = EzIPC.Reads;
@@ -151,6 +158,33 @@ Check("replacing subscriber does not duplicate old callbacks", calls == 11 && BM
 BMRPlan_IPCSubscriber.UnsubscribeActionsChanged();
 gate.Raise();
 Check("normal unsubscribe removes event", calls == 11 && BMRPlan_IPCSubscriber.PlanVersion == versionBefore+2);
+var authorityFailures = new List<string>();
+void AuthorityCheck(string name, bool condition)
+{
+    if (condition) Check(name, true);
+    else { Console.WriteLine("FAIL "+name); authorityFailures.Add(name); }
+}
+Check("recovery boundary subscription", BMRPlan_IPCSubscriber.SubscribeActionsChanged(() => {}));
+Service.Config.UseBmrPlan = true;
+DataCenter.InCombat = true;
+EzIPC.Reply = _ => ValidPlan(actionPlan);
+AgeCache();
+Check("quarantine fixture primes actual positive cooldown cache", BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+var readsBeforeInvalidation = EzIPC.Reads;
+EzIPC.Reply = _ => throw new InvalidOperationException("world observation invalid");
+gate.Raise(); // BMR Plan.ActionsChanged revocation, without natural cache expiry
+AuthorityCheck("invalidating plan event bypasses stale positive cache immediately", !BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads == readsBeforeInvalidation + 1);
+AuthorityCheck("same generation unknown answer does not repoll every frame", !BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads == readsBeforeInvalidation + 1);
+EzIPC.Reply = _ => ValidPlan(actionPlan);
+gate.Raise();
+AuthorityCheck("fresh generation readable recovery can restore prediction", BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+AgeCache();
+EzIPC.Reply = _ => { gate.Raise(); return ValidPlan(actionPlan); };
+AuthorityCheck("event in the middle of read prevents stale publish", !BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+EzIPC.Reply = _ => "[]";
+AuthorityCheck("next read uses current generation rather than raced cache", !BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+BMRPlan_IPCSubscriber.UnsubscribeActionsChanged();
+if (authorityFailures.Count != 0) { Environment.ExitCode = 1; return; }
 Check("resubscription before disposal", BMRPlan_IPCSubscriber.SubscribeActionsChanged(() => calls++));
 BMRPlan_IPCSubscriber.Dispose();
 gate.Raise();

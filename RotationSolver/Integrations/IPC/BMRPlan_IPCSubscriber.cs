@@ -2,6 +2,7 @@ using Dalamud.Plugin.Ipc;
 using ECommons.DalamudServices;
 using ECommons.EzIpcManager;
 using ECommons.Logging;
+using System.Threading;
 
 #pragma warning disable CS0649
 
@@ -40,8 +41,8 @@ internal static class BMRPlan_IPCSubscriber
 
 	/// <summary>Longer than the longest mitigation recast this is asked about.</summary>
 	private const float CooldownLookAhead = 150f;
-	private static List<BMRPlannedAction> _cooldownPlan = [];
-	private static long _cooldownPlanAt = long.MinValue;
+	private sealed record class CooldownPlanCache(int Version, long Timestamp, List<BMRPlannedAction> Actions);
+	private static CooldownPlanCache? _cooldownPlanCache;
 
 	/// <summary>
 	/// True when the plan will use this action again before a use now would have recharged. Only a plan that something
@@ -56,13 +57,22 @@ internal static class BMRPlan_IPCSubscriber
 			return false;
 
 		var now = Environment.TickCount64;
-		if (_cooldownPlanAt == long.MinValue || now - _cooldownPlanAt >= 1000)
+		var version = PlanVersion;
+		var cache = Volatile.Read(ref _cooldownPlanCache);
+		if (cache == null || cache.Version != version || now - cache.Timestamp >= 1000)
 		{
-			_cooldownPlanAt = now;
-			_cooldownPlan = GetUpcomingPlannedActions(CooldownLookAhead) ?? [];
+			var snapshot = GetUpcomingPlannedActions(CooldownLookAhead);
+			// A change/revocation received during this IPC call may refer to a
+			// different provider state. Never publish that snapshot under its
+			// new generation, even if the scalar reply parsed successfully.
+			if (version != PlanVersion)
+				return false;
+			cache = new(version, now, snapshot ?? []);
+			Volatile.Write(ref _cooldownPlanCache, cache);
 		}
 
-		return Updaters.PlannedMchUtilityWeave.IsNeededByPlan(_cooldownPlan, actionId, recast);
+		var needed = Updaters.PlannedMchUtilityWeave.IsNeededByPlan(cache.Actions, actionId, recast);
+		return cache.Version == PlanVersion && needed;
 	}
 
 	private static ICallGateSubscriber<object>? _actionsChangedSubscriber;
@@ -110,11 +120,12 @@ internal static class BMRPlan_IPCSubscriber
 	}
 
 	/// <summary>Bumped when BossMod swaps the active plan or module; BRD/MCH Plan drop their plan latch on a change.</summary>
-	internal static int PlanVersion { get; private set; }
+	private static int _planVersion;
+	internal static int PlanVersion => Volatile.Read(ref _planVersion);
 
 	private static void OnActionsChanged()
 	{
-		PlanVersion++;
+		Interlocked.Increment(ref _planVersion);
 		_actionsChangedCallback?.Invoke();
 	}
 
