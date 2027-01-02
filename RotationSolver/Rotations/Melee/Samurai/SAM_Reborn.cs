@@ -231,6 +231,24 @@ public class SAM_Reborn : SamuraiRotation
 					if (AllowIaijutsu && (CanUseReadyAction(TendoSetsugekkaPvE, out act)
 						|| (MidareSetsugekkaPvE.CanUse(out _) && HagakurePvE.CanUse(out act))))
 					{
+						// Hagakure is an ability, but this transition nominates it as the next GCD.
+						// Once a real GCD is overdue and the shared cap is full, the original
+						// single-target Midare probe supplies a narrow recovery option.
+						// Never bypass a weave reservation or create another ability attempt.
+						if (act?.ID == HagakurePvE.ID && InCombat && DataCenter.State
+							&& !DataCenter.IsManual && !DataCenter.IsTargetOnly
+							&& DataCenter.DefaultGCDRemain <= 0f && DataCenter.WeaveLimitReached
+							&& !DataCenter.BMRUtilityGcdHold && !DataCenter.BMRUtilityAbilityHold
+							&& DataCenter.BMRReservedUtilityActions.Count == 0
+							&& Player?.IsCasting == false
+							&& DataCenter.IsBlockedByWeaveLimit(HagakurePvE)
+							&& !DataCenter.IsBlockedByWeaveLimit(MidareSetsugekkaPvE)
+							&& MidareSetsugekkaPvE.Target.Target?.GameObjectId is { } targetId && targetId != 0
+							&& AllowIaijutsu && MidareSetsugekkaPvE.CanUse(out var recovery)
+							&& recovery is IBaseAction real && real.Info.IsRealGCD && real.ID == MidareSetsugekkaPvE.ID
+							&& real.Target.Target?.GameObjectId == targetId
+							&& !DataCenter.IsBlockedByWeaveLimit(real))
+							act = real;
 						return true;
 					}
 

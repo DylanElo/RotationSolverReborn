@@ -39,5 +39,6 @@ using var stream=new MemoryStream();var result=compilation.Emit(stream);
 if(!result.Success){foreach(var d in result.Diagnostics.Where(d=>d.Severity==DiagnosticSeverity.Error))Console.WriteLine(d);File.WriteAllText(Path.Combine(Path.GetTempPath(),"sam-selection-generated.cs"),assembled);return 2;}
 stream.Position=0;var assembly=AssemblyLoadContext.Default.LoadFromStream(stream);var coreResult=(int)assembly.GetType("Scenarios")!.GetMethod("Run")!.Invoke(null,null)!;
 var aoeResult=(int)assembly.GetType("BaseAoeScenarios")!.GetMethod("Run")!.Invoke(null,null)!;
+var hagakureResult=(int)assembly.GetType("HagakureRecoveryScenarios")!.GetMethod("Run")!.Invoke(null,null)!;
 var horizonResult=horizonDiagnostic?(int)assembly.GetType("HorizonScenarios")!.GetMethod("Run")!.Invoke(null,null)!:0;
-return coreResult==0&&aoeResult==0&&horizonResult==0?0:1;
+return coreResult==0&&aoeResult==0&&hagakureResult==0&&horizonResult==0?0:1;
