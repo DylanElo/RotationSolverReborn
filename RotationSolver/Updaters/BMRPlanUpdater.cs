@@ -195,7 +195,7 @@ internal static class BMRPlanUpdater
 
 		// A conditional retry from an earlier status/ownership transition without an
 		// original deadline cannot safely survive an unreadable snapshot.
-		foreach (var id in _conditionalRetryIds.ToArray())
+		foreach (var id in new List<uint>(_conditionalRetryIds))
 			if (!_pollFailureRetryDeadlines.ContainsKey(id)) AbandonConditionalRetry(id);
 
 		// Revoke executable leases and carry their original monotonic deadline, not
@@ -264,7 +264,7 @@ internal static class BMRPlanUpdater
 
 		_queuedActionIds.IntersectWith(_activeActionIds);
 		_conditionalRetryIds.IntersectWith(_activeActionIds);
-		foreach (var id in _pollFailureRetryDeadlines.Keys.ToArray())
+		foreach (var id in new List<uint>(_pollFailureRetryDeadlines.Keys))
 			if (!_activeActionIds.Contains(id)) _pollFailureRetryDeadlines.Remove(id);
 		foreach (var id in _ambiguousRetryIds) AbandonConditionalRetry(id);
 
