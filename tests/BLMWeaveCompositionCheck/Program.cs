@@ -26,7 +26,8 @@ string Member(string file, string name, bool optional = false)
 const string InvokeFile = "Rotations/Core/CustomRotation_Invoke.cs", GateFile = "Engine/State/DataCenter.cs", UpdaterFile = "Updaters/ActionUpdater.cs", CommandFile = "Commands/RSCommands_Actions.cs";
 var gate = string.Concat(new[] { "WeaveCapActive", "WeaveLimitReached", "BMRReservedUtilityActions", "BMRUtilityGcdHold", "BMRUtilityAbilityHold", "ReservedBmrUtilitySlots",
     "IsBlockedByWeaveLimit", "TryUseWithinWeaveLimit", "RefreshWeaveBudget" }.Select(n => Member(GateFile, n))) + Member(GateFile, "WeaveCapEnforced", optional: true);
-var invoke = Member(InvokeFile, "TryInvoke") + Member(InvokeFile, "Invoke") + Member(InvokeFile, "BeginGcdSelection", true) + Member(InvokeFile, "TryRecoverVoluntaryGcdHold", true);
+var invoke = Member(InvokeFile, "TryInvoke") + Member(InvokeFile, "Invoke") + Member(InvokeFile, "BeginGcdSelection", true) + Member(InvokeFile, "TryRecoverVoluntaryGcdHold", true)
+    + (Sim("Fakes").Contains("IsGcdNominatedAbility") ? "" : Member(InvokeFile, "IsGcdNominatedAbility", true) + Member(InvokeFile, "TryRecoverGcdNominatedAbility", true));
 var production = $$"""
 using RotationSolver.Updaters; using RotationSolver.Commands; using RotationSolver.Engine.State; using Repro;
 namespace RotationSolver.Engine.State { internal static partial class DataCenter { {{gate}} } }

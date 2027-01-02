@@ -26,11 +26,11 @@ string File_(string p) => Regex.Replace(Regex.Replace(File.ReadAllText(Path.Comb
 
 var data = Members(Tree("Engine/State/DataCenter.cs"), ["WeaveCapActive", "WeaveLimitReached", "BMRReservedUtilityActions", "BMRUtilityGcdHold", "BMRUtilityAbilityHold",
     "ReservedBmrUtilitySlots", "IsBlockedByWeaveLimit", "TryUseWithinWeaveLimit", "RefreshWeaveBudget", "Weaves",
-    "CommandNextAction", "AddCommandAction", "BmrCommandGeneration", "InvalidateBmrCommands", "AddBmrCommandAction", "MarkBmrCommandSelection", "RetainBmrCommands", "CommandIntents", "CommandClock"], "NonUtilityWeaveBlocked", "WeaveCapEnforced");
-var invoke = Members(Tree("Rotations/Core/CustomRotation_Invoke.cs"), ["TryInvoke", "Invoke", "_lastLoggedError", "LogErrorOnce"], "BeginGcdSelection", "TryRecoverVoluntaryGcdHold");
+    "CommandNextAction", "AddCommandAction", "BmrCommandGeneration", "InvalidateBmrCommands", "AddBmrCommandAction", "MarkBmrCommandSelection", "RetainBmrCommands", "CommandIntents", "CommandClock"], "NonUtilityWeaveBlocked", "WeaveCapEnforced", "SuspendBmrCommands");
+var invoke = Members(Tree("Rotations/Core/CustomRotation_Invoke.cs"), ["TryInvoke", "Invoke", "_lastLoggedError", "LogErrorOnce"], "BeginGcdSelection", "TryRecoverVoluntaryGcdHold", "IsGcdNominatedAbility", "TryRecoverGcdNominatedAbility");
 var updater = Members(Tree("Updaters/ActionUpdater.cs"), ["UpdateNextAction", "UpdateCombatTime", "_startCombatTick", "CanQueueGcd", "CanDoAction", "PlayerHasLockActions", "IsPlayerOccupied", "LogError"]);
 var commands = Tree("Commands/RSCommands_Actions.cs");
-var cmds = string.Join("\n", commands.DescendantNodes().OfType<FieldDeclarationSyntax>()) + Members(commands, ["CanDoAnAction", "DoAction", "RandomSeconds"]);
+var cmds = string.Join("\n", commands.DescendantNodes().OfType<FieldDeclarationSyntax>().Where(f => !f.ToString().Contains("PendingTargetDelay"))) + Members(commands, ["CanDoAnAction", "DoAction", "RandomSeconds"]);
 var hooks = Members(Tree("Updaters/ActionQueueManager.cs"), ["_useActionHook", "_useActionLocationHook", "UseActionDelegate", "UseActionLocationDelegate", "UseOriginal", "UseActionLocationDetour", "ObserveAccepted"], "LogNativeInvocationFailure");
 var watcher = Tree("Engine/Watcher.cs").DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.Text == "ActionFromSelf")
     .DescendantNodes().OfType<IfStatementSyntax>().Single(i => i.Condition.ToString() == "set.Header.ActionType == ActionType.Item").ToString();

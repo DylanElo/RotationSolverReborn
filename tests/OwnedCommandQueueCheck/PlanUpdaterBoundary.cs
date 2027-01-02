@@ -3,7 +3,7 @@ using RotationSolver.Engine.Helpers;
 using RotationSolver.Updaters;
 using RotationSolver.Integrations.IPC;
 
-namespace ECommons.ExcelServices { internal enum Job { BRD, MCH } }
+namespace ECommons.ExcelServices { internal enum Job { BRD, MCH, SAM } }
 namespace ECommons.Logging { internal static class PluginLog { public static void Debug(string _) {} public static void Error(string _) {} } }
 namespace RotationSolver.Integrations.IPC
 {
@@ -11,9 +11,11 @@ namespace RotationSolver.Integrations.IPC
     {
         public static bool IsEnabled = true, HasNativeMchWeaveOwner; public static bool HasNativeBrdWeaveOwner => false;
         public static List<BMRPlannedAction>? Snapshot = [];
+        public static bool ThrowOnRead;
+        public static int Polls;
         public static bool SubscribeActionsChanged(Action callback) => true;
         public static void UnsubscribeActionsChanged() {}
-        public static List<BMRPlannedAction>? GetUpcomingPlannedActions(float _) => Snapshot;
+        public static List<BMRPlannedAction>? GetUpcomingPlannedActions(float _) { Polls++; if (ThrowOnRead) throw new InvalidOperationException("read failure"); return Snapshot; }
     }
 }
 internal enum ActionID : uint
@@ -61,7 +63,7 @@ internal static class DataCenter
 {
     internal static List<BMRPlannedAction> BMRPlannedActions = [];
     public static bool InCombat => true;
-    public static ECommons.ExcelServices.Job Job => ECommons.ExcelServices.Job.MCH;
+    public static ECommons.ExcelServices.Job Job = ECommons.ExcelServices.Job.MCH;
     public static TestDuty? CurrentDutyRotation => null;
     public static float DefaultGCDTotal => 2.5f;
     public static float DefaultGCDRemain => 2.5f;
@@ -74,6 +76,8 @@ internal static class DataCenter
     public static void ResetBmrPlanData() { InvalidateBmrCommands(); BMRPlannedActions = []; }
     public static bool AddBmrCommandAction(long gen, uint planId, TestAction act, double deadline) =>
         Queue.AddPlan(gen, planId, act.ID, act, null, deadline);
+    public static IReadOnlyDictionary<uint, double> SuspendBmrCommands(long gen) =>
+        Queue.SuspendPlans(gen, Environment.TickCount64 / 1000d);
     public static IReadOnlyList<uint> RetainBmrCommands(long gen, IReadOnlyDictionary<uint,double> deadlines, IReadOnlySet<uint>? transientlyBlocked = null) =>
         Queue.RetainPlans(gen, deadlines, transientlyBlocked, Environment.TickCount64 / 1000d);
 }
@@ -85,9 +89,14 @@ internal static class PlanUpdaterBoundary
         void Reset()
         {
             DataCenter.Queue = new();
+            DataCenter.Job = ECommons.ExcelServices.Job.MCH;
             BMRPlanUpdater.Reset();
             StatusHelper.EquivalentActive = false;
             BMRPlan_IPCSubscriber.HasNativeMchWeaveOwner = false;
+            BMRPlan_IPCSubscriber.IsEnabled = true;
+            BMRPlan_IPCSubscriber.ThrowOnRead = false;
+            BMRPlan_IPCSubscriber.Polls = 0;
+            Service.Config.UseBmrPlan = true;
             BMRPlan_IPCSubscriber.Snapshot = [new("MCH", "Tactician", "UseIfNotActive", 1, id, -1, 25, 0, 0)];
             RotationUpdater.CurrentRotationActions = [new(id)];
         }
@@ -157,5 +166,129 @@ internal static class PlanUpdaterBoundary
         StatusHelper.EquivalentActive = false;
         BMRPlanUpdater.Update();
         check("ambiguous same-id target never authorizes retry", !Pending());
+        // Force a scheduled poll without wall-clock sleeps (same actual updater and queue).
+        void ForcePoll()
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            typeof(BMRPlanUpdater).GetField("_lastPollTimestamp", flags)!.SetValue(null, 0L);
+            typeof(BMRPlanUpdater).GetField("_lastPollAttemptTimestamp", flags)?.SetValue(null, 0L);
+            BMRPlanUpdater.Update();
+        }
+        // A failed read is not an authoritative empty plan or proof of non-execution.
+        Reset();
+        BMRPlanUpdater.Update();
+        var snapshot = BMRPlan_IPCSubscriber.Snapshot;
+        DataCenter.Queue.MarkPotentialSelection(id, Environment.TickCount64 / 1000d);
+        DataCenter.Queue.Remove(DataCenter.Queue.Peek(Environment.TickCount64 / 1000d)!);
+        BMRPlan_IPCSubscriber.Snapshot = null;
+        ForcePoll();
+        check("unreadable snapshot clears stale published holds and actions", DataCenter.BMRPlannedActions.Count == 0 && !DataCenter.BMRUtilityGcdHold && !DataCenter.BMRUtilityAbilityHold);
+        BMRPlan_IPCSubscriber.Snapshot = snapshot;
+        ForcePoll();
+        check("unreadable snapshot cannot requeue an already selected or settled action", !Pending());
+
+        Reset();
+        BMRPlanUpdater.Update();
+        snapshot = BMRPlan_IPCSubscriber.Snapshot;
+        BMRPlan_IPCSubscriber.Snapshot = null;
+        ForcePoll();
+        check("unreadable snapshot never leaves a stale delegated command executable", !Pending());
+        BMRPlan_IPCSubscriber.Snapshot = snapshot;
+        ForcePoll();
+        check("recover only a provably never-selected active lease", Pending());
+        Reset();
+        BMRPlanUpdater.Update();
+        snapshot = BMRPlan_IPCSubscriber.Snapshot;
+        var originalDeadline = Environment.TickCount64 / 1000d + 2.0;
+        DataCenter.Queue.RetainPlans(DataCenter.BmrCommandGeneration, new Dictionary<uint, double> { [id] = originalDeadline });
+        BMRPlan_IPCSubscriber.Snapshot = null;
+        ForcePoll();
+        BMRPlan_IPCSubscriber.Snapshot = snapshot;
+        ForcePoll();
+        check("fresh read cannot extend the original lease deadline",
+            DataCenter.Queue.Peek(Environment.TickCount64 / 1000d)?.Deadline == originalDeadline);
+        BMRPlan_IPCSubscriber.Snapshot = null;
+        ForcePoll();
+        System.Threading.Thread.Sleep(2050);
+        BMRPlan_IPCSubscriber.Snapshot = snapshot;
+        ForcePoll();
+        check("expired suspended lease cannot be renewed by a later same-id snapshot", !Pending());
+        Reset();
+        BMRPlanUpdater.Update();
+        snapshot = BMRPlan_IPCSubscriber.Snapshot;
+        BMRPlan_IPCSubscriber.Snapshot = null;
+        ForcePoll();
+        RotationUpdater.CurrentRotationActions![0].Cooldown.CurrentCharges = 0;
+        BMRPlan_IPCSubscriber.Snapshot = [new("MCH", "Tactician", "UseIfNotActive", 1, id, -1, 1.5f, 0, 0)];
+        ForcePoll();
+        check("shorter observed window does not enqueue while charge unavailable", !Pending());
+        System.Threading.Thread.Sleep(1600);
+        RotationUpdater.CurrentRotationActions![0].Cooldown.CurrentCharges = 1;
+        BMRPlan_IPCSubscriber.Snapshot = snapshot;
+        ForcePoll();
+        check("a later long snapshot cannot renew the shorter observed deadline", !Pending());
+
+        Reset();
+        BMRPlanUpdater.Update();
+        snapshot = BMRPlan_IPCSubscriber.Snapshot;
+        BMRPlan_IPCSubscriber.Snapshot = null;
+        ForcePoll();
+        BMRPlan_IPCSubscriber.Snapshot = snapshot;
+        ForcePoll();
+        check("restored valid lease pending", Pending());
+        BMRPlan_IPCSubscriber.Snapshot = [
+            new("MCH", "Tactician", "UseIfNotActive", 1, id, -1, 25, 0, 0),
+            new("MCH", "Tactician", "UseIfNotActive", 1, id, -1, 25, 1, 0)];
+        ForcePoll();
+        check("mixed-target ambiguity revokes restored lease", !Pending());
+        BMRPlan_IPCSubscriber.Snapshot = snapshot;
+        ForcePoll();
+        check("restored lease not readmitted after target ambiguity", !Pending());
+
+
+
+        Reset();
+        BMRPlanUpdater.Update();
+        DataCenter.Queue.MarkPotentialSelection(id, Environment.TickCount64 / 1000d);
+        BMRPlan_IPCSubscriber.ThrowOnRead = true;
+        ForcePoll();
+        var attempts = BMRPlan_IPCSubscriber.Polls;
+        // Use normal five-second non-BRD/MCH retry interval to avoid timing flakes under parallel CI load.
+        DataCenter.Job = ECommons.ExcelServices.Job.SAM;
+        BMRPlanUpdater.Update();
+        check("failed poll doesn’t hammer provider each frame", attempts == BMRPlan_IPCSubscriber.Polls);
+        BMRPlan_IPCSubscriber.ThrowOnRead = false;
+        ForcePoll();
+        check("throwing read cannot requeue a possibly selected command", !Pending());
+
+        Reset();
+        BMRPlanUpdater.Update();
+        BMRPlan_IPCSubscriber.Snapshot = [];
+        ForcePoll();
+        check("authoritative empty still revokes pending actions", !Pending());
+        BMRPlan_IPCSubscriber.Snapshot = [new("MCH", "Tactician", "UseIfNotActive", 1, id, -1, 25, 0, 0)];
+        ForcePoll();
+        check("later authoritative active window can be admitted", Pending());
+
+        Reset();
+        BMRPlanUpdater.Update();
+        snapshot = BMRPlan_IPCSubscriber.Snapshot;
+        BMRPlan_IPCSubscriber.Snapshot = null;
+        ForcePoll();
+        BMRPlan_IPCSubscriber.Snapshot = snapshot;
+        BMRPlan_IPCSubscriber.HasNativeMchWeaveOwner = true;
+        ForcePoll();
+        check("authority changed during failed read blocks never-selected retry", !Pending());
+
+        Reset();
+        BMRPlanUpdater.Update();
+        DataCenter.Queue.MarkPotentialSelection(id, Environment.TickCount64 / 1000d);
+        BMRPlan_IPCSubscriber.Snapshot = null;
+        ForcePoll();
+        DataCenter.InvalidateBmrCommands(); // a genuine plan generation change
+        BMRPlan_IPCSubscriber.Snapshot = [new("MCH", "Tactician", "UseIfNotActive", 1, id, -1, 25, 0, 0)];
+        ForcePoll();
+        check("explicit generation change revokes prior ambiguous admission", Pending());
+
     }
 }

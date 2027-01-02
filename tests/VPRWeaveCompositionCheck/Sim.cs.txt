@@ -50,7 +50,7 @@ public static class Game
  static void Effect(A id, ushort seq, bool lost)
  {
   // A rejected request sends no effect: the gauge and the cooldown go back, as after a server rejection.
-  if (lost) { _cd.Remove(id); if (ForwardRejection) typeof(WeaveBudget).GetMethod("Reject", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(DataCenter.Weaves, [seq]); return; }
+  if (lost) { _cd.Remove(id); if (ForwardRejection) typeof(WeaveBudget).GetMethod("Reject", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(DataCenter.Weaves, [seq, (uint)id]); return; }
   DataCenter.Weaves.Record(IsGcd(id), (uint)id, seq, seq, Ms, 0); LastAction = id; LastActionAt = Now;
   var p = Player.Statuses; float E(float s) => (float)Now + s;
   if (IsGcd(id))
@@ -145,7 +145,7 @@ public static class Scenarios
   r = New(); x = Run("S1 UF + manual Slither, all effects arrive, GCD total kept when idle", r, A.UncoiledFuryPvE, 12, [(.35, A.SlitherPvE)]); NoStall(x);
   Game.IdleTotalIsZero = true; r = New(); x = Run("S1z same, native GCD total reads 0 when idle", r, A.UncoiledFuryPvE, 30, [(.35, A.SlitherPvE)]); NoStall(x); Game.IdleTotalIsZero = false;
   r = New(); Game.LoseNext.Add(A.SlitherPvE); x = Run("S2 UF + manual Slither whose effect never arrives", r, A.UncoiledFuryPvE, 30, [(.35, A.SlitherPvE)]); NoStall(x);
-  r = New(); Game.LoseNext.Add(A.UncoiledTwinfangPvE); x = Run("S3 UF, Twinfang rejected once, budget only 1/2", r, A.UncoiledFuryPvE, 30, []); NoStall(x);
+  r = New(); Game.LoseNext.Add(A.UncoiledTwinfangPvE); x = Run("S3 UF, Twinfang rejected once, budget only 1/2", r, A.UncoiledFuryPvE, 30, []); NoStall(x); Expect("the refused follow-up is used after all", Game.LostFollowUps.Count == 0);
   r = New(); x = Run("S4 UF + manual Slither + manual Second Wind", r, A.UncoiledFuryPvE, 12, [(.35, A.SlitherPvE), (1.0, A.SecondWindPvE)]); NoStall(x);
   r = New(); Game.Gauge.DreadCombo = DreadCombo.Dreadwinder; x = Run("S5 Hunter's Coil + manual Feint", r, A.HuntersCoilPvE, 12, [(.35, A.FeintPvE)]); NoStall(x);
   r = New(); Reawakened(3); x = Run("S6 Third Generation + one manual Feint (budget 1/2)", r, A.ThirdGenerationPvE, 12, [(.35, A.FeintPvE)]); NoStall(x);

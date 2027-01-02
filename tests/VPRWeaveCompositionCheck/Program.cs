@@ -34,7 +34,7 @@ string Member(string source, string name) => Tree(source).DescendantNodes().OfTy
 string? MemberOrNull(string source, string name) { try { return Member(source, name); } catch (InvalidOperationException) { return null; } }
 
 var customRotation = "using ECommons.ExcelServices;\nnamespace RotationSolver.Rotations { public partial class CustomRotation {\n"
-    + Member(invoke, "TryInvoke") + Member(invoke, "Invoke") + MemberOrNull(invoke, "BeginGcdSelection") + MemberOrNull(invoke, "TryRecoverVoluntaryGcdHold") + Member(ability, "TrueNorthLastWeaveRemain") + Member(ability, "Ability") + "}}\n";
+    + Member(invoke, "TryInvoke") + Member(invoke, "Invoke") + MemberOrNull(invoke, "BeginGcdSelection") + MemberOrNull(invoke, "TryRecoverVoluntaryGcdHold") + MemberOrNull(invoke, "IsGcdNominatedAbility") + MemberOrNull(invoke, "TryRecoverGcdNominatedAbility") + Member(ability, "TrueNorthLastWeaveRemain") + Member(ability, "Ability") + "}}\n";
 string[] gate = ["Weaves", "WeaveCapActive", "WeaveCapEnforced", "WeaveLimitReached", "BMRReservedUtilityActions", "BMRUtilityGcdHold", "BMRUtilityAbilityHold",
     "ReservedBmrUtilitySlots", "NonUtilityWeaveBlocked", "IsBlockedByWeaveLimit", "TryUseWithinWeaveLimit", "RefreshWeaveBudget", "WeaveObservationTime"];
 var dataCenter = "namespace RotationSolver.Engine.State { internal static partial class DataCenter {\n"

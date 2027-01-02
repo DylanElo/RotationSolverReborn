@@ -119,15 +119,25 @@ Check("stale-counter GCD a full GCD later still reopens the budget", budget.Used
 budget.Reset();
 budget.Record(true, 100, 60, 600, 2000);
 Check("request before refusal accepted", budget.TryUse(true, false, false, 101, () => { budget.RecordRequest(101, 601, 2000.7); return true; }, now: 2000.7));
-Check("refusal of an unknown or unsequenced request changes nothing", !budget.Reject(0) && !budget.Reject(700) && budget.Used == 1);
-Check("refused request returns its slot", budget.Reject(601) && budget.Used == 0);
-Check("a refusal settles only once", !budget.Reject(601) && budget.Used == 0);
+Check("refusal of an unknown or unsequenced request changes nothing", !budget.Reject(0, 101) && !budget.Reject(700, 101) && budget.Used == 1);
+Check("refusal of another action with a colliding sequence changes nothing", !budget.Reject(601, 102) && !budget.Reject(601, 0) && budget.Used == 1);
+Check("refused request returns its slot", budget.Reject(601, 101) && budget.Used == 0);
+Check("a refusal settles only once", !budget.Reject(601, 101) && budget.Used == 0);
 Check("the refused action can be requested again", budget.TryUse(true, false, false, 101, () => { budget.RecordRequest(101, 602, 2001.4); return true; }, now: 2001.4));
 budget.Record(false, 101, 61, 602, 2001.5);
-Check("a refusal after the effect cannot return a spent slot", !budget.Reject(602) && budget.Used == 1);
+Check("a refusal after the effect cannot return a spent slot", !budget.Reject(602, 101) && budget.Used == 1);
 budget.RecordRequest(102, 603, 2001.9);
 budget.Record(true, 100, 62, 604, 2002.5);
-Check("a refusal from before the last GCD cannot go below zero", !budget.Reject(603) && budget.Used == 0);
+Check("a refusal from before the last GCD cannot go below zero", !budget.Reject(603, 102) && budget.Used == 0);
+// A refusal is matched by what was sent, even when the ID had already transformed, and corrects only its own local result.
+budget.Record(true, 100, 63, 605, 2005);
+Check("transformed request accepted", budget.TryUse(true, false, false, 2878, () => { budget.RecordRequest(16766, 606, 2005.7, 0, 2878); return true; }, now: 2005.7));
+Check("second request accepted", budget.TryUse(true, false, false, 102, () => { budget.RecordRequest(102, 607, 2006.4); return true; }, now: 2006.4));
+Check("refusal matches the raw action of a transformed request", budget.Reject(606, 2878) && budget.Used == 1);
+Check("refusal of the older request keeps the newer local result", budget.LastUseObservation is { ActionId: 102, Accepted: true });
+Check("refusal of the latest request corrects its local result", budget.Reject(607, 102) && budget.Used == 0 && budget.LastUseObservation is { ActionId: 102, Accepted: false });
+budget.RecordRequest(7549, 608, 2006.6, 0, 7549);
+Check("refused manual request returns its slot without touching a local result", budget.Reject(608, 7549) && budget.Used == 0 && budget.LastUseObservation is { ActionId: 102 });
 
 
  // Causal receipt regressions (from 2 January architecture audit).
@@ -388,6 +398,72 @@ Check("source serial current-window proof exists before next unsequenced GCD", b
 budget.Record(true, 100, 34004, 0, 5);
 Check("unsequenced new GCD cannot reuse prior sequenced anchor as current proof", !budget.HasConfirmedAfterCurrentGcd(34645));
 
+
+// Local reservation occurrence regressions: an outer callback may unwind after nested work.
+{
+    const uint A=200, B=201, Alias=999;
+    const ulong Target=77;
+    void RaceStart(WeaveBudget w) => w.Record(true,100,1,400,1);
+    bool RaceUse(WeaveBudget w,uint id,Func<bool> send,double now) => w.TryUse(true,false,false,id,send,now:now);
+
+    // Outer local caller returns after a new GCD and a nested callback started a new reservation.
+    // Native result belongs only to the occurrence that began before that GCD.
+    var w=new WeaveBudget(); RaceStart(w);
+    var outer=w.TryUse(true,false,false,A,()=>{
+        w.Record(true,100,2,401,3);
+        Check("new GCD opens one actual local reservation", RaceUse(w,A,()=>true,3.05));
+        return false;
+    },now:1.2);
+    Check("old false cannot cancel same-ID reservation belonging to new GCD", !outer && w.Used==1 && w.IsAwaitingReceipt(A));
+    Check("outer return cannot replace newer local result",w.LastUseObservation is { ActionId:A, Accepted:true } obs && obs.GcdBoundary==w.GcdReceiptBoundary);
+    Check("second current-window local action allowed", RaceUse(w,B,()=>true,3.1));
+    Check("third current-window action not executed", !RaceUse(w,Alias,()=>true,3.2));
+
+    // Same failure through an escaping native/observer exception, without claiming whether that old
+    // exception occurred before or after physical acceptance. Current reservation stays independent.
+    w.Reset(); RaceStart(w);
+    try {
+        RaceUse(w,A,()=>{
+            w.Record(true,100,2,401,3);
+            RaceUse(w,A,()=>true,3.05);
+            throw new InvalidOperationException("synthetic delayed fault");
+        },1.2);
+    } catch(InvalidOperationException) {}
+    Check("old fault cannot cancel new same-ID reservation",w.Used==1 && w.IsAwaitingReceipt(A));
+
+    // A nested different-ID local call may return before the outer observer runs.
+    // Raw ID is the only existing evidence linking transformed ID to current local reservation.
+    w.Reset(); RaceStart(w);
+    RaceUse(w,A,()=>{
+        RaceUse(w,B,()=>{w.RecordRequest(B,401,1.3,Target,B);return true;},1.25);
+        w.RecordRequest(Alias,402,1.4,Target,A);
+        return true;
+    },1.2);
+    Check("nested return restores outer active raw reservation",w.Used==2 && w.TryGetReceipt(402,out var raceTransformed) && raceTransformed.RawRequestedId==A);
+    w.Record(false,A,3,402,1.5,Target);
+    w.Record(false,B,4,401,1.6,Target);
+    Check("both transformed/nested receipts settle exactly once", w.Used==2 && !w.IsAwaitingReceipt(A) && !w.IsAwaitingReceipt(B));
+    Check("settled nested double weave does not open third slot",!RaceUse(w,Alias,()=>true,1.7));
+
+    // Ordinary false and effect-first behavior stay untouched.
+    w.Reset(); RaceStart(w);
+    Check("known false without accepted/effect evidence cancels own reservation", !RaceUse(w,A,()=>false,1.1) && w.Used==0);
+    RaceUse(w,A,()=>{w.Record(false,A,2,0,1.2,Target);return false;},1.1);
+    Check("source-zero effect keeps conservative debit even when return false",w.Used==1 && !w.IsAwaitingReceipt(A));
+    w.Reset(); RaceStart(w);
+    RaceUse(w,A,()=>true,1.1);
+    Check("unknown pending provisional is not accepted receipt",w.Used==1 && w.IsAwaitingReceipt(A) && !w.TryGetLatestReceipt(A,out _,out _));
+    Check("native busy cannot release provisional",!w.RefreshIdleWindow(false,2.5f,2,nativeIdle:false) && w.Used==1);
+    Check("first continuous native idle observation",!w.RefreshIdleWindow(false,2.5f,3));
+    Check("existing sustained idle recovery releases provisional only",w.RefreshIdleWindow(false,2.5f,5.5) && w.Used==0);
+
+    // Distinct old native sequence proven before current GCD never spends current slots.
+    w.Reset(); RaceStart(w);
+    w.RecordRequest(A,401,1.1,Target,A);
+    w.Record(true,100,2,402,3);
+    w.Record(false,A,3,401,3.1,Target);
+    Check("known prior-epoch late confirmation remains free of current debit",w.Used==0);
+}
 
 if (args.Length == 1)
 {

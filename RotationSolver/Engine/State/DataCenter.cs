@@ -292,6 +292,11 @@ internal static partial class DataCenter
 		lock (_nextActsLock) CommandIntents.MarkPotentialSelection(action.ID, CommandClock);
 	}
 
+	internal static IReadOnlyDictionary<uint, double> SuspendBmrCommands(long generation)
+	{
+		lock (_nextActsLock) return CommandIntents.SuspendPlans(generation, CommandClock);
+	}
+
 	internal static IReadOnlyList<uint> RetainBmrCommands(long generation, IReadOnlyDictionary<uint, double> deadlines,
 		IReadOnlySet<uint>? transientlyBlocked = null)
 	{

@@ -64,7 +64,7 @@ class ActionEffectSet { public Header Header = new(); public IBattleChara? Targe
 static class OtherConfiguration { public static Record RotationSolverRecord = new(); } class Record { public int ClickingCount; }
 static class MiscUpdater { public struct ActionBarSlotRef { } }
 static partial class RSCommands { internal static IBaseAction? CurrentAction { get; set; } static void SwitchTargetForAction(IAction a) { } static void DoSpecialCommandType(SpecialCommandType t, bool s) { } static bool CapturePulseSlots(IAction a) => false; static void PulseSimulation() { } static void PulseSimulation(uint id) { } static void ResetSpecial() { } }
-static partial class ActionUpdater { internal static IAction? NextAction; internal static IBaseAction? NextGCDAction; internal static long AutoCancelTick; internal static void Combat() => UpdateCombatTime(Clock.Tick); }
+static partial class ActionUpdater { internal static IAction? NextAction; internal static IBaseAction? NextGCDAction; internal static long AutoCancelTick; internal static void ClearNextAction() => NextAction = NextGCDAction = null; internal static void Combat() => UpdateCombatTime(Clock.Tick); }
 static partial class DataCenter
 {
     public static bool State = true, IsTargetOnly, IsPvP, IsInQuestBattle, InCombat, AutoOffAfterCombatEnabled, IsHenched, IsAutoDuty, DrawingActions; public static SpecialMode BMRSpecialModeType; public static IBaseAction? CurrentInterceptedAction;

@@ -1,0 +1,65 @@
+static class Scenarios
+{
+    static int passed,failed;
+    static void Check(bool ok,string name){Console.WriteLine((ok?"PASS ":"FAIL ")+name);if(ok)passed++;else failed++;}
+    static BLM New(bool blocked=true)
+    {
+        DataCenter.AbilityBlocked=blocked;DataCenter.RealGcdBlocked=false;DataCenter.DefaultGCDRemain=0;
+        DataCenter.PhysicalRequests=DataCenter.Receipts=0;DataCenter.Refreshes.Clear();ActionHelper.CanUseGCD=true;
+        var b=new BLM();b.Selected=b.ManafontPvE;return b;
+    }
+    public static int Run()
+    {
+        var b=New();var result=b.Select(out var gcd);
+        Check(result==b.BlizzardIiiPvE && gcd==result,"full slots + overdue exhausted AF Manafont advances to real native-legal B3");
+        Check(DataCenter.Refreshes.SequenceEqual(new[]{true}) && b.BlizzardIiiPvE.CanUseCalls==1,"recovery refresh uses actual real GCD and exactly one native nomination");
+        Check(DataCenter.PhysicalRequests==0&&DataCenter.Receipts==0,"selection alone creates neither dispatch nor receipt");
+        b=New();b.Selected=b.TransposePvE;b.InAstralFire=false;b.ReadyToTransposeToFireST=true;
+        Check(b.Select(out gcd)==b.FireIiiPvE && gcd==b.FireIiiPvE,"full slots + overdue UI Transpose advances to native F3");
+        b=New(false);Check(b.Select(out gcd)==b.ManafontPvE && gcd==null && DataCenter.Refreshes.SequenceEqual(new[]{false}),"healthy Manafont is ability not GCD; still nominated");
+        b=New(false);b.Selected=b.TransposePvE;
+        Check(b.Select(out gcd)==b.TransposePvE && gcd==null,"healthy Transpose is ability not GCD; still nominated");
+        // Execute the actual BLM GeneralAbility body, not a stand-in movement rule.
+        // With a healthy ability nomination and GCD not quite ready, Addle's
+        // "unknown next cast" sentinel would waste a movement grant.
+        b=New(false);b.IsMoving=true;ActionHelper.CanUseGCD=false;DataCenter.DefaultGCDRemain=1f;
+        Check(b.Select(out gcd)==b.ManafontPvE && gcd==null && b.LastAbilityContext==b.ManafontPvE
+            && b.TriplecastPvE.CanUseCalls==0 && b.SwiftcastPvE.CanUseCalls==0
+            && DataCenter.Refreshes.SequenceEqual(new[]{false}),"moving healthy Manafont passes actual stance context and does not waste a cast grant");
+        b=New(false);b.Selected=b.TransposePvE;b.IsMoving=true;ActionHelper.CanUseGCD=false;DataCenter.DefaultGCDRemain=1f;
+        Check(b.Select(out gcd)==b.TransposePvE && gcd==null && b.LastAbilityContext==b.TransposePvE
+            && b.TriplecastPvE.CanUseCalls==0 && b.SwiftcastPvE.CanUseCalls==0,"moving healthy Transpose also preserves cast-grant context");
+        b=New(false);b.Selected=b.BlizzardIiiPvE;b.IsMoving=true;ActionHelper.CanUseGCD=false;DataCenter.DefaultGCDRemain=1f;
+        Check(b.Select(out gcd)==b.TriplecastPvE && gcd==b.BlizzardIiiPvE && b.TriplecastPvE.CanUseCalls==1,"moving real hard-cast B3 still admits Triplecast positive control");
+        b=New(false);b.Selected=b.BlizzardIiiPvE;b.IsMoving=true;b.TriplecastPvE.NativeAllows=false;ActionHelper.CanUseGCD=false;DataCenter.DefaultGCDRemain=1f;
+        Check(b.Select(out gcd)==b.SwiftcastPvE && gcd==b.BlizzardIiiPvE && b.SwiftcastPvE.CanUseCalls==1,"native Triplecast veto still admits Swiftcast for a real hard cast");
+        b=New();b.BlizzardIiiPvE.NativeAllows=false;
+        Check(b.Select(out gcd)==null&&gcd==null&&DataCenter.Refreshes.SequenceEqual(new[]{false}),"native B3 veto (movement/target/etc) produces no fabricated GCD or repeated blocked ability");
+        Check(b.AbilityCalls==0,"vetoed overdue recovery does not re-nominate Manafont through EmergencyAbility");
+        b=New();b.BlizzardIiiPvE.Info.Unlocked=false;
+        Check(b.Select(out gcd)==null && gcd==null && b.BlizzardIiiPvE.CanUseCalls==0,"synced or quest-locked B3 preserves native progression");
+        b=New();b.CanCastMoreFireST=true;
+        Check(b.Select(out gcd)==null&&gcd==null&&b.BlizzardIiiPvE.CanUseCalls==0,"pending fire payload retained instead of forcing ice");
+        b=New();b.HasHostilesInMaxRange=false;
+        Check(b.Select(out gcd)==null&&gcd==null,"targetless maintenance cannot fabricate hostile GCD");
+        b=New();b.Player!.IsCasting=true;
+        Check(b.Select(out gcd)==null&&gcd==null&&b.BlizzardIiiPvE.CanUseCalls==0,"overdue cooldown during an existing cast cannot force another spell");
+        b=New();b.Player=null;
+        Check(b.Select(out gcd)==null&&gcd==null,"missing player observation fails recovery closed");
+        b=New();b.IsAoeMode=true;
+        Check(b.Select(out gcd)==null&&gcd==null,"AoE sequencing left unchanged, no unsupported forced spell");
+        b=New();DataCenter.DefaultGCDRemain=.25f;
+        Check(b.Select(out gcd)==null&&gcd==null&&b.BlizzardIiiPvE.CanUseCalls==0,"no premature fallback before real GCD overdue");
+        b=New();DataCenter.RealGcdBlocked=true;
+        Check(b.Select(out gcd)==null&&gcd==null&&DataCenter.Refreshes.SequenceEqual(new[]{false}),"external GCD hold vetoes even native-legal recovery");
+        b=New();b.Selected=b.Fallback;
+        Check(b.Select(out gcd)==b.Fallback&&gcd==b.Fallback,"healthy real GCD unchanged");
+        b=New();b.Selected=b.TransposePvE;b.InAstralFire=false;b.ReadyToTransposeToFireST=false;
+        Check(b.Select(out gcd)==null&&gcd==null&&b.FireIiiPvE.CanUseCalls==0,"UI readiness required before replacing Transpose");
+        var other=new Rotation();other.Selected=other.Other;DataCenter.AbilityBlocked=false;
+        Check(other.Select(out gcd)==other.Other&&gcd==other.Other,"other rotations not opted in; no global change");
+        var v=new Viper();v.Selected=null;v.AbilitySelected=null;
+        Check(v.Select(out gcd)==v.Fallback&&v.ViperRecoveryCalls==1,"VPR voluntary-hold recovery still invoked");
+        Console.WriteLine($"BLM dispatch: {passed} passed, {failed} failed");return failed==0?0:1;
+    }
+}

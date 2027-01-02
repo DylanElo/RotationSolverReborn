@@ -10,6 +10,9 @@ internal static class BMRPlanUpdater
 	private static volatile bool _dirty = true;
 	private static volatile bool _clearQueued;
 	private static long _lastPollTimestamp;
+	private static long _lastPollAttemptTimestamp;
+	private static long _lastPollAttemptGeneration = -1;
+	private static bool _pollFailed;
 	private static long _snapshotGeneration = -1;
 
 	private static readonly HashSet<uint> _queuedActionIds = [];
@@ -18,6 +21,7 @@ internal static class BMRPlanUpdater
 	private static readonly HashSet<uint> _ambiguousRetryIds = [];
 
 	private static readonly HashSet<uint> _activeActionIds = [];
+	private static readonly Dictionary<uint, double> _pollFailureRetryDeadlines = [];
 
 	private const double FallbackPollIntervalSeconds = 5.0;
 
@@ -44,10 +48,14 @@ internal static class BMRPlanUpdater
 		_snapshotGeneration = -1;
 		_queuedActionIds.Clear();
 		_conditionalRetryIds.Clear();
+		_pollFailureRetryDeadlines.Clear();
 		_activeActionIds.Clear();
 		_dirty = true;
 		_clearQueued = false;
 		_lastPollTimestamp = 0;
+		_lastPollAttemptTimestamp = 0;
+		_lastPollAttemptGeneration = -1;
+		_pollFailed = false;
 		DataCenter.BMRReservedUtilityActions.Clear();
 		DataCenter.BMRUtilityGcdHold = false;
 		DataCenter.BMRUtilityAbilityHold = false;
@@ -112,6 +120,7 @@ internal static class BMRPlanUpdater
 			_clearQueued = false;
 			_queuedActionIds.Clear();
 			_conditionalRetryIds.Clear();
+			_pollFailureRetryDeadlines.Clear();
 		}
 
 		var now = Stopwatch.GetTimestamp();
@@ -122,21 +131,37 @@ internal static class BMRPlanUpdater
 		{
 			_queuedActionIds.Clear();
 			_conditionalRetryIds.Clear();
+			_pollFailureRetryDeadlines.Clear();
 		}
-		if (_dirty || _snapshotGeneration != generation || _lastPollTimestamp == 0 || Stopwatch.GetElapsedTime(_lastPollTimestamp, now).TotalSeconds >= pollInterval)
+		// Retry a failed read at the usual cadence, not every frame. A plan-change event or
+		// changed generation overrides this retry delay because it revokes prior authority.
+		if (_pollFailed && !_dirty && _lastPollAttemptGeneration == generation
+			&& _lastPollAttemptTimestamp != 0
+			&& Stopwatch.GetElapsedTime(_lastPollAttemptTimestamp, now).TotalSeconds < pollInterval)
+			return;
+
+		if (_pollFailed || _dirty || _snapshotGeneration != generation || _lastPollTimestamp == 0 || Stopwatch.GetElapsedTime(_lastPollTimestamp, now).TotalSeconds >= pollInterval)
 		{
+			_lastPollAttemptTimestamp = now;
+			_lastPollAttemptGeneration = generation;
 			try
 			{
-				DataCenter.BMRPlannedActions = BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(Service.Config.BMRPlanLookAheadSeconds) ?? [];
+				var snapshot = BMRPlan_IPCSubscriber.GetUpcomingPlannedActions(Service.Config.BMRPlanLookAheadSeconds);
+				if (snapshot == null)
+				{
+					OnPollFailure(generation);
+					return;
+				}
+				DataCenter.BMRPlannedActions = snapshot;
 				_lastPollTimestamp = now;
 				_snapshotGeneration = generation;
 				_dirty = false;
+				_pollFailed = false;
 			}
 			catch (Exception ex)
 			{
+				OnPollFailure(generation);
 				PluginLog.Error($"[BMRPlanUpdater] Failed to poll Plan.GetUpcomingActions: {ex}");
-				DataCenter.ResetBmrPlanData();
-				Reset();
 				return;
 			}
 		}
@@ -148,6 +173,40 @@ internal static class BMRPlanUpdater
 			return;
 		}
 		QueueActiveActions(now, generation);
+	}
+
+	// A read failure does not grant authority to execute stale entries, nor prove that
+	// an admitted entry was never selected. Keep admission evidence for this generation.
+	private static void OnPollFailure(long generation)
+	{
+		if (generation != DataCenter.BmrCommandGeneration)
+		{
+			DataCenter.ResetBmrPlanData();
+			Reset();
+			return;
+		}
+
+		_pollFailed = true;
+		_dirty = false;
+		DataCenter.BMRPlannedActions = [];
+		DataCenter.BMRReservedUtilityActions.Clear();
+		DataCenter.BMRUtilityGcdHold = false;
+		DataCenter.BMRUtilityAbilityHold = false;
+
+		// A conditional retry from an earlier status/ownership transition without an
+		// original deadline cannot safely survive an unreadable snapshot.
+		foreach (var id in new List<uint>(_conditionalRetryIds))
+			if (!_pollFailureRetryDeadlines.ContainsKey(id)) AbandonConditionalRetry(id);
+
+		// Revoke executable leases and carry their original monotonic deadline, not
+		// a fresh relative forecast that could renew an old occurrence after a failure.
+		foreach (var (id, deadline) in DataCenter.SuspendBmrCommands(generation))
+		{
+			_pollFailureRetryDeadlines[id] = _pollFailureRetryDeadlines.TryGetValue(id, out var prior)
+				? Math.Min(prior, deadline) : deadline;
+			_queuedActionIds.Remove(id);
+			_conditionalRetryIds.Add(id);
+		}
 	}
 
 	private static void QueueActiveActions(long now, long generation)
@@ -205,6 +264,8 @@ internal static class BMRPlanUpdater
 
 		_queuedActionIds.IntersectWith(_activeActionIds);
 		_conditionalRetryIds.IntersectWith(_activeActionIds);
+		foreach (var id in new List<uint>(_pollFailureRetryDeadlines.Keys))
+			if (!_activeActionIds.Contains(id)) _pollFailureRetryDeadlines.Remove(id);
 		foreach (var id in _ambiguousRetryIds) AbandonConditionalRetry(id);
 
 		var delegatedDeadlines = new Dictionary<uint, double>();
@@ -232,6 +293,23 @@ internal static class BMRPlanUpdater
 				continue;
 			}
 
+			var commandNow = Environment.TickCount64 / 1000d;
+			var deadline = commandNow + windowEndIn;
+			if (_pollFailureRetryDeadlines.TryGetValue(planned.ActionId, out var originalDeadline))
+			{
+				deadline = Math.Min(originalDeadline, deadline);
+				// A later shorter observation also bounds the retry, including when
+				// cooldown/status prevents us from creating an executable lease.
+				_pollFailureRetryDeadlines[planned.ActionId] = deadline;
+				if (deadline <= commandNow || _ambiguousRetryIds.Contains(planned.ActionId))
+				{
+					// Same ID does not prove a new occurrence or equivalent target.
+					// Revoke even an already restored lease on new ambiguity.
+					AbandonConditionalRetry(planned.ActionId);
+					continue;
+				}
+			}
+
 			if (planned.TrackName is "Tactician" or "Troubadour"
 				&& planned.OptionName.EndsWith("IfNotActive", StringComparison.Ordinal)
 				&& StatusHelper.PlayerHasStatus(false, StatusHelper.RangePhysicalDefense))
@@ -239,8 +317,6 @@ internal static class BMRPlanUpdater
 				if (!_ambiguousRetryIds.Contains(planned.ActionId)) _transientlyBlocked.Add(planned.ActionId);
 				continue;
 			}
-
-			var deadline = Environment.TickCount64 / 1000d + windowEndIn;
 			delegatedDeadlines[planned.ActionId] = delegatedDeadlines.TryGetValue(planned.ActionId, out var priorDeadline)
 				? Math.Min(priorDeadline, deadline) : deadline;
 			if (_queuedActionIds.Contains(planned.ActionId))

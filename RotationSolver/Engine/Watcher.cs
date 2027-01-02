@@ -62,10 +62,12 @@ public static class Watcher
 			else if (category == ActionRejectedCategory && p2 == 1 && entityId == Player.Object?.EntityId)
 			{
 				DataCenter.AddActionRejected(p3);
-				_ = DataCenter.Weaves.Reject((ushort)p6);
+				_ = DataCenter.Weaves.Reject((ushort)p6, p3); // both must match a request of ours
 				if (Service.Config.InDebug)
 				{
-					PluginLog.Debug($"[Watcher] The server rejected action {p3} (log message {p1}).");
+					// Preserve raw rejection provenance for native validation. BossMod decodes p6 as the source
+					// sequence; no RSR trace has confirmed it yet, so a mismatch leaves the weave budget alone.
+					PluginLog.Debug($"[Watcher] The server rejected action {p3} (log message {p1}; raw actor={entityId}, category={category}, p2={p2}, p4={p4}, p5={p5}, p6={p6}, p7={p7}, p8={p8}, target={targetId}, replaying={replaying}).");
 				}
 			}
 		}

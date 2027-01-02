@@ -20,9 +20,9 @@ var budget = Read("Engine/Helpers/WeaveBudget.cs");
 string Members(string file, string cls, params string[] names)
 {
     var c = CSharpSyntaxTree.ParseText(Read(file)).GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>().First(x => x.Identifier.Text == cls);
-    return string.Join("\n", names.Select(n => c.Members.SingleOrDefault(m => m is MethodDeclarationSyntax d && d.Identifier.Text == n || m is PropertyDeclarationSyntax p && p.Identifier.Text == n)?.ToString() ?? (n is "BeginGcdSelection" or "TryRecoverVoluntaryGcdHold" or "WeaveCapEnforced" ? "" : throw new Exception("missing " + n))));
+    return string.Join("\n", names.Select(n => c.Members.SingleOrDefault(m => m is MethodDeclarationSyntax d && d.Identifier.Text == n || m is PropertyDeclarationSyntax p && p.Identifier.Text == n)?.ToString() ?? (n is "BeginGcdSelection" or "TryRecoverVoluntaryGcdHold" or "IsGcdNominatedAbility" or "TryRecoverGcdNominatedAbility" or "WeaveCapEnforced" ? "" : throw new Exception("missing " + n))));
 }
-var invoke = Members("Rotations/Core/CustomRotation_Invoke.cs", "CustomRotation", "Invoke", "BeginGcdSelection", "TryRecoverVoluntaryGcdHold");
+var invoke = Members("Rotations/Core/CustomRotation_Invoke.cs", "CustomRotation", "Invoke", "BeginGcdSelection", "TryRecoverVoluntaryGcdHold", "IsGcdNominatedAbility", "TryRecoverGcdNominatedAbility");
 var weave = Members("Engine/State/DataCenter.cs", "DataCenter", "Weaves", "WeaveCapActive", "WeaveCapEnforced", "WeaveLimitReached", "BMRReservedUtilityActions", "BMRUtilityGcdHold", "BMRUtilityAbilityHold", "ReservedBmrUtilitySlots", "IsBlockedByWeaveLimit", "TryUseWithinWeaveLimit");
 var fakes = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fakes.cs.txt"));
 var scenarios = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios.cs.txt"));

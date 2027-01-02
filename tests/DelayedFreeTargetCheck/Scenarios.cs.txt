@@ -1,0 +1,60 @@
+public static class Scenarios
+{
+ static int checks,failures;
+ static void Check(bool ok,string name){checks++;if(!ok)failures++;Console.WriteLine($"{(ok?"PASS":"FAIL")} {name}");}
+ static IBattleChara A=new();
+ static IBattleChara B=new();
+ static void Reset()
+ {
+  RSCommands.Disable();RSCommands.TestEnable();Svc.Framework=new();Svc.Targets=new();Svc.Objects=new();
+  Player.Object=new(){GameObjectId=1,Address=(nint)100,Enemy=false};
+  A=new(){GameObjectId=2,Address=(nint)200,Position=new(1,0,0)};
+  B=new(){GameObjectId=3,Address=(nint)300,Position=new(2,0,0)};
+  Svc.Objects.Objects[2]=A;Svc.Objects.Objects[3]=B;
+  DataCenter.State=DataCenter.TargetFreely=DataCenter.InCombat=true;
+  DataCenter.IsPvP=DataCenter.IsManual=DataCenter.IsTargetOnly=DataCenter.IsAutoDuty=DataCenter.IsHenched=DataCenter.IsPvPStateEnabled=false;
+  DataCenter.IpcOverrides=null;DataCenter.TerritoryID=10;DataCenter.AllHostileTargets=[A,B];ActionUpdater.ClearNextAction();
+  Service.Config=new();foreach(var key in Svc.Condition.Keys.ToList())Svc.Condition[key]=key==ConditionFlag.InCombat;
+ }
+ static void Schedule()=>RSCommands.SetTargetWithDelay(A);
+ static void Complete()=>Svc.Framework.Complete(0);
+ static bool None()=>Svc.Targets.Target==null&&Svc.Targets.Writes==0;
+ static void Reject(string label,Action change){Reset();Schedule();change();Complete();Check(None(),label);}
+ public static int Run()
+ {
+  Reset();Schedule();Schedule();Check(Svc.Framework.Pending.Count==1,"same candidate retains delay");Complete();Check(Svc.Targets.Target==A&&Svc.Targets.Writes==1,"healthy delayed target");
+  Reject("failed observed frame callback rejected",()=>MajorUpdater.TestInvalid());
+  Reject("invalid live frame callback rejected",()=>Svc.Condition[ConditionFlag.BetweenAreas]=true);
+  Reject("live combat ended callback rejected",()=>Svc.Condition[ConditionFlag.InCombat]=false);
+  Reject("local player dead callback rejected",()=>Player.Object!.CurrentHp=0);
+  Reject("territory changed callback rejected",()=>DataCenter.TerritoryID=11);
+  Reject("territory event even same id invalidates",()=>RotationSolverPlugin.TestTerritory(10));
+  Reject("actor id changed callback rejected",()=>Player.Object!.GameObjectId=5);
+  Reject("actor same id address changed callback rejected",()=>Player.Object!.Address=(nint)500);
+  Reject("candidate ID reused with new address rejected",()=>Svc.Objects.Objects[2]=new(){GameObjectId=2,Address=(nint)999});
+  Reject("candidate no longer hostile rejected",()=>A.Enemy=false);
+  Reject("candidate untargetable rejected",()=>A.IsTargetable=false);
+  Reject("candidate despawned rejected",()=>Svc.Objects.Objects.Clear());
+  Reject("live target freely off callback rejected",()=>DataCenter.TargetFreely=false);
+  Reject("target delay setting off callback rejected",()=>Service.Config.TargetDelayEnable=false);
+  Reject("rotation switched off callback rejected",()=>RSCommands.TestSetState(StateCommandType.Off));
+  Reject("off then on invalidates prior request",()=>{RSCommands.TestSetState(StateCommandType.Off);RSCommands.TestSetState(StateCommandType.Auto);});
+  Reject("manual mode transition then back invalidates prior request",()=>{RSCommands.TestSetState(StateCommandType.Manual);RSCommands.TestSetState(StateCommandType.Auto);});
+  Reject("same-state IPC target-freely override off then on invalidates",()=>{RSCommands.TestSetState(StateCommandType.Auto,new(false));RSCommands.TestSetState(StateCommandType.Auto,new(true));});
+  Reject("new recommendation invalidates old delayed target",()=>ActionUpdater.NextAction=new BaseAction(B));
+  Reject("observed recommendation then cleared invalidates old delayed target",()=>{ActionUpdater.NextAction=new BaseAction(B);MajorUpdater.TestFree(true);ActionUpdater.ClearNextAction();});
+  Reject("observed no candidate invalidates old delayed target",()=>{DataCenter.AllHostileTargets=[];MajorUpdater.TestFree(true);});
+  Reject("disable then re-enable invalidates old callback",()=>{RSCommands.Disable();RSCommands.TestEnable();});
+  Reset();Schedule();Svc.Targets.Target=B;Complete();Check(Svc.Targets.Target==B&&Svc.Targets.Writes==1,"user current target preserved");
+  Reset();Schedule();MajorUpdater.TestInvalid();Schedule();Check(Svc.Framework.Pending.Count==2,"fresh schedule after failure");Complete();Check(None(),"old equal-value callback cannot claim new ticket");Schedule();Check(Svc.Framework.Pending.Count==2&&None(),"old callback cannot release new pending request");if(Svc.Framework.Pending.Count>1)Svc.Framework.Complete(1);Check(Svc.Targets.Target==A&&Svc.Targets.Writes==1,"new ticket completes normally");
+  Reset();Schedule();RSCommands.Disable();RSCommands.TestEnable();Schedule();Check(Svc.Framework.Pending.Count==2,"disable/re-enable creates distinct request");Complete();Check(None(),"old equal-value callback before new completion suppressed after re-enable");Schedule();Check(Svc.Framework.Pending.Count==2&&None(),"old completion cannot free new pending slot after re-enable");if(Svc.Framework.Pending.Count>1)Svc.Framework.Complete(1);Check(Svc.Targets.Target==A&&Svc.Targets.Writes==1,"re-enabled new callback completes once");
+  Reset();Schedule();Player.Object!.Address=(nint)101;RSCommands.SetTargetWithDelay(B);Check(Svc.Framework.Pending.Count==2,"new actor/candidate requests can replace old");Complete();Check(None(),"stale actor callback no side effect");if(Svc.Framework.Pending.Count>1)Svc.Framework.Complete(1);Check(Svc.Targets.Target==B&&Svc.Targets.Writes==1,"replacement targets correct actor candidate");
+  Reset();Svc.Framework.ThrowSchedule=true;try{Schedule();}catch{}Svc.Framework.ThrowSchedule=false;Schedule();Check(Svc.Framework.Pending.Count==1,"scheduler exception releases only failed pending request");if(Svc.Framework.Pending.Count>0)Complete();Check(Svc.Targets.Target==A,"fresh request works after scheduler failure");
+  Reset();Service.Config.TargetDelay=Vector2.Zero;Schedule();Check(Svc.Targets.Target==A&&Svc.Framework.Pending.Count==0,"zero-delay healthy direct target");
+  Reset();Service.Config.TargetDelayEnable=false;MajorUpdater.TestFree(true);Check(Svc.Targets.Target==A&&Svc.Framework.Pending.Count==0,"healthy immediate free-target");
+  Reset();RSCommands.TestSetState(StateCommandType.TargetOnly);ActionUpdater.NextAction=new BaseAction(B);RSCommands.UpdateTargetFromNextAction();Check(Svc.Targets.Target==B,"target-only current recommendation unchanged");
+  Reset();ActionUpdater.NextAction=new BaseAction(B);RSCommands.UpdateTargetFromNextAction();Check(Svc.Targets.Target==B,"teaching current recommendation unchanged");
+  Reset();RSCommands.TestSetState(StateCommandType.Manual);ActionUpdater.NextAction=new BaseAction(B);RSCommands.UpdateTargetFromNextAction();Check(None(),"manual current recommendation not auto-targeted");
+  Console.WriteLine($"{checks-failures}/{checks} passed; {failures} failures");return failures==0?0:1;
+ }
+}
