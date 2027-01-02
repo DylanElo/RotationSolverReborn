@@ -21,7 +21,7 @@ $testSuites=@(
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
 )
-$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-queen-target','Mch-heldout-evidence','Bard-Apex','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
+$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-queen-target','Mch-heldout-evidence','Mch-diagnostic-purity','Mch-diagnostic-source-receipt','Bard-Apex','Ranged-selection-source-receipt','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
 $required=@($testSuites+$extra)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
     throw 'Evidence directory must be empty'
@@ -58,6 +58,13 @@ try{
         $checkInput=if($check -eq 'BlmGcdAbilityBoundaryCheck'){$root}else{$dll}
         Invoke-Gate $check dotnet @('run','--project',"tests/$check",'-c','Release','--',$checkInput)
     }
+    # Independently verify every reviewed selector case and actual consumed source receipt.
+    # A zero exit from the source harness alone is not proof that all required cases ran.
+    Invoke-Gate 'Ranged-selection-source-receipt' python @(
+        'tools/verification/Check-RangedSelectionReceipt.py',
+        '--log',(Join-Path $evidence 'RangedActionSelectionCheck.log'),
+        '--manifest','tests/RangedActionSelectionCheck/required-receipts.json',
+        '--source-root',$root,'--source-commit',$snapshot.source.commit,'--source-tree',$snapshot.source.tree)
     Invoke-Gate 'python-mch-score' python @('-m','unittest','discover','-s','tools/mch_score','-p','test_*.py','-v')
     $gate='tests/FightSim/replay_gate'
     Invoke-Gate 'python-replay-gate' python @('-m','unittest','discover','-s',$gate,'-p','test_*.py','-v')
@@ -72,6 +79,11 @@ try{
     # This gate preserves an observed timing counterexample, never claims six live credits.
     Invoke-Gate 'Mch-heldout-evidence' dotnet @($sim,'--check-mch-held-out-wildfire')
     if(@(Get-Content -LiteralPath (Join-Path $evidence 'Mch-heldout-evidence.log') | Where-Object {$_ -ceq 'Held-out observation: model 5/6, earlier-effect control 6/6, observed maximum status 5/6; 5 controls passed.'}).Count -ne 1){throw 'Mch-heldout-evidence missing exact observation transcript'}
+    Invoke-Gate 'Mch-diagnostic-purity' dotnet @($sim,'--check-mch-diagnostic-purity')
+    Invoke-Gate 'Mch-diagnostic-source-receipt' python @(
+        'tools/verification/Check-MchDiagnosticReceipt.py','--log',(Join-Path $evidence 'Mch-diagnostic-purity.log'),
+        '--dll',$sim,'--source-root',$root,'--source-commit',$snapshot.source.commit,'--source-tree',$snapshot.source.tree)
+
     Invoke-Gate 'Bard-Apex' dotnet @($sim,$timeline,'--check-brd-apex-policy')
     Invoke-Gate 'Dot-targeting' dotnet @($sim,$timeline,'--check-dot-targeting')
     Invoke-Gate 'Observed-target-prefix' dotnet @($sim,$timeline,'--check-target-prefix')

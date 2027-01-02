@@ -80,6 +80,7 @@ if (args.Contains("--check-mch-pandora-wildfire"))
 	return 0;
 }
 
+if (args.Contains("--check-mch-diagnostic-purity")) { MchDiagnosticPurityCheck.Run(); return 0; }
 if (args.Contains("--check-mch-rate-applicability")) { MchQueenDecisionCheck.RunRateApplicability(); return 0; }
 
 if (args.Contains("--check-mch-preparation"))

@@ -92,6 +92,7 @@ namespace RotationSolver.Rotations.Ranged.Bard
 		static partial void ModifyWideVolleyPvE(ref ActionSetting setting);
 		public static IBaseAction WindbitePvE { get; } = BaseAction.Create(ActionID.WindbitePvE, (ref ActionSetting s) => { ModifyWindbitePvE(ref s); });
 		static partial void ModifyWindbitePvE(ref ActionSetting setting);
+		public static IBaseTrait EnhancedEmpyrealArrowTrait { get; } = new BaseTrait();
 		public static IBaseTrait EnhancedBloodletterTrait { get; } = new BaseTrait();
 		public static IBaseTrait MinstrelsCodaTrait { get; } = new BaseTrait();
 	}

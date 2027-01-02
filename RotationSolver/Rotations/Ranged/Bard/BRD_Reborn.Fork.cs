@@ -684,7 +684,9 @@ public partial class BRD_Reborn
 			|| (!HasHawksEye && BarragePvE.CanUse(out act, skipTTKCheck: true)))) return true;
 		// Biggest first: a capped (or last-tick) Pitch Perfect and Empyreal before Sidewinder and the shared charges.
 		return ((Repertoire == 3 || (Repertoire > 0 && (left <= 3.5f
-				|| TwoStackPPBeforeEmpyreal(Repertoire, EmpyrealArrowPvE.Cooldown.WillHaveOneChargeGCD()))))
+				|| TwoStackPPBeforeEmpyreal(Repertoire, EnhancedEmpyrealArrowTrait.EnoughLevel
+					&& EmpyrealArrowPvE.IsEnabled && EmpyrealArrowPvE.Info.EnoughLevelAndQuest()
+					&& EmpyrealArrowPvE.Cooldown.WillHaveOneChargeGCD()))))
 				&& PitchPerfectPvE.CanUse(out act, skipAoeCheck: true, skipComboCheck: true))
 			|| EmpyrealArrowPvE.CanUse(out act, skipTTKCheck: true)
 			|| SidewinderPvE.CanUse(out act, skipTTKCheck: true)

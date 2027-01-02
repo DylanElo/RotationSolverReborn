@@ -63,6 +63,7 @@ function dotnet {
         if($global:__ReleaseIntegritySmoke.failureMode -eq 'mch-heldout-wrong'){Write-Output 'Held-out observation: model 6/6, earlier-effect control 6/6, observed maximum status 5/6; 5 controls passed.';return}
         Write-Output 'Held-out observation: model 5/6, earlier-effect control 6/6, observed maximum status 5/6; 5 controls passed.';return
     }
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'mch-diagnostics-fail' -and $a -contains '--check-mch-diagnostic-purity'){$global:LASTEXITCODE=7}
     Write-Output 'synthetic native CLI response'
 }
 function python {
@@ -74,6 +75,8 @@ function python {
         if($global:__ReleaseIntegritySmoke.failureMode -eq 'wrong-source'){$sha='0'*40}
         Write-ReleaseJson $a[$ri+1] ([ordered]@{sourceCommit=$sha;differences=@()})
     }
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'ranged-receipt-fail' -and $a -contains 'tools/verification/Check-RangedSelectionReceipt.py'){$global:LASTEXITCODE=7}
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'mch-diagnostic-receipt-fail' -and $a -contains 'tools/verification/Check-MchDiagnosticReceipt.py'){$global:LASTEXITCODE=7}
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'failed-vpr-chain-mutations' -and $a -contains 'tests/VPRLogReplay/check_chain_mutations.py'){$global:LASTEXITCODE=7}
     Write-Output 'synthetic model CLI response'
 }
@@ -107,6 +110,9 @@ function Run-Entrypoint {
        'mch-queen-short'='Mch-queen-target missing full 265-assertion transcript'
        'mch-heldout-fail'='Gate failed: Mch-heldout-evidence'
        'mch-heldout-wrong'='Mch-heldout-evidence missing exact observation transcript'
+       'ranged-receipt-fail'='Gate failed: Ranged-selection-source-receipt'
+       'mch-diagnostics-fail'='Gate failed: Mch-diagnostic-purity'
+       'mch-diagnostic-receipt-fail'='Gate failed: Mch-diagnostic-source-receipt'
        'delayed-target-fail'='Gate failed: DelayedFreeTargetCheck'
        'failed-world-prefix'='Gate failed: Observed-world-prefix'
        'failed-vpr-prefix'='Gate failed: VPR-causal-prefix'
@@ -139,7 +145,7 @@ function Run-Entrypoint {
             Assert-Smoke "$Plugin publication rejects tampered staged ZIP" $rejected
         }
         if($Plugin -eq 'RSR'){
-            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 51 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-heldout-evidence'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-queen-target'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-rate-applicability'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 3)
+            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 54 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-purity'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-MchDiagnosticReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Ranged-selection-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-RangedSelectionReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-heldout-evidence'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-queen-target'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-rate-applicability'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 5)
         }else{
             Assert-Smoke "BMR explicit $Profile and exact copy gate" ($m.profile -ceq $Profile -and $m.gates.Count -eq 3)
         }
@@ -186,6 +192,9 @@ try{
         Run-Entrypoint 'mch-queen-short' $false
         Run-Entrypoint 'mch-heldout-fail' $false
         Run-Entrypoint 'mch-heldout-wrong' $false
+        Run-Entrypoint 'ranged-receipt-fail' $false
+        Run-Entrypoint 'mch-diagnostics-fail' $false
+        Run-Entrypoint 'mch-diagnostic-receipt-fail' $false
         Run-Entrypoint 'delayed-target-fail' $false
         Run-Entrypoint 'failed-world-prefix' $false
         Run-Entrypoint 'failed-vpr-prefix' $false

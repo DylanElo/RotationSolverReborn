@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
@@ -8,15 +9,31 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+// Receipt labels are stable data, not localized UI. Keep numeric interpolation invariant
+// across Windows/Linux and thread/host locales (including a non-English test host).
+var hostCulture = CultureInfo.CurrentCulture.Name;
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+Console.WriteLine($"LABEL_CULTURE host={hostCulture} canonical=Invariant");
 var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
 string? baseline = args.Length == 2 && args[0] == "--baseline-ref" ? args[1] : null;
+string SourceReceipt(string path, string source)
+{
+    // Normalize checkout line endings, not source tokens. Bind actual extracted source and the
+    // actual copied fixture text consumed by the compiler, rather than only method labels.
+    var normalized = source.Replace("\r\n", "\n");
+    Console.WriteLine($"SOURCE_FILE {path} {Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)))}");
+    return source;
+}
 string ReadPath(string path)
 {
-    if (baseline == null) return File.ReadAllText(Path.Combine(root, path));
+    if (baseline == null) return SourceReceipt(path, File.ReadAllText(Path.Combine(root, path)));
     var p = Process.Start(new ProcessStartInfo("git") { WorkingDirectory = root, RedirectStandardOutput = true, ArgumentList = { "show", baseline + ":" + path } })!;
     var source = p.StandardOutput.ReadToEnd(); p.WaitForExit();
     if (p.ExitCode != 0) throw new Exception("git show failed");
-    return source;
+    return SourceReceipt(path, source);
 }
 string Read(string file) => ReadPath("RotationSolver/RebornRotations/Ranged/" + file + ".cs");
 // Reads a Reborn class together with the fork's own members in its .Fork.cs file, which older baselines do not have.
@@ -66,9 +83,9 @@ var statuses = Regex.Matches(production, @"StatusID\.(\w+)").Select(m => m.Group
 var generated = "using System; using System.Linq; using System.Collections.Generic; using System.Numerics; using ActionSetting=FakeSetting;\n"
     + "enum ActionID { None," + string.Join(',', actions) + "}\n"
     + "enum StatusID {" + string.Join(',', statuses) + "}\n"
-    + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Boundary.cs.txt"))
+    + SourceReceipt("tests/RangedActionSelectionCheck/Boundary.cs.txt", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Boundary.cs.txt")))
         .Replace("// ACTIONS", string.Join('\n', actions.Select(a => $"public FakeAction {a} = new(ActionID.{a});")))
-    + production + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios.cs.txt"));
+    + production + SourceReceipt("tests/RangedActionSelectionCheck/Scenarios.cs.txt", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios.cs.txt")));
 var compilation = CSharpCompilation.Create("SelectionScenarios", [CSharpSyntaxTree.ParseText(generated)],
     ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p)),
     new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
