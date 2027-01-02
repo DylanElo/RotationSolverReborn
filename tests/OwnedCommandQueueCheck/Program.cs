@@ -49,6 +49,15 @@ var expiredQueue = new OwnedCommandQueue<string, ulong?>();
 expiredQueue.AddPlan(expiredQueue.Generation, 123, 123, "expired", null, 10);
 Check("expired pending lease is not a transient retry", expiredQueue.RetainPlans(expiredQueue.Generation,
     new Dictionary<uint, double>(), new HashSet<uint> { 123 }, 11).Count == 0);
+var suspended = new OwnedCommandQueue<string, ulong?>();
+suspended.AddManual(900, "manual", null, 80);
+suspended.AddPlan(suspended.Generation, 101, 101, "valid", null, 30);
+suspended.AddPlan(suspended.Generation, 102, 102, "expired", null, 12);
+suspended.AddPlan(suspended.Generation, 103, 103, "selected", null, 50);
+suspended.MarkPotentialSelection(103, 20);
+Check("suspend returns original deadline solely for safe unselected lease",
+    suspended.SuspendPlans(suspended.Generation, 20).SequenceEqual(new Dictionary<uint,double>{{101,30}}));
+Check("suspend leaves manual intact and revokes every plan", suspended.Peek(20)?.Action == "manual");
 PlanUpdaterBoundary.Run(Check);
 if (args.Length == 1)
 {
@@ -69,6 +78,7 @@ if (args.Length == 1)
     Check("compiled plan entry path writes plan owner", CallsNamed(data, "AddBmrCommandAction", "AddPlan"));
     Check("compiled selector reads tested queue", CallsNamed(data, "get_CommandNextAction", "Peek"));
     Check("compiled target accessor reads tested queue", CallsNamed(data, "GetCommandTarget", "GetTarget"));
+    Check("compiled unreadable plan path revokes actual owned leases", CallsNamed(updater, "OnPollFailure", "SuspendBmrCommands") && CallsNamed(data, "SuspendBmrCommands", "SuspendPlans"));
     Check("compiled plan reset invalidates owned commands", CallsNamed(data, "ResetBmrPlanData", "InvalidateBmrCommands"));
     Check("compiled plan change callback invalidates queued commands", CallsNamed(updater, "OnActionsChanged", "InvalidateBmrCommands"));
     Check("compiled updater reset revokes plan commands", CallsNamed(updater, "Reset", "InvalidateBmrCommands"));
