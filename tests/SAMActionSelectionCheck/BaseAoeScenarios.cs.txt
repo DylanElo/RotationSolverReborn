@@ -127,3 +127,64 @@ public static class BaseAoeScenarios
 		return failed == 0 ? 0 : 1;
 	}
 }
+
+// Exact AoE transition source control, with simulated external gate and CanUse.
+// Native dispatch/accounting remain the separately composed full-source boundary.
+public static class HagakureRecoveryScenarios
+{
+    public static int Run()
+    {
+        int pass=0,fail=0;
+        void Check(string label,bool ok){Console.WriteLine((ok?"HAGAKURE_PASS ":"HAGAKURE_FAIL ")+label);if(ok)pass++;else fail++;}
+        BaseAoe Fresh()
+        {
+            Boundary.CurrentTarget=Boundary.HostileTarget=new IBattleChara{GameObjectId=77};
+            Boundary.Player=new IBattleChara{GameObjectId=99,Enemy=false};
+            DataCenter.AllHostileTargets=[Boundary.HostileTarget];
+            StatusHelper.OverrideTimes.Clear();
+            DataCenter.DefaultGCDRemain=0;DataCenter.State=true;DataCenter.IsManual=false;DataCenter.IsTargetOnly=false;
+            DataCenter.WeaveLimitReached=true;DataCenter.BMRUtilityAbilityHold=false;DataCenter.BMRUtilityGcdHold=false;
+            DataCenter.BMRReservedUtilityActions.Clear();DataCenter.BlockedActions.Clear();
+            DataCenter.BlockedActions.Add(ActionID.HagakurePvE);
+            var r=new BaseAoe{SenCount=3,NumberOfHostilesInRange=3,NumberOfAllHostilesInRange=3};
+            r.MidareSetsugekkaPvE.Available=true;r.HagakurePvE.Available=true;
+            r.HagakurePvE.Info.IsRealGCD=false;
+            return r;
+        }
+        bool Midare(BaseAoe r)=>r.GCD()?.ID==ActionID.MidareSetsugekkaPvE;
+        bool Hagakure(BaseAoe r)=>r.GCD()?.ID==ActionID.HagakurePvE;
+        var r=Fresh();
+        Check("overdue full cap uses existing native legal Midare and rechecks without bypass",Midare(r)&&r.MidareSetsugekkaPvE.Attempts==2&&!r.MidareSetsugekkaPvE.LastSkipComboCheck&&r.HagakurePvE.Attempts==1);
+        r=Fresh();DataCenter.DefaultGCDRemain=.1f;Check("rolling GCD preserves Hagakure nomination",Hagakure(r)&&r.MidareSetsugekkaPvE.Attempts==1);
+        r=Fresh();DataCenter.WeaveLimitReached=false;Check("not full preserves ordinary Hagakure nomination",Hagakure(r)&&r.MidareSetsugekkaPvE.Attempts==1);
+        r=Fresh();DataCenter.BlockedActions.Clear();Check("unblocked Hagakure preserves ordinary nomination",Hagakure(r)&&r.MidareSetsugekkaPvE.Attempts==1);
+        r=Fresh();DataCenter.BlockedActions.Add(ActionID.MidareSetsugekkaPvE);Check("native GCD hold veto retains blocked nomination",Hagakure(r)&&r.MidareSetsugekkaPvE.Attempts==1);
+        r=Fresh();DataCenter.BMRUtilityGcdHold=true;Check("BMR explicit GCD hold is not bypassed",Hagakure(r)&&r.MidareSetsugekkaPvE.Attempts==1);
+        r=Fresh();DataCenter.BMRUtilityAbilityHold=true;Check("BMR explicit ability hold is not used as recovery authority",Hagakure(r)&&r.MidareSetsugekkaPvE.Attempts==1);
+        r=Fresh();DataCenter.BMRReservedUtilityActions.Add(1);Check("reserved BMR utility slot is not used as recovery authority",Hagakure(r)&&r.MidareSetsugekkaPvE.Attempts==1);
+        r=Fresh();DataCenter.State=false;Check("disabled automation leaves nomination unchanged",Hagakure(r));
+        r=Fresh();DataCenter.IsManual=true;Check("manual mode leaves nomination unchanged",Hagakure(r));
+        r=Fresh();DataCenter.IsTargetOnly=true;Check("target-only mode leaves nomination unchanged",Hagakure(r));
+        r=Fresh();r.InCombat=false;Check("out of combat leaves nomination unchanged",Hagakure(r));
+        r=Fresh();Boundary.Player!.IsCasting=true;Check("active cast does not trigger recovery",Hagakure(r));
+        r=Fresh();Boundary.Player=null;Check("missing player does not trigger recovery",Hagakure(r));
+        r=Fresh();int calls=0;r.MidareSetsugekkaPvE.NativeCheck=()=>++calls==1;Check("changed native legality on final Midare probe retains original nomination",Hagakure(r)&&calls==2);
+        r=Fresh();var expectedTarget=Boundary.HostileTarget;Check("native recheck retains original target identity",Midare(r)&&r.MidareSetsugekkaPvE.Target.Target==expectedTarget);
+        r=Fresh();int resolves=0;var earlier=Boundary.HostileTarget;var different=new IBattleChara{GameObjectId=88};
+        r.MidareSetsugekkaPvE.Resolve=()=>++resolves==1?earlier:different;
+        Check("changed legal fallback target cannot inherit previous probe authority",Hagakure(r)&&resolves==2);
+        r=Fresh();resolves=0;earlier=Boundary.HostileTarget;
+        r.MidareSetsugekkaPvE.Resolve=()=>++resolves==1?earlier:null;
+        Check("missing final fallback target retains blocked nomination",Hagakure(r)&&resolves==2);
+        r=Fresh();r.MidareSetsugekkaPvE.Resolve=()=>new IBattleChara{GameObjectId=0};
+        Check("zero target identity cannot authorize recovery",Hagakure(r)&&r.MidareSetsugekkaPvE.Attempts==1);
+        r=Fresh();r.MidareSetsugekkaPvE.Info.IsRealGCD=false;Check("non-real fallback cannot replace nominated ability",Hagakure(r));
+        r=Fresh();r.TimelineAvailable=true;r.DowntimeIn=1;Check("no-Iaijutsu branch remains authoritative",r.GCD()==null&&r.MidareSetsugekkaPvE.Attempts==0);
+        r=Fresh();r.NumberOfHostilesInRange=2;Check("two targets cannot trigger transition recovery",r.GCD()==null&&r.HagakurePvE.Attempts==0);
+        r=Fresh();r.STtoAOE=STtoAOEStrategy.Setsugekka;Check("Setsugekka strategy still selects Midare without Hagakure recovery",Midare(r)&&r.HagakurePvE.Attempts==0&&r.MidareSetsugekkaPvE.Attempts==1);
+        r=Fresh();r.TendoSetsugekkaPvE.Available=true;Check("ready Tendo retains priority without probing Hagakure",r.GCD()?.ID==ActionID.TendoSetsugekkaPvE&&r.HagakurePvE.Attempts==0);
+        Fresh();DataCenter.WeaveLimitReached=false;DataCenter.BlockedActions.Clear();
+        Console.WriteLine($"HAGAKURE_RECOVERY_CONTROLS {pass}/{pass+fail} passed; {fail} failed");
+        return fail==0?0:1;
+    }
+}

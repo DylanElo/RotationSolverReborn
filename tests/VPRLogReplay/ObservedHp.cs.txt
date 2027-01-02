@@ -1,0 +1,105 @@
+// Offline, exogenous HP observation adapter. No native game binding and no future samples in a fit.
+record HpSample(float t, int target, float ratio);
+record HpInput(string label, HpSample[] samples);
+record HpEstimate(float? Seconds, string Quality, int Samples, float? Age, float Span, float? Ratio);
+
+sealed class ObservedHp
+{
+    // The source tracker uses a 30-second history, min 3 samples, health increase reset > 1%.
+    // Here additionally require 3 distinct timestamps, >=1 second span, and <=1 second freshness
+    // to publish a proxy estimate. These are diagnostic sufficiency checks, not accuracy guarantees.
+    const float Window = 30, MinSpan = 1, MaxAge = 1, ResetIncrease = .01f;
+    readonly HpSample[] input;
+    readonly Dictionary<int, List<HpSample>> histories = [];
+    int next;
+    float reached = -1;
+
+    internal ObservedHp(IEnumerable<HpSample> samples)
+    {
+        input = samples.ToArray();
+        if (input.Any(x => !float.IsFinite(x.t) || x.t < 0 || x.target <= 0 ||
+            !float.IsFinite(x.ratio) || x.ratio is < 0 or > 1))
+            throw new ArgumentException("Invalid external HP sample");
+        for (int i = 1; i < input.Length; i++)
+            if (input[i].t < input[i - 1].t) throw new ArgumentException("HP input not ordered by receipt");
+    }
+
+    internal void Advance(float now)
+    {
+        if (!float.IsFinite(now) || now < reached) throw new ArgumentException("HP receipt clock not monotonic");
+        reached = now;
+        while (next < input.Length && input[next].t <= now)
+        {
+            var x = input[next++];
+            if (!histories.TryGetValue(x.target, out var history))
+                histories[x.target] = history = [];
+            // Reset after HP recovery (including a new 100% actor lifetime).
+            if (x.ratio >= 1 || history.Count > 0 && x.ratio > history[^1].ratio + ResetIncrease)
+                history.Clear();
+            // Deterministic last observation at the same receipt timestamp; duplicate packets
+            // don't confer confidence or overweight one instant.
+            if (history.Count > 0 && history[^1].t == x.t) history[^1] = x;
+            else history.Add(x);
+        }
+    }
+
+    internal HpEstimate Estimate(int actor)
+    {
+        if (!histories.TryGetValue(actor, out var h) || h.Count == 0)
+            return new(null, "missing", 0, null, 0, null);
+        var last = h[^1];
+        var age = reached - last.t;
+        while (h.Count > 1 && reached - h[0].t > Window) h.RemoveAt(0);
+        var span = last.t - h[0].t;
+        HpEstimate Unknown(string why) => new(null, why, h.Count, age, span, last.ratio);
+        if (age > MaxAge) return Unknown("stale");
+        if (last.ratio == 0) return new(0, "observed-zero", h.Count, age, span, 0);
+        if (h.Count < 3 || span < MinSpan) return Unknown("insufficient-history");
+        double origin = h[0].t, avgT = 0, avgR = 0;
+        foreach (var x in h) { avgT += x.t - origin; avgR += x.ratio; }
+        avgT /= h.Count; avgR /= h.Count;
+        double cov = 0, variance = 0;
+        foreach (var x in h)
+        {
+            var dt = x.t - origin - avgT;
+            cov += dt * (x.ratio - avgR); variance += dt * dt;
+        }
+        var rate = variance > 0 ? -cov / variance : 0;
+        var ttk = (float)(last.ratio / rate);
+        if (!(rate > 0) || !float.IsFinite(ttk)) return Unknown("no-declining-fit");
+        return new(ttk, "recent-declining-fit", h.Count, age, span, last.ratio);
+    }
+
+    // Deterministic synthetic observations only; no historical/private samples in the repository.
+    internal static void Check()
+    {
+        void Assert(bool ok, string message) { if (!ok) throw new Exception("Observed HP: " + message); }
+        HpSample[] prefix = [new(0,1,.6f),new(1,1,.5f),new(1,1,.5f),new(2,1,.4f),new(2,2,.8f)];
+        var a = new ObservedHp(prefix.Append(new HpSample(3,1,.2f)));
+        var b = new ObservedHp(prefix.Append(new HpSample(3,1,.9f)));
+        a.Advance(2); b.Advance(2);
+        var fit = a.Estimate(1);
+        Assert(fit == b.Estimate(1) && fit.Seconds is float t && Math.Abs(t - 4) < .001f
+            && fit.Samples == 3 && fit.Quality == "recent-declining-fit", "as-of fit prefix/duplicate semantics");
+        Assert(a.Estimate(2).Quality == "insufficient-history" && a.Estimate(3).Quality == "missing", "no cross-actor data");
+        a.Advance(3); b.Advance(3);
+        Assert(a.Estimate(1).Seconds.HasValue && b.Estimate(1).Quality == "insufficient-history", "suffix becomes visible only at receipt; HP reset");
+        b.Advance(4.01f);
+        Assert(b.Estimate(1).Quality == "stale" && b.Estimate(1).Seconds == null, "stale estimate is unknown");
+        var flat = new ObservedHp([new(0,1,.5f),new(1,1,.5f),new(2,1,.5f),new(3,1,0)]);
+        flat.Advance(2);
+        Assert(flat.Estimate(1).Quality == "no-declining-fit" && flat.Estimate(1).Seconds == null, "flat is unknown");
+        flat.Advance(3);
+        Assert(flat.Estimate(1).Quality == "observed-zero" && flat.Estimate(1).Seconds == 0, "observed zero");
+        var horizon = new ObservedHp([new(0,1,.8f),new(29,1,.5f),new(30,1,.4f),new(31,1,.3f)]);
+        horizon.Advance(31);
+        Assert(horizon.Estimate(1).Samples == 3 && Math.Abs(horizon.Estimate(1).Seconds!.Value - 3) < .001f, "30 second lookback");
+        var shortFit = new ObservedHp([new(0,1,.8f),new(.1f,1,.6f),new(.2f,1,.5f)]);
+        shortFit.Advance(.2f);
+        Assert(shortFit.Estimate(1).Quality == "insufficient-history", "short span does not certify estimate");
+        bool rejected = false;
+        try { _ = new ObservedHp([new(2,1,.5f),new(1,1,.4f)]); } catch (ArgumentException) { rejected = true; }
+        Assert(rejected, "out-of-order input rejected");
+        Console.WriteLine("Observed HP synthetic adapter checks PASS");
+    }
+}

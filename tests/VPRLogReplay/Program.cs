@@ -52,7 +52,8 @@ var source = "using System; using System.Linq; using System.Collections.Generic;
     + "enum ActionID{None," + string.Join(',', actions) + "} enum StatusID{" + string.Join(',', statuses) + "}\n"
     + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Boundary.cs.txt")).Replace("// NATIVE CHECKS",NativeCheck("VicewinderPvE")+NativeCheck("SerpentsIrePvE")+finalKill).Replace("// HAS CADENCE", "public static bool HasCadenceContract = "+(hasCadence?"true":"false")+";").Replace("// ACTIONS", string.Join('\n', actions.Select(a => $"public FakeAction {a}=new(ActionID.{a});")))
     + production + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios.cs.txt"))
-    + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReawakenChainEvidence.cs.txt"));
+    + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReawakenChainEvidence.cs.txt"))
+    + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ObservedHp.cs.txt"));
 var compilation = CSharpCompilation.Create("VprSelection", [CSharpSyntaxTree.ParseText(source)],
     ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p)), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 using var stream = new MemoryStream();
