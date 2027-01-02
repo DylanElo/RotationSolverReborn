@@ -282,6 +282,24 @@ public partial class CustomRotation
 			IBaseAction.TargetOverride = null;
 
 			gcdAction = GCD();
+			// Some older job selectors nominate a stance/resource ability through GeneralGCD.
+			// It is not a GCD receipt, nor a legal fallback when the weave budget is full.
+			IAction? stanceAbility = null;
+			if (gcdAction is IBaseAction nominated && !nominated.Info.IsRealGCD && IsGcdNominatedAbility(nominated))
+			{
+				stanceAbility = nominated;
+				gcdAction = null;
+				if (DataCenter.DefaultGCDRemain <= 0f && DataCenter.IsBlockedByWeaveLimit(nominated))
+				{
+					IBaseAction.ResetOverrides();
+					IBaseAction.IgnoreClipping = true;
+					if (TryRecoverGcdNominatedAbility(nominated, out var fallback)
+						&& fallback is IBaseAction real && real.Info.IsRealGCD && !DataCenter.IsBlockedByWeaveLimit(real))
+					{
+						gcdAction = real;
+					}
+				}
+			}
 			DataCenter.RefreshWeaveBudget(gcdAction != null);
 			IBaseAction.IgnoreClipping = false;
 
@@ -296,6 +314,16 @@ public partial class CustomRotation
 			}
 			else
 			{
+				// Keep stance context for ability policy without publishing it as a real GCD.
+				if (stanceAbility != null)
+				{
+					if (!DataCenter.IsBlockedByWeaveLimit(stanceAbility))
+						return ActionHelper.CanUseGCD ? stanceAbility : Ability(stanceAbility, out var preferred) ? preferred : stanceAbility;
+					// The old overdue-GCD branch never evaluated a second ability here.
+					// Don't create a new repeated ability nomination when recovery was vetoed.
+					if (DataCenter.DefaultGCDRemain <= 0f)
+						return null;
+				}
 				IBaseAction.IgnoreClipping = true;
 				var selectedAbility = Ability(AddlePvE, out var ability) ? ability : null;
 				if (TryRecoverVoluntaryGcdHold(selectedAbility, out var recovery))
@@ -315,6 +343,14 @@ public partial class CustomRotation
 		{
 			IBaseAction.ResetOverrides();
 		}
+	}
+
+	// Opt-in: other rotations and their deliberate GCD holds are unchanged.
+	protected virtual bool IsGcdNominatedAbility(IBaseAction action) => false;
+	protected virtual bool TryRecoverGcdNominatedAbility(IBaseAction action, out IAction? gcd)
+	{
+		gcd = null;
+		return false;
 	}
 
 	// Defaults leave other jobs and their deliberate GCD holds unchanged.
