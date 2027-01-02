@@ -4,11 +4,13 @@ namespace RotationSolver.Rotations;
 
 public partial class CustomRotation
 {
-	public void ProcessFrame()
+	public void ProcessFrame() => TryProcessFrame();
+
+	internal bool TryProcessFrame()
 	{
 		if (!IsEnabled)
 		{
-			return;
+			return true;
 		}
 
 		ActionTracer.Suppressed = true;
@@ -16,10 +18,12 @@ public partial class CustomRotation
 		{
 			ActiveDutyRotation?.OnFrameUpdate();
 			OnFrameUpdate();
+			return true;
 		}
 		catch (Exception ex)
 		{
 			LogErrorOnce($"Exception in OnFrameUpdate method: {ex.Message}");
+			return false;
 		}
 		finally
 		{
@@ -85,6 +89,7 @@ public partial class CustomRotation
 		}
 		catch (Exception? ex)
 		{
+			newAction = gcdAction = null;
 			WhyNotValid = "Failed to invoke the next action, please contact support.";
 
 			while (ex != null)
