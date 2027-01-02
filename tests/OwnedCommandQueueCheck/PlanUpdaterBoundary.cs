@@ -13,8 +13,9 @@ namespace RotationSolver.Integrations.IPC
         public static List<BMRPlannedAction>? Snapshot = [];
         public static bool ThrowOnRead;
         public static int Polls;
-        public static bool SubscribeActionsChanged(Action callback) => true;
-        public static void UnsubscribeActionsChanged() {}
+        public static Action? Changed;
+        public static bool SubscribeActionsChanged(Action callback) { Changed = callback; return true; }
+        public static void UnsubscribeActionsChanged() => Changed = null;
         public static List<BMRPlannedAction>? GetUpcomingPlannedActions(float _) { Polls++; if (ThrowOnRead) throw new InvalidOperationException("read failure"); return Snapshot; }
     }
 }
@@ -166,6 +167,26 @@ internal static class PlanUpdaterBoundary
         StatusHelper.EquivalentActive = false;
         BMRPlanUpdater.Update();
         check("ambiguous same-id target never authorizes retry", !Pending());
+        // Source-linked actual callback: poisoned BMR sends the existing
+        // Plan.ActionsChanged event, revoking command generation before
+        // scheduled (potentially 5-second) fallback polling.
+        Reset();
+        DataCenter.Job = ECommons.ExcelServices.Job.SAM;
+        BMRPlanUpdater.Update();
+        var beforeChange = DataCenter.BmrCommandGeneration;
+        var pollsBeforeChange = BMRPlan_IPCSubscriber.Polls;
+        check("held delegated lease exists pre-revocation", Pending());
+        DataCenter.Queue.AddManual(999, new(999), null, Environment.TickCount64 / 1000d + 25);
+        BMRPlan_IPCSubscriber.Snapshot = null; // invalid provider refuses further reads
+        BMRPlan_IPCSubscriber.Changed?.Invoke();
+        check("actual event invalidates physical command queue immediately, without waiting for poll",
+            DataCenter.BmrCommandGeneration != beforeChange && BMRPlan_IPCSubscriber.Polls == pollsBeforeChange);
+        check("manual command preserved through plan revocation",
+            DataCenter.Queue.Peek(Environment.TickCount64 / 1000d)?.Action.ID == 999);
+        DataCenter.Queue.Remove(DataCenter.Queue.Peek(Environment.TickCount64 / 1000d)!);
+        BMRPlanUpdater.Update();
+        check("invalid provider cannot restore stale command on forced next poll",
+            !Pending() && DataCenter.BMRPlannedActions.Count == 0 && BMRPlan_IPCSubscriber.Polls == pollsBeforeChange + 1);
         // Force a scheduled poll without wall-clock sleeps (same actual updater and queue).
         void ForcePoll()
         {
