@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
@@ -8,6 +9,14 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+// Receipt labels are stable data, not localized UI. Keep numeric interpolation invariant
+// across Windows/Linux and thread/host locales (including a non-English test host).
+var hostCulture = CultureInfo.CurrentCulture.Name;
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+Console.WriteLine($"LABEL_CULTURE host={hostCulture} canonical=Invariant");
 var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
 string? baseline = args.Length == 2 && args[0] == "--baseline-ref" ? args[1] : null;
 string SourceReceipt(string path, string source)
