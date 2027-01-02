@@ -110,7 +110,14 @@ EzIPC.Version = () => 2; IPCSubscriber_Common.Ready = false;
 Check("disconnected plugin cannot own weave", !BMRPlan_IPCSubscriber.HasNativeMchWeaveOwner && !BMRPlan_IPCSubscriber.HasNativeBrdWeaveOwner);
 IPCSubscriber_Common.Ready = true;
 DataCenter.InCombat = true; Service.Config.UseBmrPlan = true;
-void AgeCache() => typeof(BMRPlan_IPCSubscriber).GetField("_cooldownPlanAt", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null,Environment.TickCount64-1100);
+void AgeCache()
+{
+    const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+    if (typeof(BMRPlan_IPCSubscriber).GetField("_cooldownPlanCache", flags) is { } cache)
+        cache.SetValue(null, null);
+    else
+        typeof(BMRPlan_IPCSubscriber).GetField("_cooldownPlanAt", flags)!.SetValue(null,Environment.TickCount64-1100);
+}
 AgeCache();
 Check("soon planned action reserves matching cooldown", BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
 var reads = EzIPC.Reads;
@@ -151,6 +158,96 @@ Check("replacing subscriber does not duplicate old callbacks", calls == 11 && BM
 BMRPlan_IPCSubscriber.UnsubscribeActionsChanged();
 gate.Raise();
 Check("normal unsubscribe removes event", calls == 11 && BMRPlan_IPCSubscriber.PlanVersion == versionBefore+2);
+// BMR's Dispose emits only Disposed after clearing prior events. RSR subscribes
+// only to Plan.ActionsChanged. A short provider/readiness gap can therefore have
+// no such event, even if observed by PlanNeedsSoon. Exercise real subscriber
+// read path, simulated transport observations only (not a real Dalamud reload).
+var cacheFailures=new List<string>();
+void CacheCheck(string label, bool ok)
+{
+    if(ok) Check(label,true);
+    else { Console.WriteLine("FAIL "+label); cacheFailures.Add(label); }
+}
+Service.Config.UseBmrPlan=true;
+DataCenter.InCombat=true;
+DataCenter.CommandStatus=0;
+IPCSubscriber_Common.Ready=true;
+EzIPC.Version=()=>2;
+EzIPC.Reply=_=>ValidPlan(actionPlan);
+AgeCache();
+Check("context-loss fixture primes actual positive reservation",BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+int beforeLoss=EzIPC.Reads;
+IPCSubscriber_Common.Ready=false;
+Check("observed disconnected frame releases hold without IPC",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeLoss);
+EzIPC.Reply=_=>"[]";
+IPCSubscriber_Common.Ready=true;
+CacheCheck("observed reconnect within cache interval reads new empty provider plan",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeLoss+1);
+int afterReconnect=EzIPC.Reads;
+CacheCheck("new empty plan reuses normal cache cadence",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==afterReconnect);
+
+EzIPC.Reply=_=>ValidPlan(actionPlan);
+AgeCache();
+Check("combat boundary fixture primes positive reservation",BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+DataCenter.InCombat=false;
+Check("observed out of combat cannot hold",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+DataCenter.InCombat=true;
+EzIPC.Reply=_=>"[]";
+int beforeCombat=EzIPC.Reads;
+CacheCheck("new observed combat context cannot reuse prior positive plan",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeCombat+1);
+
+EzIPC.Reply=_=>ValidPlan(actionPlan);
+AgeCache();
+Check("owner boundary fixture primes positive",BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+Service.Config.UseBmrPlan=false;
+EzIPC.Version=()=>0;
+Check("observed no planner nor native owner cannot hold",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+Service.Config.UseBmrPlan=true;
+EzIPC.Reply=_=>"[]";
+int beforeOwner=EzIPC.Reads;
+CacheCheck("restored observed ownership context rereads instead of prior positive",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeOwner+1);
+
+EzIPC.Reply=_=>ValidPlan(actionPlan);
+AgeCache();
+Check("failure boundary fixture primes positive",BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+AgeCache();
+EzIPC.Reply=_=>throw new InvalidOperationException("unreadable provider");
+int beforeFailure=EzIPC.Reads;
+CacheCheck("failed fresh refresh does not retain prior positive",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeFailure+1);
+CacheCheck("same context unreadable attempt is throttled but never positive",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeFailure+1);
+IPCSubscriber_Common.Ready=false;
+Check("observed gap after failed refresh still cannot hold",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+IPCSubscriber_Common.Ready=true;
+EzIPC.Reply=_=>ValidPlan(actionPlan);
+CacheCheck("observed reconnect bypasses failed-attempt cadence and fresh positive returns",BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeFailure+2);
+
+Check("subscribe actual existing plan-change gate for cache boundary",BMRPlan_IPCSubscriber.SubscribeActionsChanged(()=>{}));
+EzIPC.Reply=_=>ValidPlan(actionPlan);
+AgeCache();
+Check("event boundary fixture primes positive",BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+EzIPC.Reply=_=>"[]";
+int beforeEvent=EzIPC.Reads;
+gate.Raise();
+CacheCheck("delivered event invalidates cached positive immediately",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeEvent+1);
+AgeCache();
+EzIPC.Reply=_=>{gate.Raise(); return ValidPlan(actionPlan);};
+CacheCheck("event during actual read cannot publish prior context",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+EzIPC.Reply=_=>"[]";
+CacheCheck("next read after raced event uses new context",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+AgeCache();
+int beforeThrowEvent=EzIPC.Reads;
+EzIPC.Reply=_=>{gate.Raise(); throw new InvalidOperationException("old provider query failed during revocation");};
+CacheCheck("event during throwing query releases advice",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeThrowEvent+1);
+EzIPC.Reply=_=>ValidPlan(actionPlan);
+CacheCheck("throwing old generation cannot throttle or resurrect current generation",BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeThrowEvent+2);
+EzIPC.Reply=_=>ValidPlan(actionPlan);
+gate.Raise();
+CacheCheck("a subsequent valid generation can acquire healthy advice",BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false));
+BMRPlan_IPCSubscriber.UnsubscribeActionsChanged();
+EzIPC.Reply=_=>"[]";
+int beforeDetach=EzIPC.Reads;
+CacheCheck("explicit event-subscription detach cannot retain prior positive advice",!BMRPlan_IPCSubscriber.PlanNeedsSoon(tactician,90,false) && EzIPC.Reads==beforeDetach+1);
+BMRPlan_IPCSubscriber.UnsubscribeActionsChanged();
+if(cacheFailures.Count!=0){ Console.WriteLine($"AUTHORITY RESULT {cacheFailures.Count} failed"); Environment.ExitCode=1; return; }
 Check("resubscription before disposal", BMRPlan_IPCSubscriber.SubscribeActionsChanged(() => calls++));
 BMRPlan_IPCSubscriber.Dispose();
 gate.Raise();
