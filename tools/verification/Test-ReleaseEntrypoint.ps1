@@ -53,6 +53,7 @@ function dotnet {
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'blm-boundary-fail' -and $a[0] -eq 'run' -and $a[2] -ceq 'tests/BlmGcdAbilityBoundaryCheck'){$global:LASTEXITCODE=7}
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'blm-policy-fail' -and $a -contains '--check-blm-gcd-ability'){$global:LASTEXITCODE=7}
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'mch-rate-fail' -and $a -contains '--check-mch-rate-applicability'){$global:LASTEXITCODE=7}
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'mch-diagnostics-fail' -and $a -contains '--check-mch-diagnostic-purity'){$global:LASTEXITCODE=7}
     Write-Output 'synthetic native CLI response'
 }
 function python {
@@ -64,6 +65,7 @@ function python {
         if($global:__ReleaseIntegritySmoke.failureMode -eq 'wrong-source'){$sha='0'*40}
         Write-ReleaseJson $a[$ri+1] ([ordered]@{sourceCommit=$sha;differences=@()})
     }
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'mch-diagnostic-receipt-fail' -and $a -contains 'tools/verification/Check-MchDiagnosticReceipt.py'){$global:LASTEXITCODE=7}
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'failed-vpr-chain-mutations' -and $a -contains 'tests/VPRLogReplay/check_chain_mutations.py'){$global:LASTEXITCODE=7}
     Write-Output 'synthetic model CLI response'
 }
@@ -93,6 +95,8 @@ function Run-Entrypoint {
        'blm-boundary-fail'='Gate failed: BlmGcdAbilityBoundaryCheck'
        'blm-policy-fail'='Gate failed: Blm-gcd-ability-policy'
        'mch-rate-fail'='Gate failed: Mch-rate-applicability'
+       'mch-diagnostics-fail'='Gate failed: Mch-diagnostic-purity'
+       'mch-diagnostic-receipt-fail'='Gate failed: Mch-diagnostic-source-receipt'
        'delayed-target-fail'='Gate failed: DelayedFreeTargetCheck'
        'failed-world-prefix'='Gate failed: Observed-world-prefix'
        'failed-vpr-prefix'='Gate failed: VPR-causal-prefix'
@@ -125,7 +129,7 @@ function Run-Entrypoint {
             Assert-Smoke "$Plugin publication rejects tampered staged ZIP" $rejected
         }
         if($Plugin -eq 'RSR'){
-            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 49 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-rate-applicability'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 3)
+            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 51 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-purity'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-diagnostic-source-receipt'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*Check-MchDiagnosticReceipt.py*--source-tree*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-rate-applicability'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 4)
         }else{
             Assert-Smoke "BMR explicit $Profile and exact copy gate" ($m.profile -ceq $Profile -and $m.gates.Count -eq 3)
         }
@@ -168,6 +172,8 @@ try{
         Run-Entrypoint 'blm-boundary-fail' $false
         Run-Entrypoint 'blm-policy-fail' $false
         Run-Entrypoint 'mch-rate-fail' $false
+        Run-Entrypoint 'mch-diagnostics-fail' $false
+        Run-Entrypoint 'mch-diagnostic-receipt-fail' $false
         Run-Entrypoint 'delayed-target-fail' $false
         Run-Entrypoint 'failed-world-prefix' $false
         Run-Entrypoint 'failed-vpr-prefix' $false

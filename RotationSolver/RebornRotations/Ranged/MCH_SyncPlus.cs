@@ -1879,25 +1879,16 @@ public partial class MCH_SyncPlus : MCH_Reborn
 	private string _lastRotationState = string.Empty;
 
 	/// <summary>
-	/// The whole rotation's gate state in one line, covering every resource and every hook - not
-	/// just Queen. ActionTracer records what happened once an action reached CanUse; these gates
-	/// run *before* that, so an action this rotation suppresses never reaches the tracer at all and
-	/// leaves no evidence anywhere. Emitted only when the composed state actually changes, which
-	/// keeps a full pull to a few hundred lines rather than one per frame.
+	/// Report the scheduler result and gauges already observed by the actual selector.
+	/// Diagnostic output must not reevaluate action gates: some probe CanUse, read
+	/// plan windows or update party-buff tracking. Those are not read-only operations.
 	/// </summary>
 	private void LogRotationState()
 	{
 		if (!LogBurstReport) return;
 
-		// Decision is frame-cached and the two trackers are idempotent per frame, so every value
-		// below is a read of work this frame already did.
 		var state =
-			$"gcd[wf:{(ShouldUseWildfire ? 1 : 0)} hc:{(ShouldUseHypercharge ? 1 : 0)} "
-			+ $"fmf:{(ShouldUseFullMetalField ? 1 : 0)} burst:{(ShouldCommitPersonalBurst ? 1 : 0)}] "
-			+ $"res[bank:{(ShouldHoldFlexibleResources ? 1 : 0)} rea:{(ShouldHoldReassembleForBuffs ? 1 : 0)} "
-			+ $"spendrea:{(ShouldSpendRemainingReassemble ? 1 : 0)} qhold:{(ShouldHoldQueen ? 1 : 0)} "
-			+ $"qtarget:{QueenBatteryTarget}] "
-			+ $"gauge[heat:{Heat} batt:{Battery} oh:{(IsOverheated ? 1 : 0)} fmm:{(HasFullMetalMachinist ? 1 : 0)} "
+			$"gauge[heat:{Heat} batt:{Battery} oh:{(IsOverheated ? 1 : 0)} fmm:{(HasFullMetalMachinist ? 1 : 0)} "
 			+ $"robot:{(IsRobotActive ? 1 : 0)} wfup:{(HasWildfire ? 1 : 0)}] "
 			+ $"plan[{_decision.Wildfire}/{_decision.Resources}: {MCHSyncPlusPolicy.StableDecisionReason(_decision.Reason)}] "
 			+ $"buffs[{_activePartyBuffs}/{_expectedPartyBuffsCount}]";
@@ -1932,10 +1923,22 @@ public partial class MCH_SyncPlus : MCH_Reborn
 	public override void DisplayRotationStatus()
 	{
 		base.DisplayRotationStatus();
-		var decision = Decision;
 
-		ImGui.Text($"MCH Sync: {decision.Wildfire} - {decision.Reason}");
-		ImGui.Text($"Resources: {(decision.Resources == MCHSyncPlusResourcePlan.Bank ? "banking" : "spending")}");
+		// The UI can run even when an actual selector invocation was skipped. Never
+		// enter Decision or virtual plan getters here; both can advance observations.
+		// Existing combat-time stamps are enough to reject obviously stale samples,
+		// not to claim the last sample is still current after a same-time target/IPC change.
+		if (!ReferenceEquals(DataCenter.CurrentRotation, this) || !InCombat || IsDead
+			|| DataCenter.Job != ECommons.ExcelServices.Job.MCH
+			|| !_decisionComputedInCombat || _decisionComputedAt != EncounterTime)
+		{
+			ImGui.Text("MCH Sync: no current selector sample.");
+			return;
+		}
+
+		var decision = _decision;
+		ImGui.Text($"MCH Sync: cached selector value (latest attempt {_decisionComputedAt:F1}s; may predate latest attempt; not a live probe): {decision.Wildfire} - {decision.Reason}");
+		ImGui.Text($"Resources in sample: {(decision.Resources == MCHSyncPlusResourcePlan.Bank ? "banking" : "spending")}");
 
 		var plan = SyncPlusBurstPlan switch
 		{
@@ -1943,30 +1946,13 @@ public partial class MCH_SyncPlus : MCH_Reborn
 			MCHSyncPlusPlan.TrustParty => "Trust party buffs",
 			_ => "Solo / ignore party buffs",
 		};
-		ImGui.Text($"Plan: {plan}");
-		ImGui.Text($"Scheduler: {(TimelineAvailable ? $"BossMod timeline ({DataCenter.BMRActiveModuleName ?? "active"})" : "party-buff prediction (no timeline)")}");
-		ImGui.Text($"Watching: {(_expectedPartyBuffs?.Length > 0 ? _expectedPartyBuffs : "no party buffs")} ({_activePartyBuffs}/{_expectedPartyBuffsCount} live)");
+		ImGui.Text($"Plan setting: {plan}");
+		ImGui.Text($"Latest tracked party buffs (independent of last selector sample): {(_expectedPartyBuffs?.Length > 0 ? _expectedPartyBuffs : "no party buffs")} ({_activePartyBuffs}/{_expectedPartyBuffsCount})");
 
+		// Raw timeline values have their own observation owner. They are separate
+		// from the cached selector sample; do not poll the MCH Plan's virtual getters.
 		if (TimelineAvailable)
-		{
-			ImGui.Text($"Next downtime: {Describe(DowntimeIn)}   Next vulnerability: {Describe(BMRVulnerableIn)}");
-		}
-		else
-		{
-			var expected = SecondsUntilExpectedPartyBurst;
-			ImGui.Text(expected.HasValue
-				? $"Predicted party burst in: {expected.Value:F1}s"
-				: "Predicted party burst in: learning first window");
-		}
-
-		if (WildfirePvE.Cooldown.HasOneCharge && WildfireHeldFor > 0f)
-		{
-			ImGui.Text($"Wildfire held for: {WildfireHeldFor:F1}s");
-		}
-		if (_wildfireUses.Count > 0)
-		{
-			ImGui.Text($"Wildfire uses this fight: {_wildfireUses.Count}");
-		}
+			ImGui.Text($"Current timeline telemetry ({DataCenter.BMRActiveModuleName ?? "active"}): downtime {Describe(DowntimeIn)}, vulnerability {Describe(BMRVulnerableIn)}");
 	}
 
 	private static string Describe(float seconds)

@@ -20,7 +20,7 @@ namespace Dalamud.Bindings.ImGui
 {
 	public static class ImGui
 	{
-		public static void Text(string _) { }
+		public static void Text(string text) { FightSim.MchDiagnosticPurityCheck.ObserveUi(text); }
 		public static void TextColored(Vector4 _, string __) { }
 		public static void Spacing() { }
 		public static void Separator() { }
@@ -34,7 +34,7 @@ namespace ECommons.DalamudServices
 	/// <summary>Dalamud service boundaries: logging and current object-table lookup.</summary>
 	public static class Svc
 	{
-		public static class Log { public static void Info(string text) { if (Environment.GetEnvironmentVariable("FIGHTSIM_LOG") == "1") Console.WriteLine($"  LOG {Game.Now,7:F2} {text}"); } }
+		public static class Log { public static void Info(string text) { FightSim.MchDiagnosticPurityCheck.ObserveLog(text); if (Environment.GetEnvironmentVariable("FIGHTSIM_LOG") == "1") Console.WriteLine($"  LOG {Game.Now,7:F2} {text}"); } }
 		public static ObjectTable Objects { get; } = new();
 		public sealed class ObjectTable : IEnumerable<Dalamud.Game.ClientState.Objects.Types.IBattleChara>
 		{
@@ -325,6 +325,7 @@ namespace RotationSolver.Engine.Actions
 			bool skipComboCheck = false, bool skipCastingCheck = false, bool usedUp = false, bool skipAoeCheck = false, bool skipTTKCheck = false,
 			byte gcdCountForAbility = 0, bool checkActionManagerDirectly = false, TargetType targetOverride = default)
 		{
+			FightSim.MchDiagnosticPurityCheck.ObserveActionProbe(ActionId);
 			act = this;
 			if (!BasicCheck(skipStatusProvideCheck, skipStatusNeed)) return false;
 			if (!skipComboCheck && Info.IsGeneralGCD && !ComboCheck()) return false;
@@ -541,6 +542,9 @@ namespace RotationSolver.Engine.State
 		public static bool WasActionRejectedSince(uint id, double since) => RejectedActions.TryGetValue(id, out var at) && at >= since;
 		public static bool WeaveSlotsSpent;
 		public static bool IsBlockedByWeaveLimit(IAction action) => WeaveSlotsSpent || Weaves?.Exhausted == true;
+		public static CustomRotation? CurrentRotation { get; set; }
+		public static ECommons.ExcelServices.Job Job => Game.Job is FightSim.Machinist
+			? ECommons.ExcelServices.Job.MCH : ECommons.ExcelServices.Job.BRD;
 		public static bool IsInFRU => Game.IsInFRU;
 		public static bool IsInDMU => Game.Profile == FightProfile.Dmu;
 		public static float CombatTimeRaw => Game.Now;
@@ -614,7 +618,11 @@ namespace RotationSolver.Integrations.IPC
 	{
 		public static bool IsEnabled => Game.PlanEnabled;
 		public static int PlanVersion => 1;
-		public static List<BMRPlannedAction> GetUpcomingPlannedActions(float lookAhead) => Game.PlannedActions(lookAhead);
+		public static List<BMRPlannedAction> GetUpcomingPlannedActions(float lookAhead)
+		{
+			FightSim.MchDiagnosticPurityCheck.ObserveProbe("plan IPC");
+			return Game.PlannedActions(lookAhead);
+		}
 		public static bool PlanNeedsSoon(uint actionId, float recast, bool singleCommandCounts) => false;
 	}
 }
@@ -714,7 +722,7 @@ namespace RotationSolver.Rotations
 		// The party's JobBuffs (StatusList rebuilds them from the party; the sim's party is fixed).
 		public static List<StatusInfo> Buffs => Game.PartyJobs.SelectMany(j => JobBuffs.GetValueOrDefault(j, [])).ToList();
 		protected static int PartyBuffsVersion => 1;
-		public static void StatusList() { }
+		public static void StatusList() { FightSim.MchDiagnosticPurityCheck.ObserveProbe("StatusList"); }
 
 		public static IBattleChara? CurrentTarget => Game.CurrentTargetOverride ?? Game.Target;
 		public static IBattleChara Player => Game.Player;

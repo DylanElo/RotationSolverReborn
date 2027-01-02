@@ -21,7 +21,7 @@ $testSuites=@(
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
 )
-$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Bard-Apex','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
+$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-diagnostic-purity','Mch-diagnostic-source-receipt','Bard-Apex','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
 $required=@($testSuites+$extra)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
     throw 'Evidence directory must be empty'
@@ -66,6 +66,11 @@ try{
     Invoke-Gate 'Blm-gcd-ability-policy' dotnet @($sim,'tests/FightSim/timelines/fru-blm-BbK-1.json','--check-blm-gcd-ability')
     Invoke-Gate 'Wildfire-receipts' dotnet @($sim,'--check-mch-wildfire-receipt')
     Invoke-Gate 'Mch-rate-applicability' dotnet @($sim,'--check-mch-rate-applicability')
+    Invoke-Gate 'Mch-diagnostic-purity' dotnet @($sim,'--check-mch-diagnostic-purity')
+    Invoke-Gate 'Mch-diagnostic-source-receipt' python @(
+        'tools/verification/Check-MchDiagnosticReceipt.py','--log',(Join-Path $evidence 'Mch-diagnostic-purity.log'),
+        '--dll',$sim,'--source-root',$root,'--source-commit',$snapshot.source.commit,'--source-tree',$snapshot.source.tree)
+
     Invoke-Gate 'Bard-Apex' dotnet @($sim,$timeline,'--check-brd-apex-policy')
     Invoke-Gate 'Dot-targeting' dotnet @($sim,$timeline,'--check-dot-targeting')
     Invoke-Gate 'Observed-target-prefix' dotnet @($sim,$timeline,'--check-target-prefix')
