@@ -21,7 +21,7 @@ $testSuites=@(
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
 )
-$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-queen-target','Bard-Apex','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
+$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Mch-queen-target','Mch-heldout-evidence','Bard-Apex','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
 $required=@($testSuites+$extra)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
     throw 'Evidence directory must be empty'
@@ -34,6 +34,7 @@ function Invoke-Gate {
     param([string]$Name,[string]$Program,[string[]]$Arguments)
     Write-Host "== $Name"
     $log=Join-Path $evidence "$Name.log"
+    $null=New-Item -ItemType File -Path $log
     & $Program @Arguments 2>&1 | Tee-Object -FilePath $log
     $code=$LASTEXITCODE
     $results.Add([ordered]@{name=$Name;exitCode=$code;log=(Get-ReleaseFileRecord $log)})
@@ -68,6 +69,9 @@ try{
     Invoke-Gate 'Mch-rate-applicability' dotnet @($sim,'--check-mch-rate-applicability')
     Invoke-Gate 'Mch-queen-target' dotnet @($sim,'--check-mch-queen')
     if(@(Get-Content -LiteralPath (Join-Path $evidence 'Mch-queen-target.log') | Where-Object {$_ -ceq 'MCH Queen/P5 decisions: 265 assertions passed; 0 failed.'}).Count -ne 1){throw 'Mch-queen-target missing full 265-assertion transcript'}
+    # This gate preserves an observed timing counterexample, never claims six live credits.
+    Invoke-Gate 'Mch-heldout-evidence' dotnet @($sim,'--check-mch-held-out-wildfire')
+    if(@(Get-Content -LiteralPath (Join-Path $evidence 'Mch-heldout-evidence.log') | Where-Object {$_ -ceq 'Held-out observation: model 5/6, earlier-effect control 6/6, observed maximum status 5/6; 5 controls passed.'}).Count -ne 1){throw 'Mch-heldout-evidence missing exact observation transcript'}
     Invoke-Gate 'Bard-Apex' dotnet @($sim,$timeline,'--check-brd-apex-policy')
     Invoke-Gate 'Dot-targeting' dotnet @($sim,$timeline,'--check-dot-targeting')
     Invoke-Gate 'Observed-target-prefix' dotnet @($sim,$timeline,'--check-target-prefix')
