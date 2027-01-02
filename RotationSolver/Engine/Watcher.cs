@@ -64,7 +64,9 @@ public static class Watcher
 				DataCenter.AddActionRejected(p3);
 				if (Service.Config.InDebug)
 				{
-					PluginLog.Debug($"[Watcher] The server rejected action {p3} (log message {p1}).");
+					// Preserve raw rejection provenance for future native validation. p6 is
+					// not yet proven to identify an exact RSR receipt occurrence here.
+					PluginLog.Debug($"[Watcher] The server rejected action {p3} (log message {p1}; raw actor={entityId}, category={category}, p2={p2}, p4={p4}, p5={p5}, p6={p6}, p7={p7}, p8={p8}, target={targetId}, replaying={replaying}).");
 				}
 			}
 		}

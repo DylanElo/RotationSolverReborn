@@ -63,6 +63,23 @@ internal sealed class OwnedCommandQueue<TAction, TTarget>
 		return readmit ?? [];
 	}
 
+	// On an unreadable plan snapshot no lease stays executable. Return the exact
+	// original deadlines of unexpired, never-selected leases for bounded reconsideration.
+	internal IReadOnlyDictionary<uint, double> SuspendPlans(long generation, double now)
+	{
+		var retry = new Dictionary<uint, double>();
+		if (generation != Generation || !double.IsFinite(now)) return retry;
+		for (var i = _entries.Count - 1; i >= 0; --i)
+		{
+			var entry = _entries[i];
+			if (entry.PlanActionId is not uint id) continue;
+			if (!entry.SelectionObserved && entry.Deadline > now)
+				retry[id] = entry.Deadline;
+			_entries.RemoveAt(i);
+		}
+		return retry;
+	}
+
 	internal Entry? Peek(double now)
 	{
 		_entries.RemoveAll(e => e.Deadline < now);

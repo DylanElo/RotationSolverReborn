@@ -138,6 +138,11 @@ var seedStart = int.Parse(Opt("--seed-start") ?? "0");
 var configPath = Opt("--config") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher", "pluginConfigs", "RotationSolver.json");
 
 var timeline = Timeline.Load(path);
+if (args.Contains("--check-blm-gcd-ability"))
+{
+	BlmGcdAbilityPolicyCheck.Run(timeline);
+	return 0;
+}
 if (args.Contains("--check-target-prefix"))
 {
 	ObservedTargetCheck.Run(timeline);

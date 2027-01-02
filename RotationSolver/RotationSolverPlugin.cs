@@ -204,6 +204,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 
 	private static void ClientState_TerritoryChanged(uint id)
 	{
+		RSCommands.InvalidatePendingTargetDelay();
 		_lastResyncedTerritoryId = 0;
 		DataCenter.ResetAllRecords();
 		MacroUpdater.Clear();

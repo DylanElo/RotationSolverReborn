@@ -82,7 +82,8 @@ internal static class MajorUpdater
 		CommonUpdate();
 		Run("CleanupUpdate", CleanupUpdate);
 		StateUpdate();
-		Run("Secondary RSRUpdate", () => MiscAndTargetFreelyUpdate(frameValid));
+		if (!Run("Secondary RSRUpdate", () => MiscAndTargetFreelyUpdate(frameValid)))
+			RSCommands.InvalidatePendingTargetDelay();
 	}
 
 	private static bool ShouldRunThisCycle(IFramework framework, out bool isValid)
@@ -125,6 +126,7 @@ internal static class MajorUpdater
 	private static void InvalidateActionFrame()
 	{
 		Service.CanMove = true;
+		RSCommands.InvalidatePendingTargetDelay();
 		ActionUpdater.ClearNextAction();
 	}
 
@@ -174,6 +176,7 @@ internal static class MajorUpdater
 
 		if (!isActivated)
 		{
+			RSCommands.InvalidatePendingTargetDelay();
 			if (_wasActivated)
 			{
 				_wasActivated = false;
@@ -393,6 +396,7 @@ internal static class MajorUpdater
 		if (!frameValid || !DataCenter.TargetFreelyEnabled || DataCenter.IsPvP || !DataCenter.State || !DataCenter.InCombat
 			|| ActionUpdater.NextAction != null || Player.Object == null || Svc.Targets.Target != null)
 		{
+			RSCommands.InvalidatePendingTargetDelay();
 			return;
 		}
 
@@ -416,11 +420,13 @@ internal static class MajorUpdater
 
 		if (closestEnemy == null)
 		{
+			RSCommands.InvalidatePendingTargetDelay();
 			return;
 		}
 
 		if (!Service.Config.TargetDelayEnable)
 		{
+			RSCommands.InvalidatePendingTargetDelay();
 			Svc.Targets.Target = closestEnemy;
 		}
 		else

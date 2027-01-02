@@ -1,0 +1,55 @@
+// Exact Invoke and job hook bodies run over controlled native admission, budget,
+// and phase-assessment boundaries. No physical requests or receipts are generated.
+interface IAction {uint ID{get;}}
+interface IBaseAction:IAction
+{
+    Info Info{get;}
+    static bool ShouldEndSpecial, IgnoreClipping, AutoHealCheck;
+    static object? TargetOverride;
+    static void ResetOverrides(){ShouldEndSpecial=IgnoreClipping=AutoHealCheck=false;TargetOverride=null;}
+}
+sealed class Info(bool gcd)
+{
+    public bool IsRealGCD {get;}=gcd;
+    public bool Unlocked=true;
+    public float CastTime{get;}=gcd?2f:0f;
+    public bool EnoughLevelAndQuest()=>Unlocked;
+}
+sealed class A(uint id,bool gcd):IBaseAction
+{
+    public uint ID{get;}=id;
+    public Info Info{get;}=new(gcd);
+    public bool NativeAllows=true;
+    public int CanUseCalls;
+    public bool CanUse(out IAction? act, bool usedUp=false){CanUseCalls++; act=NativeAllows?this:null;return act!=null;}
+}
+static class Service{public static float CountDownTime;}
+static class ActionHelper {public static bool CanUseGCD=true;}
+static class DataCenter
+{
+    public static bool InCombat=true,AbilityBlocked,RealGcdBlocked;
+    public static float DefaultGCDRemain;
+    public static List<bool> Refreshes=[];
+    public static int PhysicalRequests,Receipts;
+    public static bool IsBlockedByWeaveLimit(IAction action)=>action is IBaseAction a && (a.Info.IsRealGCD?RealGcdBlocked:AbilityBlocked);
+    public static void RefreshWeaveBudget(bool hasGcd)=>Refreshes.Add(hasGcd);
+}
+enum ActionID{LeyLinesPvE}
+class Boundary
+{
+    public A ManafontPvE=new(1,false),TransposePvE=new(2,false),BlizzardIiiPvE=new(3,true),FireIiiPvE=new(4,true),AddlePvE=new(5,false), Fallback=new(6,true), Other=new(7,false);
+    public A TriplecastPvE=new(8,false),SwiftcastPvE=new(9,false),RetracePvE=new(10,false);
+    public IAction? Selected,AbilitySelected,LastAbilityContext;
+    public bool IsMoving,NextGCDisInstant,UseTriplecastForMovement=true,UseSwiftcastForMovement=true,UseRetrace;
+    public bool HasHostilesInRange=>HasHostilesInMaxRange;
+    protected bool IsLastAbility(ActionID action)=>false;
+    public bool InCombat=true,HasHostilesInMaxRange=true,IsAoeMode,InAstralFire=true,CanCastMoreFireST,ReadyToTransposeToFireST;
+    public sealed class FakePlayer { public bool IsCasting; }
+    public FakePlayer? Player=new();
+    public int ViperRecoveryCalls, AbilityCalls;
+    protected IAction? GCD()=>Selected;
+    protected bool Ability(IAction nextGcd,out IAction? act){AbilityCalls++;LastAbilityContext=nextGcd;act=AbilitySelected;return act!=null||GeneralAbility(nextGcd,out act);}
+    protected virtual bool GeneralAbility(IAction nextGCD,out IAction? act){act=null;return false;}
+    protected IAction? CountDownAction(float time)=>null;
+    protected void LogErrorOnce(string error)=>throw new Exception(error);
+}

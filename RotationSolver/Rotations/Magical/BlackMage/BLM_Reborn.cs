@@ -720,6 +720,35 @@ public class BLM_Reborn : BlackMageRotation
 		return base.GeneralAbility(nextGCD, out act);
 	}
 
+	// The stance abilities are still selected by their existing native CanUse branches.
+	// Dispatch distinguishes them from a real GCD, and only asks for recovery once
+	// the GCD is actually overdue and the ability is blocked by the current weave budget.
+	protected override bool IsGcdNominatedAbility(IBaseAction action)
+		=> action.ID == ManafontPvE.ID || action.ID == TransposePvE.ID;
+
+	protected override bool TryRecoverGcdNominatedAbility(IBaseAction action, out IAction? gcd)
+	{
+		gcd = null;
+		if (!InCombat || !HasHostilesInMaxRange || IsAoeMode || Player?.IsCasting != false)
+			return false;
+
+		// At zero usable fire MP, waiting for Manafont/Transpose may consume every
+		// weave slot. End the fire phase only when no further fire payload is due.
+		// These are native CanUse checks, not proof that a cast has already landed.
+		if (InAstralFire && !CanCastMoreFireST
+			&& BlizzardIiiPvE.Info.EnoughLevelAndQuest()
+			&& BlizzardIiiPvE.CanUse(out gcd))
+			return true;
+
+		// The existing ST ice readiness already verifies full MP, hearts, Firestarter,
+		// and no pending Paradox. Enter fire through the normal native Fire III instead.
+		if (action.ID == TransposePvE.ID && ReadyToTransposeToFireST && FireIiiPvE.CanUse(out gcd))
+			return true;
+
+		gcd = null;
+		return false;
+	}
+
 	protected override bool GeneralGCD(out IAction? act)
 	{
 		if (!HasHostilesInMaxRange)

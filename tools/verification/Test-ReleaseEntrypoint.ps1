@@ -46,6 +46,12 @@ function dotnet {
         [IO.File]::WriteAllText((Join-Path $global:__ReleaseIntegritySmoke.repo 'bin/Release/RotationSolver.dll'),'mutated after checks began')
     }
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'failed-test' -and $a[0] -eq 'run'){$global:LASTEXITCODE=7}
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'failed-world-prefix' -and $a -contains '--check-observed-world-prefix' -and $a -contains '--observed-world-only'){$global:LASTEXITCODE=7}
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'failed-vpr-prefix' -and $a -contains '--check-causal-prefix'){$global:LASTEXITCODE=7}
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'failed-vpr-chain-outcomes' -and $a -contains '--check-chain-outcomes'){$global:LASTEXITCODE=7}
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'delayed-target-fail' -and $a[0] -eq 'run' -and $a[2] -ceq 'tests/DelayedFreeTargetCheck'){$global:LASTEXITCODE=7}
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'blm-boundary-fail' -and $a[0] -eq 'run' -and $a[2] -ceq 'tests/BlmGcdAbilityBoundaryCheck'){$global:LASTEXITCODE=7}
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'blm-policy-fail' -and $a -contains '--check-blm-gcd-ability'){$global:LASTEXITCODE=7}
     Write-Output 'synthetic native CLI response'
 }
 function python {
@@ -57,6 +63,7 @@ function python {
         if($global:__ReleaseIntegritySmoke.failureMode -eq 'wrong-source'){$sha='0'*40}
         Write-ReleaseJson $a[$ri+1] ([ordered]@{sourceCommit=$sha;differences=@()})
     }
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'failed-vpr-chain-mutations' -and $a -contains 'tests/VPRLogReplay/check_chain_mutations.py'){$global:LASTEXITCODE=7}
     Write-Output 'synthetic model CLI response'
 }
 function Assert-Smoke([string]$Name,[bool]$Value){
@@ -82,6 +89,13 @@ function Run-Entrypoint {
     $expectedErrors=@{
        'wrong-source'='Model report missing or not a green exact-source result'
        'failed-test'='Gate failed: ActionExecutionTimingCheck'
+       'blm-boundary-fail'='Gate failed: BlmGcdAbilityBoundaryCheck'
+       'blm-policy-fail'='Gate failed: Blm-gcd-ability-policy'
+       'delayed-target-fail'='Gate failed: DelayedFreeTargetCheck'
+       'failed-world-prefix'='Gate failed: Observed-world-prefix'
+       'failed-vpr-prefix'='Gate failed: VPR-causal-prefix'
+       'failed-vpr-chain-outcomes'='Gate failed: VPR-chain-outcomes'
+       'failed-vpr-chain-mutations'='Gate failed: VPR-chain-mutations'
        'changed-dll'='Tested artifact changed: RotationSolver.dll'
        'missing-inventory'='Rotation check inventory changed'
        'stale-copy'='The test loaded a different DLL'
@@ -109,7 +123,7 @@ function Run-Entrypoint {
             Assert-Smoke "$Plugin publication rejects tampered staged ZIP" $rejected
         }
         if($Plugin -eq 'RSR'){
-            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 41 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 3)
+            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 48 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 3)
         }else{
             Assert-Smoke "BMR explicit $Profile and exact copy gate" ($m.profile -ceq $Profile -and $m.gates.Count -eq 3)
         }
@@ -122,8 +136,8 @@ try{
     if($Plugin -eq 'RSR'){
         Copy-Item -LiteralPath "$PSScriptRoot/Invoke-RotationReleaseChecks.ps1" -Destination $tools
         # Independent inventory intentionally matches pending repository test folders.
-        $suiteDirs=@('ActionExecutionTimingCheck','BLMSyncPlusPolicyCheck','BRDPlanFailureCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck','CommandHandlerCheck',
-          'ConfigIpcThreadCheck','CountdownEndCheck','FinalKillCheck','MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
+        $suiteDirs=@('ActionExecutionTimingCheck','BlmGcdAbilityBoundaryCheck','BLMSyncPlusPolicyCheck','BRDPlanFailureCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck','CommandHandlerCheck',
+          'ConfigIpcThreadCheck','CountdownEndCheck','DelayedFreeTargetCheck','FinalKillCheck','MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
           'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck','OwnedCommandQueueCheck',
           'PartyBuffListCheck','PhysicalShadowObservationCheck','PlannedMchUtilityWeaveCheck','RangedActionSelectionCheck','RotationConfigLifecycleCheck',
           'SAMActionSelectionCheck','SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
@@ -149,6 +163,13 @@ try{
         Run-Entrypoint 'intact' $true
         Run-Entrypoint 'wrong-source' $false
         Run-Entrypoint 'failed-test' $false
+        Run-Entrypoint 'blm-boundary-fail' $false
+        Run-Entrypoint 'blm-policy-fail' $false
+        Run-Entrypoint 'delayed-target-fail' $false
+        Run-Entrypoint 'failed-world-prefix' $false
+        Run-Entrypoint 'failed-vpr-prefix' $false
+        Run-Entrypoint 'failed-vpr-chain-outcomes' $false
+        Run-Entrypoint 'failed-vpr-chain-mutations' $false
         # Last case mutates input bytes; no further success run on changed files.
         Run-Entrypoint 'changed-dll' $false
         Remove-Item -LiteralPath "$repo/tests/ActionExecutionTimingCheck"

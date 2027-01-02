@@ -78,6 +78,7 @@ namespace RotationSolver
         public List<TargetingType> TargetingTypes { get; } = [TargetingType.Big, TargetingType.LowHP, TargetingType.Nearest];
         public int TargetingIndex;
         public bool ShowToggledSettingInChat, ShowInfoOnToast, PvpStateControl, ToggleManual, ToggleAuto;
+        public bool TargetFreely = true;
     }
     public static class RotationSolverPlugin { public static int OpenCount; public static void OpenConfigWindow() => OpenCount++; }
     public enum UiString { Commands_Rotation, Commands_Start, Commands_Off }
@@ -112,6 +113,8 @@ namespace RotationSolver.Data
         public static TargetingType? TargetingTypeOverride;
         public static TargetingType TargetingType => TargetingTypeOverride ?? Service.Config.TargetingTypes[Service.Config.TargetingIndex];
         public static RotationSolver.Integrations.IPC.IpcStateOverrides? IpcOverrides;
+        public static bool TargetFreelyOverride;
+        public static bool TargetFreelyEnabled => (State ? IpcOverrides?.TargetFreely : null) ?? (Service.Config.TargetFreely || TargetFreelyOverride);
         public static SpecialCommandType SpecialType;
         public static bool IsInDutyReplay() => Replay;
         public static bool AutoFaceTargetOnActionSetting() => AutoFace;
@@ -121,19 +124,31 @@ namespace RotationSolver.Data
 }
 namespace RotationSolver.Integrations.IPC
 {
-    public sealed class IpcStateOverrides { }
+    public sealed class IpcStateOverrides { public bool? TargetFreely { get; init; } }
     public static class Wrath_IPCSubscriber { public static int Releases; public static void Release() => Releases++; }
 }
 namespace RotationSolver.Updaters
 {
-    public static class ActionUpdater { public static object? NextAction, NextGCDAction; public static long AutoCancelTick; }
+    public static class ActionUpdater
+    {
+        public static object? NextAction, NextGCDAction;
+        public static long AutoCancelTick;
+        public static int Clears;
+        public static void ClearNextAction() { NextAction = NextGCDAction = null; Clears++; }
+    }
 }
 namespace RotationSolver.Commands
 {
     public static partial class RSCommands
     {
         private static bool started = false;
-        private static bool _targetDelayPending = false;
+        // The command suite links the production registration and state dispatcher, not
+        // the scheduler. Model the boundary's observable invalidation; the exact
+        // delayed request implementation is exercised by DelayedFreeTargetCheck.
+        private static bool _targetDelayPending = false; // also supports the old registration source control
+        public static bool HasPendingTargetDelay => _targetDelayPending;
+        public static void SeedPendingTargetDelay() => _targetDelayPending = true;
+        internal static void InvalidatePendingTargetDelay() => _targetDelayPending = false;
         public static (OtherCommandType Type, string Extra)? LastOther;
         private static void DoOtherCommand(OtherCommandType type, string extra) => LastOther = (type, extra);
     }

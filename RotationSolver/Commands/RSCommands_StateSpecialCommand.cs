@@ -376,6 +376,15 @@ namespace RotationSolver.Commands
 				stateType = StateCommandType.Off;
 			}
 
+			if (stateType == StateCommandType.Off || !DataCenter.State
+				|| DataCenter.IsManual != (stateType is StateCommandType.Manual or StateCommandType.Henched)
+				|| DataCenter.IsTargetOnly != (stateType == StateCommandType.TargetOnly)
+				|| DataCenter.IsAutoDuty != (stateType == StateCommandType.AutoDuty)
+				|| DataCenter.IsHenched != (stateType == StateCommandType.Henched)
+				|| DataCenter.IsPvPStateEnabled != (stateType == StateCommandType.PvP))
+			{
+				InvalidatePendingTargetDelay();
+			}
 			DataCenter.State = stateType != StateCommandType.Off;
 			DataCenter.IsManual = stateType is StateCommandType.Manual or StateCommandType.Henched;
 			DataCenter.IsTargetOnly = stateType == StateCommandType.TargetOnly;
@@ -397,7 +406,7 @@ namespace RotationSolver.Commands
 			{
 				DataCenter.ResetAllRecords();
 				Wrath_IPCSubscriber.Release();
-				ActionUpdater.NextAction = ActionUpdater.NextGCDAction = null;
+				ActionUpdater.ClearNextAction();
 				Service.CanMove = true;
 			}
 
@@ -412,6 +421,8 @@ namespace RotationSolver.Commands
 			}
 
 			DataCenter.IpcOverrides = DataCenter.State ? ipcOverrides : null;
+			if (!DataCenter.TargetFreelyEnabled)
+				InvalidatePendingTargetDelay();
 			_stateString = stateType == StateCommandType.AutoDuty && autodutyTargeting.HasValue
 				? $"{stateType.ToStateString()} ({autodutyTargeting})"
 				: stateType.ToStateString();

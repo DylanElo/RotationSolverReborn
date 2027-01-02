@@ -26,7 +26,10 @@ var commands = new ClockBoundary().Visit(CSharpSyntaxTree.ParseText(commandsText
 var updater = new ClockBoundary().Visit(CSharpSyntaxTree.ParseText(updaterText).GetRoot())!;
 string Methods(SyntaxNode source, params string[] names) => string.Join("\n", source.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => names.Contains(m.Identifier.Text)));
 var fields = string.Join("\n", commands.DescendantNodes().OfType<FieldDeclarationSyntax>());
-var production = "static partial class RSCommands {" + fields + Methods(commands, "CanDoAnAction", "DoAction", "RandomSeconds") + "}\n"
+// Field extraction includes the delayed-target ticket even though the timing
+// scenarios do not exercise it. Link its exact nested type from the same source.
+var nestedRecords = string.Join("\n", commands.DescendantNodes().OfType<RecordDeclarationSyntax>());
+var production = "static partial class RSCommands {" + nestedRecords + fields + Methods(commands, "CanDoAnAction", "DoAction", "RandomSeconds") + "}\n"
     + "static partial class ActionUpdater {" + Methods(updater, "CanDoAction", "PlayerHasLockActions", "IsPlayerOccupied", "CanQueueGcd") + "}\n";
 foreach (var (name, source) in new[] { ("RSCommands_Actions", commandsText), ("ActionUpdater", updaterText) })
     Console.WriteLine($"SOURCE {name} {Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)))}");
