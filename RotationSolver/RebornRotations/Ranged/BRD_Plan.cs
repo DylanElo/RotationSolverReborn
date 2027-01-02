@@ -86,6 +86,8 @@ public sealed class BRD_Plan : BRD_Reborn
 					// No answer is not the same as a hidden window: play without a plan until BossMod answers again.
 					_windows = [];
 					_planSeen = false;
+					_windowEnd = DateTime.MinValue;
+					_windowPotion = false;
 				}
 			}
 			var age = (float)(now - _answeredAt).TotalSeconds;
