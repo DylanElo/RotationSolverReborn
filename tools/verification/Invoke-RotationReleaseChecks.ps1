@@ -13,7 +13,7 @@ $package=Join-Path $dir 'RotationSolver/latest.zip'
 $names=@('ECommons.dll','RebornMaterial.dll','RotationSolver.deps.json','RotationSolver.dll','RotationSolver.json')
 $testSuites=@(
   'ActionExecutionTimingCheck','BLMSyncPlusPolicyCheck','BRDPlanFailureCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck',
-  'CommandHandlerCheck','ConfigIpcThreadCheck','CountdownEndCheck','FinalKillCheck',
+  'CommandHandlerCheck','ConfigIpcThreadCheck','CountdownEndCheck','DelayedFreeTargetCheck','FinalKillCheck',
   'MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
   'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck',
   'OwnedCommandQueueCheck','PartyBuffListCheck','PhysicalShadowObservationCheck','PlannedMchUtilityWeaveCheck',

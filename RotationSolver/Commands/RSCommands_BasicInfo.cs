@@ -36,7 +36,7 @@ namespace RotationSolver.Commands
 		{
 			_commandsEnabled = false;
 			started = false;
-			_targetDelayPending = false;
+			InvalidatePendingTargetDelay();
 			foreach (var command in _registeredCommands)
 			{
 				_ = Svc.Commands.RemoveHandler(command);

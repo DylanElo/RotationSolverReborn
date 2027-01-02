@@ -46,6 +46,7 @@ function dotnet {
         [IO.File]::WriteAllText((Join-Path $global:__ReleaseIntegritySmoke.repo 'bin/Release/RotationSolver.dll'),'mutated after checks began')
     }
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'failed-test' -and $a[0] -eq 'run'){$global:LASTEXITCODE=7}
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'delayed-target-fail' -and $a[0] -eq 'run' -and $a[2] -ceq 'tests/DelayedFreeTargetCheck'){$global:LASTEXITCODE=7}
     Write-Output 'synthetic native CLI response'
 }
 function python {
@@ -82,6 +83,7 @@ function Run-Entrypoint {
     $expectedErrors=@{
        'wrong-source'='Model report missing or not a green exact-source result'
        'failed-test'='Gate failed: ActionExecutionTimingCheck'
+       'delayed-target-fail'='Gate failed: DelayedFreeTargetCheck'
        'changed-dll'='Tested artifact changed: RotationSolver.dll'
        'missing-inventory'='Rotation check inventory changed'
        'stale-copy'='The test loaded a different DLL'
@@ -109,7 +111,7 @@ function Run-Entrypoint {
             Assert-Smoke "$Plugin publication rejects tampered staged ZIP" $rejected
         }
         if($Plugin -eq 'RSR'){
-            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 41 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 3)
+            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 42 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 3)
         }else{
             Assert-Smoke "BMR explicit $Profile and exact copy gate" ($m.profile -ceq $Profile -and $m.gates.Count -eq 3)
         }
@@ -123,7 +125,7 @@ try{
         Copy-Item -LiteralPath "$PSScriptRoot/Invoke-RotationReleaseChecks.ps1" -Destination $tools
         # Independent inventory intentionally matches pending repository test folders.
         $suiteDirs=@('ActionExecutionTimingCheck','BLMSyncPlusPolicyCheck','BRDPlanFailureCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck','CommandHandlerCheck',
-          'ConfigIpcThreadCheck','CountdownEndCheck','FinalKillCheck','MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
+          'ConfigIpcThreadCheck','CountdownEndCheck','DelayedFreeTargetCheck','FinalKillCheck','MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
           'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck','OwnedCommandQueueCheck',
           'PartyBuffListCheck','PhysicalShadowObservationCheck','PlannedMchUtilityWeaveCheck','RangedActionSelectionCheck','RotationConfigLifecycleCheck',
           'SAMActionSelectionCheck','SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
@@ -149,6 +151,7 @@ try{
         Run-Entrypoint 'intact' $true
         Run-Entrypoint 'wrong-source' $false
         Run-Entrypoint 'failed-test' $false
+        Run-Entrypoint 'delayed-target-fail' $false
         # Last case mutates input bytes; no further success run on changed files.
         Run-Entrypoint 'changed-dll' $false
         Remove-Item -LiteralPath "$repo/tests/ActionExecutionTimingCheck"
