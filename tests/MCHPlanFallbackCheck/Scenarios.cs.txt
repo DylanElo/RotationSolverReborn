@@ -242,6 +242,52 @@ static class Scenarios {
   BMRPlan_IPCSubscriber.Entries=[Burst(0)];
   Check("reconnect sequence accepts recovered open plan",Poll(reconnect,7)!=null&&(bool)Field(reconnect,"_planSeen"));
 
+  // C02/C09: a prior open window's grace belongs to the current transport lease.
+  // The real getters arm both timestamps; Poll only advances the fake answer age.
+  MCH_Plan ArmedGrace(string context){
+   var p=New(false,Burst(-1));p.PartyBurstActive=p.FullPartyBurstActive=true;
+   Check($"C09 {context} live authored window commits and arms its potion",Commit(p.Probe())&&p.PotionAllowed());
+   return p;
+  }
+  object? RawPlannedPotion(MCH_Plan p)=>typeof(MCH_Plan).GetProperty("PlannedPotionNow",Private)!.GetValue(p);
+  var expired=ArmedGrace("transport-loss");
+  BMRPlan_IPCSubscriber.Fails=true;
+  Check("C09 transient one-second failure keeps legitimately armed grace",Poll(expired,1)!=null
+   &&(DateTime)Field(expired,"_windowEnd")>DateTime.MinValue&&(DateTime)Field(expired,"_potionWindowEnd")>DateTime.MinValue);
+  Check("C09 near-expiry failed read still retains the grace",Poll(expired,4.5)!=null
+   &&(DateTime)Field(expired,"_windowEnd")>DateTime.MinValue&&(DateTime)Field(expired,"_potionWindowEnd")>DateTime.MinValue);
+  Check("C09 expired transport revokes both authored grace timestamps",Poll(expired,5.5)==null
+   &&(DateTime)Field(expired,"_windowEnd")==DateTime.MinValue&&(DateTime)Field(expired,"_potionWindowEnd")==DateTime.MinValue);
+  expired.EncounterTime++;
+  Check("C09 expired transport returns potion authority to ordinary fallback",RawPlannedPotion(expired)==null);
+  BMRPlan_IPCSubscriber.Fails=false;
+  BMRPlan_IPCSubscriber.Entries=[Burst(80) with {OptionName="Window"}];
+  Check("C09 reconnected distant window is actually read",Poll(expired,0) is MCHPlanWindow w && w.StartIn>79f);
+  expired.FullPartyBurstActive=false;expired.BMRActive=true;expired.DowntimeIn=12;expired.EncounterTime++;
+  Check("C09 distant partial burst cannot borrow revoked late grace",Held(expired.Probe())&&!expired.SelectWildfire(out _));
+  Check("C09 new non-potion window cannot borrow revoked potion grace",RawPlannedPotion(expired) is false);
+  BMRPlan_IPCSubscriber.Entries=[Burst(-1)];
+  _=Poll(expired,0);expired.FullPartyBurstActive=true;expired.DowntimeIn=45;expired.EncounterTime++;
+  Check("C09 genuinely reopened authored potion window rearms grace",Commit(expired.Probe())&&expired.PotionAllowed());
+  var afterExpiry=ArmedGrace("post-expiry-empty");
+  BMRPlan_IPCSubscriber.Fails=true;_ = Poll(afterExpiry,5.5);
+  BMRPlan_IPCSubscriber.Fails=false;BMRPlan_IPCSubscriber.Entries=[];
+  Check("C09 successful empty after detected expiry cannot manufacture hidden plan",Poll(afterExpiry,0)==null
+   &&!(bool)Field(afterExpiry,"_planSeen")&&(DateTime)Field(afterExpiry,"_windowEnd")==DateTime.MinValue
+   &&(DateTime)Field(afterExpiry,"_potionWindowEnd")==DateTime.MinValue);
+  var independent=New(false,Burst(-1));independent.HasPartyBurstSources=false;independent.Buffs.Clear();
+  Check("C09 no-party authored window commits and arms potion without raid buffs",Commit(independent.Probe())&&independent.PotionAllowed());
+  BMRPlan_IPCSubscriber.Fails=true;_ = Poll(independent,5.5);
+  BMRPlan_IPCSubscriber.Fails=false;BMRPlan_IPCSubscriber.Entries=[Burst(80) with {OptionName="Window"}];
+  _=Poll(independent,0);independent.EncounterTime++;
+  Check("C09 no-party distant reconnect cannot borrow old window grace",!Commit(independent.Probe())&&!independent.SelectWildfire(out _));
+  var empty=ArmedGrace("successful-empty");
+  BMRPlan_IPCSubscriber.Entries=[];
+  var emptyWindow=Poll(empty,0);empty.EncounterTime++;
+  Check("C09 successful empty response keeps hidden window and legitimate grace",emptyWindow is MCHPlanWindow hw&&hw.StartIn==999f
+   &&(DateTime)Field(empty,"_windowEnd")>DateTime.MinValue&&(DateTime)Field(empty,"_potionWindowEnd")>DateTime.MinValue
+   &&empty.PotionAllowed());
+
   Check("FRU CT downtime Barrel preserved at 15s return /112s next burst",MCHSyncPlusPolicy.ShouldUseDowntimeBarrel(15,112));
   Check("FRU CT downtime Barrel retains near-next-burst guard",!MCHSyncPlusPolicy.ShouldUseDowntimeBarrel(15,60));
   Console.WriteLine($"RESULT {passed} passed, {failed} failed; real Plan, decision dispatcher, Wildfire gate and selection branch; external IPC/action boundary simulated");
