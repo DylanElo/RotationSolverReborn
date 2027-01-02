@@ -1,5 +1,7 @@
 using RotationSolver.Configuration;
 
+if (args.Contains("--check-churin-namespace-migration")) return ChurinNamespaceMigrationCheck.Run(args);
+
 var configs = Service.Config;
 var classicName = typeof(ClassicRotation).FullName!;
 var plusName = typeof(PlusRotation).FullName!;

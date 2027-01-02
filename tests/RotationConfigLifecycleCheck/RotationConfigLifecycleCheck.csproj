@@ -8,6 +8,9 @@
 
   <ItemGroup>
     <Using Include="System.ComponentModel" />
+    <Using Include="System.Reflection" />
+    <Using Include="System.Numerics" />
+    <Using Include="Newtonsoft.Json" />
     <Using Include="System.Collections.Concurrent" />
     <Using Include="ECommons.ExcelServices" />
     <Using Include="RotationSolver.Engine" />
@@ -19,6 +22,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(MSBuildSDKsPath)/../Newtonsoft.Json.dll</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\RotationSolver\Configuration\Settings\ConfigStore.cs" Link="Framework\ConfigStore.cs" />
+    <Compile Include="..\..\RotationSolver\Configuration\Settings\ConfigSetting.cs" Link="Framework\ConfigSetting.cs" />
+    <Compile Include="..\..\RotationSolver\Configuration\Settings\ConfigValues.cs" Link="Framework\ConfigValues.cs" />
+    <Compile Include="..\..\RotationSolver\Configuration\Settings\ConfigFiles.cs" Link="Framework\ConfigFiles.cs" />
+    <Compile Include="..\..\RotationSolver\Configuration\Settings\ConfigScope.cs" Link="Framework\ConfigScope.cs" />
+    <Compile Include="..\..\RotationSolver\Configuration\Settings\ConfigOverrideSlot.cs" Link="Framework\ConfigOverrideSlot.cs" />
+    <Compile Include="..\..\RotationSolver\Engine\Attributes\ConfigAttributes.cs" Link="Framework\ConfigAttributes.cs" />
+    <Compile Include="..\..\RotationSolver\Engine\Attributes\UIAttributes.cs" Link="Framework\UIAttributes.cs" />
     <Compile Include="..\..\RotationSolver\Engine\Attributes\RangeAttribute.cs" Link="Framework\RangeAttribute.cs" />
     <Compile Include="..\..\RotationSolver\Engine\Attributes\RotationConfigAttribute.cs" Link="Framework\RotationConfigAttribute.cs" />
     <Compile Include="..\..\RotationSolver\Configuration\Configs.RotationConfigurations.cs" Link="Framework\Configs.RotationConfigurations.cs" />

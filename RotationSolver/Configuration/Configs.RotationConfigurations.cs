@@ -13,14 +13,36 @@ internal partial class Configs
 	/// <returns>The rotation's persisted configuration values.</returns>
 	internal ConcurrentDictionary<string, string> GetRotationConfigurations(Job job, string rotationChoice)
 	{
-		if (!_rotationConfigurationsDict.TryGetValue(job, out var rotations))
+		var rotations = _rotationConfigurationsDict.GetOrAdd(job, static _ => new());
+		if (rotations.TryGetValue(rotationChoice, out var configurations))
 		{
-			rotations = _rotationConfigurationsDict[job] = [];
+			return configurations;
 		}
 
-		if (!rotations.TryGetValue(rotationChoice, out var configurations))
+		var created = new ConcurrentDictionary<string, string>();
+		// Churin MCH moved namespaces in a1013370d. These exact boolean properties
+		// have the same defaults and use sites on both sides of the rename.
+		// Only seed a never-created canonical bucket. An existing (even empty)
+		// bucket may be a deliberate reset, so its contents remain authoritative.
+		// Retain the entire old dictionary for review/rollback; don't copy unknown
+		// properties or infer intent from renamed/similarly named rotation classes.
+		if (job == Job.MCH
+			&& rotationChoice == "RotationSolver.Rotations.Ranged.Machinist.ChurinMCH"
+			&& rotations.TryGetValue("RotationSolver.ExtraRotations.Ranged.ChurinMCH", out var retired))
 		{
-			configurations = rotations[rotationChoice] = [];
+			foreach (var key in new[] { "BioMove", "WildfireBoss" })
+			{
+				if (retired.TryGetValue(key, out var value) && bool.TryParse(value, out _))
+				{
+					created.TryAdd(key, value);
+				}
+			}
+		}
+
+		configurations = rotations.GetOrAdd(rotationChoice, created);
+		if (ReferenceEquals(configurations, created) && !created.IsEmpty)
+		{
+			Save();
 		}
 
 		return configurations;
