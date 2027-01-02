@@ -795,6 +795,10 @@ namespace RotationSolver.Rotations
 		protected virtual void OnFrameUpdate() { }
 		protected virtual bool EmergencyGCD(IAction? nextGCD, out IAction? act) { act = null; return false; }
 		protected virtual bool GeneralGCD(out IAction? act) { act = null; return false; }
+		// Production invocation boundary is checked separately, not modeled by FightSim.
+		protected virtual bool IsGcdNominatedAbility(IBaseAction action) => false;
+		protected virtual bool TryRecoverGcdNominatedAbility(IBaseAction action, out IAction? gcd) { gcd = null; return false; }
+
 
 		/// <summary>CustomRotation.GCD for a DPS: Emergency, then General.</summary>
 		public IAction? NextGcd() => EmergencyGCD(null, out var act) ? act : GeneralGCD(out act) ? act : null;

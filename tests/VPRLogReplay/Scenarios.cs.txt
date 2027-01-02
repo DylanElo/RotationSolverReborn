@@ -21,6 +21,7 @@ static class Scenarios {
   CheckLateWeavePolling();
   string Arg(string key,string fallback){var i=Array.IndexOf(args,key);return i<0?fallback:args[i+1];}
   var fixtures=Arg("--fixtures","");var output=Arg("--output","");Directory.CreateDirectory(output);
+  if(args.Contains("--check-chain-outcomes")){ReawakenChainEvidence.Check();return 0;}
   if(args.Contains("--check-causal-prefix"))return CheckCausalPrefix(JsonSerializer.Deserialize<Fixture>(File.ReadAllText(Directory.GetFiles(fixtures,"*.json").OrderBy(x=>x).First()))!);
   var summaries=new List<object>();
   var causal=args.Contains("--observed-world-only");var causalFailures=0;
@@ -37,7 +38,15 @@ static class Scenarios {
    if(engine.GcdIdleSeconds>2)Fail("Unexplained active-target GCD stall "+f.label+" "+engine.GcdIdleSeconds);
    var sequence=false;foreach(var row in engine.Rows){if(row.name=="Reawaken"){if(sequence)Fail("Reawaken restarted before Ouroboros "+f.label+" @"+row.t);sequence=true;}if(row.name=="Ouroboros"){if(!sequence)Fail("Ouroboros without Reawaken "+f.label+" @"+row.t);sequence=false;}}if(sequence)Fail("Unfinished Reawaken sequence "+f.label);
    if(engine.Illegal!=0)Fail("Illegal modeled cast "+f.label);
-   if(causal)File.WriteAllText(Path.Combine(output,f.label+"-expiry-evidence.json"),JsonSerializer.Serialize(engine.Expiries,new JsonSerializerOptions{WriteIndented=true}));
+   if(causal){
+    File.WriteAllText(Path.Combine(output,f.label+"-expiry-evidence.json"),JsonSerializer.Serialize(engine.Expiries,new JsonSerializerOptions{WriteIndented=true}));
+    var report=engine.ChainReport();
+    var options=new JsonSerializerOptions{WriteIndented=true};
+    options.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+    File.WriteAllText(Path.Combine(output,f.label+"-chain-outcomes.json"),JsonSerializer.Serialize(new{report,events=engine.ChainEvents},options));
+    Console.WriteLine($"causal {f.label}: chain outcomes completed={report.Count(ReawakenChainEvidence.Outcome.Completed)}, expired={report.Count(ReawakenChainEvidence.Outcome.Expired)}, restarted={report.Count(ReawakenChainEvidence.Outcome.Restarted)}, right-censored={report.Count(ReawakenChainEvidence.Outcome.RightCensored)}, invalid={report.Count(ReawakenChainEvidence.Outcome.Invalid)} (right-censored retains nonzero incomplete-sequence diagnostic)");
+    if(report.Count(ReawakenChainEvidence.Outcome.Invalid)>0)Fail("Invalid chain-evidence event progression "+f.label);
+   }
    if(causal)Console.WriteLine($"causal {f.label}: token expiry={engine.TokenExpired}, generation expiry={engine.GenerationExpired}, normal combo expiry={engine.CombosExpired}, followup expiry={engine.FollowupsExpired}, Dread expiry={engine.DreadExpired}, gauge overcap={engine.GaugeLost}, coil overcap={engine.CoilsLost}; expiry reason not yet classified");
   }
   File.WriteAllText(Path.Combine(output,"summary.json"),JsonSerializer.Serialize(summaries,new JsonSerializerOptions{WriteIndented=true}));return causalFailures==0?0:1;
@@ -60,6 +69,14 @@ static class Scenarios {
   readonly Fixture f;readonly bool causal;readonly Sync s=new();readonly Dictionary<int,IBattleChara> targets=new();readonly List<FakeAction> actions;readonly Queue<ActionID> pending=new();readonly List<float> recharge=new();
   public record Expiry(string kind,float at,float windowStart,float observedTargetableSeconds,float observedUnavailableSeconds,int lostUnits);
   public List<Expiry> Expiries=new();
+  public List<ReawakenChainEvidence.Event> ChainEvents=new();
+  float observationHorizon;
+  float? lastObservedFrame;
+  string horizonKind="not-run";
+  void NoteChain(ReawakenChainEvidence.EventKind kind,int remaining){
+   if(causal)ChainEvents.Add(new(kind,now,remaining,generationEnd,(int)(Boundary.CurrentTarget?.GameObjectId??0)));
+  }
+  public ReawakenChainEvidence.Report ChainReport()=>ReawakenChainEvidence.Score(ChainEvents,observationHorizon,lastObservedFrame,horizonKind);
   void NoteExpiry(string kind,float start,int lost=1){
    if(!causal)return;
    float up=0,down=0;
@@ -75,13 +92,13 @@ static class Scenarios {
   List<(float start,float end)>? gaps;
   bool Up(float at){var sw=f.switches.LastOrDefault(x=>x.t<=at);if(sw==null)return false;var change=f.targetability.LastOrDefault(x=>x.target==sw.target&&x.t<=at);return (change==null||change.on)&&at<=f.targets.First(x=>x.id==sw.target).end;}
   List<(float start,float end)> Gaps(){var list=new List<(float,float)>();float from=-1;for(var at=0f;at<f.duration;at+=.1f){if(!Up(at)){if(from<0)from=at;}else if(from>=0){if(at-from>=3f)list.Add((from,at));from=-1;}}return list;}
-  public void Run(float until=float.MaxValue){for(now=0;now<Math.Min(f.duration,until);now+=.02f){Update();var predicted=s.GCD();
+  public void Run(float until=float.MaxValue){observationHorizon=Math.Min(f.duration,until);horizonKind=until<f.duration?"prefix-limit":"fixture-end";for(now=0;now<observationHorizon;now+=.02f){lastObservedFrame=now;Update();var predicted=s.GCD();
     if(Boundary.CurrentTarget==null&&now>=nextWeave){var away=s.General(predicted??s.Potion);if(away!=null){CastAction(away.ID,true);weavesUsed=0;}nextWeave=now+.72f;}
     if(now>=nextGcd&&Boundary.CurrentTarget!=null){if(predicted!=null){CastAction(predicted.ID,false);nextGcd=now+(currentGcdTotal=Duration(Name(predicted.ID)));nextWeave=now+.72f;}else GcdIdleSeconds+=.02f;}
     if(HasWeaveBudget(weavesUsed)&&now>=nextWeave&&(FitsWeave(now,nextGcd,currentGcdTotal)||pending.Count>0&&now>=nextGcd)&&Boundary.CurrentTarget!=null){Update();predicted=s.GCD();var next=predicted??s.Potion;var a=s.Weave(next)??s.Attack(next);if(a!=null){CastAction(a.ID,true);nextWeave=now+.72f;nextGcd=Math.Max(nextGcd,now+ExecutionLock);}else nextWeave=RetryWeaveAt(now);}
    }}
   void Update(){
-   if(Free&&now>=tokenEnd){NoteExpiry("free-reawaken",tokenEnd-30);Free=false;TokenExpired++;}if(combo>0&&now>=comboEnd){NoteExpiry("normal-combo",comboEnd-30);combo=0;s.LastCombo=ActionID.None;CombosExpired++;}if(pending.Count>0&&now-lastAction>pendingDuration){NoteExpiry("followup",lastAction,pending.Count);FollowupsExpired+=pending.Count;pending.Clear();}if((hunterCoil||swiftCoil)&&now>dreadEnd){NoteExpiry("dread",dreadEnd-30,(hunterCoil?1:0)+(swiftCoil?1:0));hunterCoil=swiftCoil=false;DreadExpired++;}if(Gen>0&&now>generationEnd){NoteExpiry("reawaken-chain",generationEnd-30,Gen);Gen=0;GenerationExpired++;}while(recharge.Count>0&&recharge[0]<=now){recharge.RemoveAt(0);}
+   if(Free&&now>=tokenEnd){NoteExpiry("free-reawaken",tokenEnd-30);Free=false;TokenExpired++;}if(combo>0&&now>=comboEnd){NoteExpiry("normal-combo",comboEnd-30);combo=0;s.LastCombo=ActionID.None;CombosExpired++;}if(pending.Count>0&&now-lastAction>pendingDuration){NoteExpiry("followup",lastAction,pending.Count);FollowupsExpired+=pending.Count;pending.Clear();}if((hunterCoil||swiftCoil)&&now>dreadEnd){NoteExpiry("dread",dreadEnd-30,(hunterCoil?1:0)+(swiftCoil?1:0));hunterCoil=swiftCoil=false;DreadExpired++;}if(Gen>0&&now>generationEnd){NoteExpiry("reawaken-chain",generationEnd-30,Gen);NoteChain(ReawakenChainEvidence.EventKind.Expired,Gen);Gen=0;GenerationExpired++;}while(recharge.Count>0&&recharge[0]<=now){recharge.RemoveAt(0);}
    var selected=f.switches.LastOrDefault(x=>x.t<=now);var target=selected==null?null:targets[selected.target];var targetMeta=target==null?null:f.targets.First(x=>(ulong)x.id==target.GameObjectId);
    if(target!=null){var change=f.targetability.LastOrDefault(x=>x.target==(int)target.GameObjectId&&x.t<=now);if((change!=null&&!change.on)||now>targetMeta!.end)target=null;}
    Boundary.CurrentTarget=Boundary.HostileTarget=target;
@@ -121,12 +138,12 @@ static class Scenarios {
    if(weave&&pending.Count>0&&pending.Peek()==id){pending.Dequeue();return;}
    switch(name){
     case "Serpent's Ire":ireLast=now;ireReady=now+120;Free=true;tokenEnd=now+30;GainCoil();break;
-    case "Reawaken":if(Free)Free=false;else Gauge-=50;Gen=5;generationEnd=now+30;break;
-    case "First Generation":Gen--;pending.Enqueue(ActionID.FirstLegacyPvE);break;
-    case "Second Generation":Gen--;pending.Enqueue(ActionID.SecondLegacyPvE);break;
-    case "Third Generation":Gen--;pending.Enqueue(ActionID.ThirdLegacyPvE);break;
-    case "Fourth Generation":Gen--;pending.Enqueue(ActionID.FourthLegacyPvE);break;
-    case "Ouroboros":Gen=0;break;
+    case "Reawaken":if(Free)Free=false;else Gauge-=50;Gen=5;generationEnd=now+30;NoteChain(ReawakenChainEvidence.EventKind.Started,Gen);break;
+    case "First Generation":Gen--;NoteChain(ReawakenChainEvidence.EventKind.Progressed,Gen);pending.Enqueue(ActionID.FirstLegacyPvE);break;
+    case "Second Generation":Gen--;NoteChain(ReawakenChainEvidence.EventKind.Progressed,Gen);pending.Enqueue(ActionID.SecondLegacyPvE);break;
+    case "Third Generation":Gen--;NoteChain(ReawakenChainEvidence.EventKind.Progressed,Gen);pending.Enqueue(ActionID.ThirdLegacyPvE);break;
+    case "Fourth Generation":Gen--;NoteChain(ReawakenChainEvidence.EventKind.Progressed,Gen);pending.Enqueue(ActionID.FourthLegacyPvE);break;
+    case "Ouroboros":Gen=0;NoteChain(ReawakenChainEvidence.EventKind.Completed,Gen);break;
     case "Uncoiled Fury":Coils--;pendingDuration=60;pending.Enqueue(ActionID.UncoiledTwinfangPvE);pending.Enqueue(ActionID.UncoiledTwinbloodPvE);break;
     case "Vicewinder":recharge.Add((recharge.Count==0?now:recharge.Last())+40);hunterCoil=swiftCoil=true;dreadEnd=now+30;GainCoil();break;
     case "Hunter's Coil":hunterCoil=false;pendingDuration=30;hunterEnd=Math.Min(now+60,Math.Max(now,hunterEnd)+40);GainGauge(5);pending.Enqueue(ActionID.TwinfangBitePvE);pending.Enqueue(ActionID.TwinbloodBitePvE);break;

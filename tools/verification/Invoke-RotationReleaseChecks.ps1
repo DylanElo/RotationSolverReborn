@@ -12,8 +12,8 @@ $dll=Join-Path $dir 'RotationSolver.dll'
 $package=Join-Path $dir 'RotationSolver/latest.zip'
 $names=@('ECommons.dll','RebornMaterial.dll','RotationSolver.deps.json','RotationSolver.dll','RotationSolver.json')
 $testSuites=@(
-  'ActionExecutionTimingCheck','BLMSyncPlusPolicyCheck','BRDPlanFailureCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck',
-  'CommandHandlerCheck','ConfigIpcThreadCheck','CountdownEndCheck','FinalKillCheck',
+  'ActionExecutionTimingCheck','BlmGcdAbilityBoundaryCheck','BLMSyncPlusPolicyCheck','BRDPlanFailureCheck','BmrPlanOccurrenceObservationCheck','BmrTimelineObservationCheck',
+  'CommandHandlerCheck','ConfigIpcThreadCheck','CountdownEndCheck','DelayedFreeTargetCheck','FinalKillCheck',
   'MCHPlanFallbackCheck','MCHSyncPlusPolicyCheck','MCHSyncPolicyCheck',
   'MchWildfireCausalBoundaryCheck','NativeBoundaryCheck','NoCastingStatusWindowCheck',
   'OwnedCommandQueueCheck','PartyBuffListCheck','PhysicalShadowObservationCheck','PlannedMchUtilityWeaveCheck',
@@ -21,7 +21,7 @@ $testSuites=@(
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
 )
-$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Wildfire-receipts','Bard-Apex','Dot-targeting','Observed-target-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-policy-replay')
+$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Bard-Apex','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
 $required=@($testSuites+$extra)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
     throw 'Evidence directory must be empty'
@@ -53,7 +53,9 @@ try{
     Write-ReleaseJson (Join-Path $evidence 'build-snapshot.json') $snapshot
     $initialZip=Assert-ReleaseZip $package @($snapshot.files)
     foreach($check in $testSuites){
-        Invoke-Gate $check dotnet @('run','--project',"tests/$check",'-c','Release','--',$dll)
+        # The BLM boundary harness extracts exact source; other suites receive the built artifact.
+        $checkInput=if($check -eq 'BlmGcdAbilityBoundaryCheck'){$root}else{$dll}
+        Invoke-Gate $check dotnet @('run','--project',"tests/$check",'-c','Release','--',$checkInput)
     }
     Invoke-Gate 'python-mch-score' python @('-m','unittest','discover','-s','tools/mch_score','-p','test_*.py','-v')
     $gate='tests/FightSim/replay_gate'
@@ -61,14 +63,21 @@ try{
     Invoke-Gate 'FightSim-compile' dotnet @('build','tests/FightSim/FightSim.csproj','-c','Release')
     $sim='tests/FightSim/bin/Release/net10.0/FightSim.dll'
     $timeline='tests/FightSim/timelines/fru-mch-AWXjPmH98Vqhzya4-7.json'
+    Invoke-Gate 'Blm-gcd-ability-policy' dotnet @($sim,'tests/FightSim/timelines/fru-blm-BbK-1.json','--check-blm-gcd-ability')
     Invoke-Gate 'Wildfire-receipts' dotnet @($sim,'--check-mch-wildfire-receipt')
     Invoke-Gate 'Bard-Apex' dotnet @($sim,$timeline,'--check-brd-apex-policy')
     Invoke-Gate 'Dot-targeting' dotnet @($sim,$timeline,'--check-dot-targeting')
     Invoke-Gate 'Observed-target-prefix' dotnet @($sim,$timeline,'--check-target-prefix')
+    # Positive observed-world gate. Legacy world-oracle counterexample remains an opt-in red.
+    Invoke-Gate 'Observed-world-prefix' dotnet @($sim,$timeline,'--check-observed-world-prefix','--observed-world-only')
     Invoke-Gate 'Historical-replay' python @("$gate/replay_gate.py",'--dll',$sim,'--source-commit',$snapshot.source.commit,'--report',(Join-Path $evidence 'replay-regression-report.json'))
     Invoke-Gate 'Synthetic-DMU' python @("$gate/dmu_gate.py",'--dll',$sim,'--source-commit',$snapshot.source.commit,'--report',(Join-Path $evidence 'dmu-regression-report.json'))
     Invoke-Gate 'VPR-replay-compile' dotnet @('build','tests/VPRLogReplay/VPRLogReplay.csproj','-c','Release')
     $vpr='tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll'
+    Invoke-Gate 'VPR-causal-prefix' dotnet @($vpr,'--fixtures',"$gate/vpr-fixtures",'--output',(Join-Path $evidence 'vpr-causal-prefix'),'--check-causal-prefix')
+    Invoke-Gate 'VPR-chain-outcomes' dotnet @($vpr,'--fixtures',"$gate/vpr-fixtures",'--output',(Join-Path $evidence 'vpr-chain-outcomes'),'--check-chain-outcomes')
+    Invoke-Gate 'VPR-chain-mutations' python @('tests/VPRLogReplay/check_chain_mutations.py','--dll',$vpr,'--fixtures',"$gate/vpr-fixtures")
+    # Full causal stress remains intentionally nonzero for unfinished/expired/interrupted evidence.
     Invoke-Gate 'VPR-policy-replay' python @("$gate/vpr_gate.py",'--dll',$vpr,'--source-commit',$snapshot.source.commit,'--report',(Join-Path $evidence 'vpr-regression-report.json'))
     foreach($report in 'replay-regression-report.json','dmu-regression-report.json','vpr-regression-report.json'){
         $model=Get-Content -LiteralPath (Join-Path $evidence $report) -Raw|ConvertFrom-Json

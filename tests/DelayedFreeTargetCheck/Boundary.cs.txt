@@ -1,0 +1,54 @@
+enum ConditionFlag { BetweenAreas, BetweenAreas51, LoggingOut, InCombat }
+enum StateCommandType { Off, Auto, Manual, Henched, TargetOnly, AutoDuty, PvP }
+enum JobRole { None }
+enum TargetingType { LowHP }
+record IpcStateOverrides(bool? TargetFreely);
+static class StateString { public static string ToStateString(this StateCommandType s)=>s.ToString(); }
+class IBattleChara
+{
+ public ulong GameObjectId; public nint Address; public bool IsTargetable=true; public bool Enemy=true; public uint CurrentHp=100; public Vector3 Position;
+ public bool IsEnemy()=>Enemy;
+ public Dalamud.Game.ClientState.Objects.Enums.ObjectKind GetObjectKind()=>Dalamud.Game.ClientState.Objects.Enums.ObjectKind.None;
+}
+namespace Dalamud.Game.ClientState.Objects.Enums { enum ObjectKind { None,Treasure } }
+interface IAction{}
+class BaseAction(IBattleChara target):IAction{public TargetResult Target=new(target);}
+record TargetResult(IBattleChara Target);
+static class Player{public static IBattleChara? Object; public static bool Available=>Object!=null;}
+class Config{public bool TargetDelayEnable=true, SwitchTargetFriendly2, ShowToggledSettingInChat; public Vector2 TargetDelay=new(1,1);}
+static class Service{public static Config Config=new();public static bool CanMove;public static Sheet<T> GetSheet<T>()=>new();}
+class Sheet<T>{public bool TryGetRow(uint id,out T v){v=default!;return true;}}
+class TerritoryType{}
+record TerritoryInfo(TerritoryType Row);
+class FakeRotation{public void OnTerritoryChanged(){}}
+static class DataCenter
+{
+ public static bool TargetFreely=true;public static bool TargetFreelyEnabled=>IpcOverrides?.TargetFreely??TargetFreely;
+ public static bool State=true,IsPvP,InCombat=true,IsManual,IsTargetOnly,IsAutoDuty,IsHenched,IsPvPStateEnabled,PvPAutomationBlocked;
+ public static uint TerritoryID=10; public static TerritoryInfo? Territory;public static FakeRotation? CurrentRotation;
+ public static IpcStateOverrides? IpcOverrides;public static TargetingType? TargetingTypeOverride;public static TargetingType TargetingType;
+ public static List<IBattleChara> AllHostileTargets=[];public static IBattleChara? HostileTarget;
+ public static bool IsInDutyReplay()=>false;
+ public static void ResetAllRecords(){}
+}
+static class ActionUpdater{public static IAction? NextAction,NextGCDAction;public static long AutoCancelTick;public static void ClearNextAction(){NextAction=NextGCDAction=null;}}
+static class Wrath_IPCSubscriber{public static void Release(){}}
+static class MacroUpdater{public static void Clear(){}}
+static class MiscUpdater{public static void UpdateMisc(){}}
+static class PluginLog{public static void Information(string s){}public static void Warning(string s){}}
+class ChatSink{public void PrintError(string s){}public void Print(string s){}}
+class CommandSink{public bool RemoveHandler(string s)=>true;}
+class TargetSink{private IBattleChara? value;public int Writes;public IBattleChara? Target{get=>value;set{this.value=value;Writes++;}}}
+class ObjectSink{public Dictionary<ulong,IBattleChara> Objects=[];public IBattleChara? SearchById(ulong id)=>Objects.GetValueOrDefault(id);}
+class FrameworkSink
+{
+ public List<Action> Pending=[];public bool ThrowSchedule;
+ public object RunOnTick(Action a,TimeSpan delay){if(ThrowSchedule)throw new Exception("schedule fault");Pending.Add(a);return new();}
+ public void Complete(int index){var a=Pending[index];a();}
+}
+static class Svc
+{
+ public static Dictionary<ConditionFlag,bool> Condition=new(){{ConditionFlag.BetweenAreas,false},{ConditionFlag.BetweenAreas51,false},{ConditionFlag.LoggingOut,false},{ConditionFlag.InCombat,true}};
+ public static TargetSink Targets=new(); public static ObjectSink Objects=new();public static FrameworkSink Framework=new();
+ public static ChatSink Chat=new();public static CommandSink Commands=new();
+}

@@ -13,7 +13,13 @@ internal sealed class WeaveBudget
 	private long _gcdReceiptBoundary;
 	private bool _currentGcdHasSequence;
 	private ushort _gcdSequence;
-	private readonly record struct Pending(uint ActionId, ushort Sequence, double? UnsequencedEffectAt = null, ulong UnsequencedTarget = 0);
+	// Local reservation identity is not native wire/transport identity. It only ties
+	// cancellation and synchronous raw-ID association to the local TryUse occurrence.
+	private readonly record struct Pending(uint ActionId, ushort Sequence, double? UnsequencedEffectAt = null,
+		ulong UnsequencedTarget = 0, long LocalReservation = 0);
+	private long _nextLocalReservation;
+	private long _activeLocalReservation;
+	private long _lastUseReservation;
 	private readonly List<Pending> _pending = [];
 	private readonly Queue<uint> _recentEffects = new();
 	private readonly Queue<ushort> _receiptOrder = new();
@@ -70,15 +76,28 @@ internal sealed class WeaveBudget
 			|| _pending.Exists(p => p.ActionId == actionId)) return false;
 
 		// The native return alone is provisional; the sequence callback promotes it.
-		_pending.Add(new(actionId, 0));
+		var reservation = checked(++_nextLocalReservation);
+		_pending.Add(new(actionId, 0, LocalReservation: reservation));
 		_used++;
+		// Native observers can be called synchronously, including nested dispatch
+		// and GCD/reset callbacks. Restore the caller's scope rather than losing it.
+		var priorRequest = IsRsrRequest;
+		var priorActionId = _rsrRequestActionId;
+		var priorReservation = _activeLocalReservation;
 		IsRsrRequest = true;
 		_rsrRequestActionId = actionId;
+		_activeLocalReservation = reservation;
 		var gcdBoundary = _gcdReceiptBoundary;
 		try
 		{
 			var accepted = use();
-			LastUseObservation = new(actionId, gcdBoundary, accepted);
+			// A later-started invocation or a new GCD/reset must not be overwritten
+			// by a delayed outer return. This is local evidence only.
+			if (gcdBoundary == _gcdReceiptBoundary && reservation > _lastUseReservation)
+			{
+				_lastUseReservation = reservation;
+				LastUseObservation = new(actionId, gcdBoundary, accepted);
+			}
 			if (accepted)
 			{
 				_lastAbilityAt = Math.Max(_lastAbilityAt, now);
@@ -87,17 +106,24 @@ internal sealed class WeaveBudget
 		}
 		catch
 		{
-			CancelProvisional(actionId);
+			CancelProvisional(reservation);
 			throw;
 		}
-		finally { IsRsrRequest = false; _rsrRequestActionId = 0; }
-		CancelProvisional(actionId);
+		finally
+		{
+			IsRsrRequest = priorRequest;
+			_rsrRequestActionId = priorActionId;
+			_activeLocalReservation = priorReservation;
+		}
+		CancelProvisional(reservation);
 		return false;
 	}
 
-	private void CancelProvisional(uint actionId)
+	private void CancelProvisional(long reservation)
 	{
-		var index = _pending.FindIndex(p => p.ActionId == actionId && p.Sequence == 0);
+		// A newer same-ID reservation can exist after a GCD or reset while the
+		// original invocation is still unwinding. Never release it by alias.
+		var index = _pending.FindIndex(p => p.LocalReservation == reservation && p.Sequence == 0);
 		if (index >= 0)
 		{
 			var observed = _pending[index].UnsequencedEffectAt.HasValue;
@@ -143,8 +169,11 @@ internal sealed class WeaveBudget
 		// UseAction can transform the adjusted ID before the request observer runs. The raw
 		// action may identify the exact currently executing RSR reservation, never an unrelated
 		// old or external provisional debit. The wire sequence still supplies acceptance.
-		var matchesActiveRaw = IsRsrRequest && rawRequestedId != 0 && rawRequestedId == _rsrRequestActionId;
-		var reserved = _pending.FindIndex(p => p.ActionId == (matchesActiveRaw ? rawRequestedId : actionId) && p.Sequence == 0);
+		var matchesActiveRaw = IsRsrRequest && (rawRequestedId != 0 ? rawRequestedId : actionId) == _rsrRequestActionId;
+		var reserved = matchesActiveRaw
+			? _pending.FindIndex(p => p.LocalReservation == _activeLocalReservation && p.Sequence == 0)
+			: _pending.FindIndex(p => p.ActionId == actionId && p.Sequence == 0
+				&& p.LocalReservation != _activeLocalReservation);
 		if (reserved >= 0)
 		{
 			var provisional = _pending[reserved];
@@ -153,7 +182,7 @@ internal sealed class WeaveBudget
 				StoreReceipt(sequence, _receipts[sequence] with { UnsequencedEffectAt = provisional.UnsequencedEffectAt, UnsequencedTarget = provisional.UnsequencedTarget });
 				_pending.RemoveAt(reserved);
 			}
-			else _pending[reserved] = new(provisional.ActionId, sequence);
+			else _pending[reserved] = provisional with { Sequence = sequence };
 		}
 		else
 		{

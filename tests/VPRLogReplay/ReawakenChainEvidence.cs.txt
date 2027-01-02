@@ -1,0 +1,88 @@
+// A scorer of reached, modeled player resource events. This file is compiled with the actual
+// replay engine; it does not feed a forecast back into the selector or claim native receipts.
+static class ReawakenChainEvidence
+{
+ public enum EventKind { Started, Progressed, Completed, Expired }
+ public enum Outcome { Completed, Expired, Restarted, RightCensored, Invalid }
+ public record Event(EventKind Kind,float At,int Remaining,float Deadline,int Actor);
+ public record Chain(Outcome Outcome,float StartedAt,float ObservedAt,float Deadline,int Remaining,int StartActor,int LastActor,string Detail);
+ public record Report(float ObservationHorizonExclusive,float? LastObservedFrame,string HorizonKind,List<Chain> Chains)
+ {
+  public int Count(Outcome kind)=>Chains.Count(c=>c.Outcome==kind);
+ }
+
+ public static Report Score(IEnumerable<Event> events,float horizon,float? lastObserved,string horizonKind)
+ {
+  if(!float.IsFinite(horizon)||horizon<0||lastObserved is float frame&&(!float.IsFinite(frame)||frame<0||frame>=horizon))
+   throw new ArgumentException("Invalid observation horizon/frame");
+  var result=new List<Chain>();
+  Event? start=null;float previous=-1;int remaining=0,lastActor=0;
+  void Record(Outcome kind,float at,string detail){
+   result.Add(new(kind,start?.At??at,at,start?.Deadline??at,remaining,start?.Actor??0,lastActor,detail));
+   start=null;remaining=0;lastActor=0;
+  }
+  foreach(var e in events){
+   if(!float.IsFinite(e.At)||!float.IsFinite(e.Deadline)||e.At<previous||e.At<0||lastObserved==null||e.At>lastObserved.Value)
+    throw new ArgumentException("Event is not within monotonic reached observation frames");
+   previous=e.At;
+   switch(e.Kind){
+    case EventKind.Started:
+     if(start!=null)Record(Outcome.Restarted,e.At,"new Reawaken selected with older chain still open");
+     start=e;remaining=e.Remaining;lastActor=e.Actor;
+     if(remaining!=5||e.Deadline<=e.At)Record(Outcome.Invalid,e.At,"invalid modeled chain start");
+     break;
+    case EventKind.Progressed:
+     if(start==null){lastActor=e.Actor;Record(Outcome.Invalid,e.At,"generation without observed start");break;}
+     lastActor=e.Actor;
+     if(e.Remaining!=remaining-1||e.Remaining<1||e.Deadline!=start.Deadline||e.At>start.Deadline)
+      {Record(Outcome.Invalid,e.At,"generation state/time discontinuity");break;}
+     remaining=e.Remaining;break;
+    case EventKind.Completed:
+     if(start==null){lastActor=e.Actor;Record(Outcome.Invalid,e.At,"Ouroboros without observed start");break;}
+     lastActor=e.Actor;
+     if(remaining!=1||e.Remaining!=0||e.Deadline!=start.Deadline||e.At>start.Deadline)
+      {Record(Outcome.Invalid,e.At,"completion did not follow four reached generations");break;}
+     remaining=0;Record(Outcome.Completed,e.At,"modeled chain completed");break;
+    case EventKind.Expired:
+     if(start==null){lastActor=e.Actor;Record(Outcome.Invalid,e.At,"expiry without observed start");break;}
+     lastActor=e.Actor;
+     if(e.At<=start.Deadline||e.Deadline!=start.Deadline||remaining!=e.Remaining)
+      {Record(Outcome.Invalid,e.At,"expiry not supported by reached deadline/state");break;}
+     Record(Outcome.Expired,e.At,"modeled generation expiry actually reached");break;
+   }
+  }
+  if(start!=null){
+   // The engine's expiry check is strictly > deadline; a frame at the deadline
+   // cannot establish expiry. Never extend the replay beyond its observed horizon.
+   if(lastObserved!.Value<=start.Deadline)
+    Record(Outcome.RightCensored,lastObserved.Value,"observation stopped before a modeled expiry could be observed; completion is unknown");
+   else Record(Outcome.Invalid,lastObserved.Value,"observations continued beyond deadline with no recorded completion or expiry");
+  }
+  return new(horizon,lastObserved,horizonKind,result);
+ }
+
+ public static void Check()
+ {
+  var start=new Event(EventKind.Started,10,5,40,101);
+  Event Step(float t,int remain,int actor=101)=>new(EventKind.Progressed,t,remain,40,actor);
+  var progress=new[]{start,Step(12,4),Step(14,3,102),Step(16,2,102)};
+  var completed=progress.Concat(new[]{Step(18,1,102),new Event(EventKind.Completed,20,0,40,102)}).ToArray();
+  void Require(bool ok,string name){if(!ok)throw new Exception("Chain-outcome check failed: "+name);Console.WriteLine("PASS chain-outcome "+name);}
+  Report S(IEnumerable<Event> events,float horizon,float last,string kind="fixture-end")=>Score(events,horizon,last,kind);
+  Require(S(completed,21,20).Count(Outcome.Completed)==1,"completion with four reached generations, across actor switch");
+  var censor=S(progress,18,17.9f);
+  Require(censor.Chains.Single().Outcome==Outcome.RightCensored&&censor.Chains.Single().Remaining==2,"early observation horizon is not completion/expiry");
+  Require(S(progress,40.01f,40).Count(Outcome.RightCensored)==1,"exact deadline frame is right-censored, strict modeled expiry");
+  Require(S(progress,41,40.8f).Count(Outcome.Invalid)==1,"missing expiry after observed deadline must be invalid");
+  Require(S(progress.Concat(new[]{new Event(EventKind.Expired,40.1f,2,40,102)}),41,40.8f).Count(Outcome.Expired)==1,"reached expiry distinct from censoring");
+  Require(S(progress.Concat(new[]{new Event(EventKind.Started,19,5,49,202)}),20,19.9f).Chains.Select(c=>c.Outcome).SequenceEqual(new[]{Outcome.Restarted,Outcome.RightCensored}),"restart cannot be hidden by terminal censoring");
+  Require(S(new[]{start,new Event(EventKind.Completed,12,0,40,101)},13,12).Count(Outcome.Invalid)==1,"premature completion cannot pass");
+  Require(S(new[]{new Event(EventKind.Completed,12,0,40,101)},13,12).Count(Outcome.Invalid)==1,"orphan completion cannot pass");
+  Require(S(new[]{start,new Event(EventKind.Expired,40,5,40,101)},41,40).Count(Outcome.Invalid)==1,"early expiry cannot pass");
+  Require(S(progress,18,17.9f,"prefix-limit").HorizonKind=="prefix-limit","terminal observation kind retained without claiming kill");
+  bool Rejected(Action a){try{a();return false;}catch(ArgumentException){return true;}}
+  Require(Rejected(()=>S(progress,16,15.9f)),"event beyond observed frame rejected");
+  Require(Rejected(()=>S(new[]{start,Step(14,4),Step(12,3)},20,19)),"out-of-order receipt rejected");
+  Require(Rejected(()=>Score(progress,18,18,"fixture-end")),"exclusive horizon cannot be the last processed frame");
+ }
+}

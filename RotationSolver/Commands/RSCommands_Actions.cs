@@ -4,6 +4,7 @@ using ECommons.ExcelServices;
 using ECommons.GameHelpers;
 using ECommons.Logging;
 using RotationSolver.Updaters;
+using System.Threading;
 
 namespace RotationSolver.Commands
 {
@@ -271,10 +272,35 @@ namespace RotationSolver.Commands
 			}
 		}
 
+		// A delayed free-target request owns only its own completion. Invalidating it
+		// never cancels native actions, and an old callback cannot release a new request.
+		private sealed record PendingTargetDelay(uint Territory, ulong PlayerId, nint PlayerAddress,
+			ulong CandidateId, nint CandidateAddress, bool IsManual, bool IsTargetOnly);
+		private static PendingTargetDelay? _pendingTargetDelay;
+
+		internal static void InvalidatePendingTargetDelay()
+			=> Interlocked.Exchange(ref _pendingTargetDelay, null);
+
+		private static bool CanIssueDelayedFreeTarget()
+			=> _commandsEnabled && MajorUpdater.IsValid && DataCenter.TargetFreelyEnabled
+				&& Service.Config.TargetDelayEnable && !DataCenter.IsPvP && DataCenter.State
+				&& DataCenter.InCombat && Svc.Condition[ConditionFlag.InCombat]
+				&& ActionUpdater.NextAction == null && Svc.Targets.Target == null
+				&& Player.Object is { CurrentHp: > 0 };
+
 		internal static void SetTargetWithDelay(IBattleChara? candidate)
 		{
-			if (candidate == null)
+			if (candidate == null || !CanIssueDelayedFreeTarget())
 			{
+				InvalidatePendingTargetDelay();
+				return;
+			}
+
+			var player = Player.Object;
+			if (player == null || candidate.GameObjectId == 0 || candidate.Address == nint.Zero
+				|| !candidate.IsTargetable || !candidate.IsEnemy())
+			{
+				InvalidatePendingTargetDelay();
 				return;
 			}
 
@@ -283,45 +309,53 @@ namespace RotationSolver.Commands
 			var delay = Math.Max(0, min + (random.NextDouble() * Math.Max(0, max - min)));
 			if (delay <= 0)
 			{
+				InvalidatePendingTargetDelay();
 				Svc.Targets.Target = candidate;
 				return;
 			}
 
-			if (_targetDelayPending)
-			{
+			var request = new PendingTargetDelay(DataCenter.TerritoryID, player.GameObjectId, player.Address,
+				candidate.GameObjectId, candidate.Address, DataCenter.IsManual, DataCenter.IsTargetOnly);
+			// Preserve the delay while the same candidate remains eligible, but restart
+			// when a different actor or target is observed.
+			if (Volatile.Read(ref _pendingTargetDelay) == request)
 				return;
-			}
 
-			var initialTargetId = Svc.Targets.Target?.GameObjectId ?? 0;
-			var candidateId = candidate.GameObjectId;
-
-			_targetDelayPending = true;
-			_ = Svc.Framework.RunOnTick(() =>
+			Interlocked.Exchange(ref _pendingTargetDelay, request);
+			try
 			{
-				_targetDelayPending = false;
-				if (!_commandsEnabled)
+				_ = Svc.Framework.RunOnTick(() =>
 				{
-					return;
-				}
-				try
-				{
-					var current = Svc.Targets.Target;
-					var currentId = current?.GameObjectId ?? 0;
-
-					if (currentId == initialTargetId
-						&& Svc.Objects.SearchById(candidateId) is IBattleChara { IsTargetable: true } cand)
+					// Claim only this request; value-equal replacement tickets are not interchangeable.
+					if (!ReferenceEquals(Interlocked.CompareExchange(ref _pendingTargetDelay, null, request), request))
+						return;
+					try
 					{
-						Svc.Targets.Target = cand;
-					}
-				}
-				catch
-				{
-					// Intentionally swallow; candidate may have despawned
-				}
-			}, TimeSpan.FromSeconds(delay));
-		}
+						if (!CanIssueDelayedFreeTarget() || DataCenter.TerritoryID != request.Territory
+							|| DataCenter.IsManual != request.IsManual || DataCenter.IsTargetOnly != request.IsTargetOnly
+							|| Player.Object is not { } currentPlayer || currentPlayer.GameObjectId != request.PlayerId
+							|| currentPlayer.Address != request.PlayerAddress)
+							return;
 
-		private static bool _targetDelayPending;
+						if (Svc.Objects.SearchById(request.CandidateId) is IBattleChara { IsTargetable: true } cand
+							&& cand.Address == request.CandidateAddress && cand.IsEnemy())
+						{
+							Svc.Targets.Target = cand;
+						}
+					}
+					catch
+					{
+						// Candidate may have despawned; never retry a failed targeting side effect.
+					}
+				}, TimeSpan.FromSeconds(delay));
+			}
+			catch
+			{
+				// A failed scheduling attempt must not block later valid requests.
+				Interlocked.CompareExchange(ref _pendingTargetDelay, null, request);
+				throw;
+			}
+		}
 
 		public static void UpdateTargetFromNextAction()
 		{

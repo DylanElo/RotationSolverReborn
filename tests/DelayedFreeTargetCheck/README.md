@@ -1,0 +1,2 @@
+# DelayedFreeTargetCheck
+Compiles exact source methods and pending-request fields using SDK Roslyn plus deliberately small game/framework stubs. No game client, network, native target manager or real action acceptance. Run `dotnet run --project tests/DelayedFreeTargetCheck`. Optional `-- --source /path/to/checkout` uses a separate source tree for baseline comparison. Only delayed optional free-target effects are covered; the normal action/ground-target legality path and native queue are not emulated.
