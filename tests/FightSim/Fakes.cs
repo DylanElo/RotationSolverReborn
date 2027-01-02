@@ -612,7 +612,7 @@ namespace RotationSolver.Integrations.IPC
 	/// <summary>BossMod's plan, from the timeline's plan windows (RotationSolver/IPC/BMRPlan_IPCSubscriber.cs).</summary>
 	internal static class BMRPlan_IPCSubscriber
 	{
-		public static bool IsEnabled => Game.Timeline.PlanWindows.Count > 0;
+		public static bool IsEnabled => Game.PlanEnabled;
 		public static int PlanVersion => 1;
 		public static List<BMRPlannedAction> GetUpcomingPlannedActions(float lookAhead) => Game.PlannedActions(lookAhead);
 		public static bool PlanNeedsSoon(uint actionId, float recast, bool singleCommandCounts) => false;

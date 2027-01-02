@@ -366,3 +366,29 @@ dotnet run --project tests/FightSim -c Release -- tests/FightSim/timelines/fru-m
 ```
 
 The first command, also invoked by the existing historical gate, varies a future player target choice under an identical prefix with two live fallback actors. It checks the actual simulated target before and after that switch, with and without an initial observed selection, and requires the legacy oracle negative control to differ before the switch. Frozen historical outcomes continue to compare in the original mode; never replace them with this alternative merely to obtain a passing check.
+
+
+## Known-open world-sample prefix diagnostic (E01)
+
+```sh
+dotnet run --project tests/FightSim -c Release -- tests/FightSim/timelines/fru-mch-AWXjPmH98Vqhzya4-7.json --check-observed-world-prefix
+```
+
+This opt-in audit compares synthetic timelines with identical observed prefixes, changing only future HP/position/own-cast records. It runs the actual current `Game.Reset`, `Enemy.Sample`, `Enemy.Position`, `Game.Target` and `Game.InRange` in observed-target-only mode. Reached samples are checked independently so an implementation which drops all future samples forever cannot pass. It is intentionally RED in the current model; exit 1 means one or more explicit prefix violations, exit 2 means an invalid reached control, and an exception is not a valid expected-red result. The historical replay and target-prefix gates are untouched.
+
+Do not fix this by silently replacing unknown HP/positions with an authoritative number. Specify missing/observed actor identity, HP, position, range, and encounter initialization separately before changing the model. This is not an actual combat failure or a native receipt test. It also does not establish causal plan/downtime forecasts, party durations or identity, observed future actor roster, or actual action receipt timing.
+
+### Opt-in observed world diagnostic (E01)
+
+The historical oracle quote above is intentionally unchanged. Add `--observed-world-only` to exercise the stricter world-input variant:
+
+```sh
+dotnet run --project tests/FightSim -c Release -- tests/FightSim/timelines/fru-mch-AWXjPmH98Vqhzya4-7.json --check-observed-world-prefix --observed-world-only
+dotnet run --project tests/FightSim -c Release -- tests/FightSim/timelines/fru-mch-AWXjPmH98Vqhzya4-7.json --observed-world-only --seeds 1 --seed-report
+```
+
+This is **not a full causal simulation** and does not replace the historical gate. The pull clock is supplied as zero, encounter type is fixed scenario metadata (the profile lookup is still a retrospective configuration shortcut), actor presence is reconstructed from explicit presence time or first observed targetable span, and actors receive IDs on observation. Reached target spans and HP, reached player targets, and reached coordinates are used; no future first HP, first pose, return pose or first own action is borrowed. Unknown HP/position is represented by NaN; HP does not enter the TTK sample history until observed. The targetable span, not an invented full-HP measurement, admits an otherwise unknown-HP target. Missing checked range fails closed, and unknown additional geometries cannot count as hits. Positions between samples stay last-known; do not infer that this reconstructs movement. A return pose needs a new sample to certify checked range. FRU/DMU do not model range and remain a declared assumption. Duplicate actor keys are outside the fixture contract.
+
+Retrospective plan windows and downtime flags are unavailable in this mode unless a diagnostic provides an explicit forecast override; plan availability is false, not a claim that the actual planner was disabled. The explicit party roster is scenario metadata; when absent, only jobs that have appeared in reached buff events enter the modeled list. Buff/cast/debuff interval durations still use the log's eventual end, actor spans are log-inferred not native spawn/targetability events, damage-taken multipliers are scenario metadata, and request acceptance/receipt/effect clocks remain simplified. This is a narrowly tested causal-input improvement, not native timing, performance, encounter, or live rotation certification. Historical log action timing and DPS comparison are still retrospective scoring inputs.
+
+Without the new flag the world-prefix diagnostic deliberately retains its prior seven reds (including the legacy opening fixture mutation); the existing target-only mode remains narrower and its existing gate unchanged.
