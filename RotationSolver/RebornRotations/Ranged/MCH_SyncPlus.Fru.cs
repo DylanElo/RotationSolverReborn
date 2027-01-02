@@ -50,7 +50,10 @@ public partial class MCH_SyncPlus
 
 	/// <summary>FRU Crystals of Light/Darkness (0x45A3) with the Queen ready to go: she outranks the burst weaves.</summary>
 	private bool CrystalQueenFirst => DataCenter.IsInFRU && IsBurst && Battery >= 80 && !IsRobotActive
-		&& SchedulerTarget is { BaseId: 0x45A3 } crystal && crystal.GetHealthRatio() >= 0.9f
+		// The special first-weave path bypasses the ordinary Queen target guard and native TTK.
+		// A retained hard target is not evidence that the crystal is still attackable.
+		&& SchedulerTarget is { BaseId: 0x45A3, IsTargetable: true } crystal && ContainsHostileId(crystal.GameObjectId)
+		&& crystal.GetHealthRatio() >= 0.9f
 		&& (float.IsNaN(crystal.GetTTK()) || crystal.GetTTK() >= RequiredQueenLifetime) && !DowntimeWithin(RequiredQueenLifetime);
 
 	// Keep the pre-Stun CT Barrel's next payload together when it fits inside the remaining P5 buffs.
