@@ -21,7 +21,7 @@ $testSuites=@(
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
 )
-$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Bard-Apex','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
+$extra=@('Churin-namespace-migration','python-mch-score','python-replay-gate','FightSim-compile','Blm-gcd-ability-policy','Wildfire-receipts','Mch-rate-applicability','Bard-Apex','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
 $required=@($testSuites+$extra)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
     throw 'Evidence directory must be empty'
@@ -57,6 +57,8 @@ try{
         $checkInput=if($check -eq 'BlmGcdAbilityBoundaryCheck'){$root}else{$dll}
         Invoke-Gate $check dotnet @('run','--project',"tests/$check",'-c','Release','--',$checkInput)
     }
+    # Source-linked config lifecycle and actual temp-file store migration; no game/user configuration.
+    Invoke-Gate 'Churin-namespace-migration' dotnet @('run','--project','tests/RotationConfigLifecycleCheck','-c','Release','--','--check-churin-namespace-migration')
     Invoke-Gate 'python-mch-score' python @('-m','unittest','discover','-s','tools/mch_score','-p','test_*.py','-v')
     $gate='tests/FightSim/replay_gate'
     Invoke-Gate 'python-replay-gate' python @('-m','unittest','discover','-s',$gate,'-p','test_*.py','-v')

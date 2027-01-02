@@ -52,6 +52,7 @@ function dotnet {
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'delayed-target-fail' -and $a[0] -eq 'run' -and $a[2] -ceq 'tests/DelayedFreeTargetCheck'){$global:LASTEXITCODE=7}
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'blm-boundary-fail' -and $a[0] -eq 'run' -and $a[2] -ceq 'tests/BlmGcdAbilityBoundaryCheck'){$global:LASTEXITCODE=7}
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'blm-policy-fail' -and $a -contains '--check-blm-gcd-ability'){$global:LASTEXITCODE=7}
+    if($global:__ReleaseIntegritySmoke.failureMode -eq 'churin-migration-fail' -and $a -contains '--check-churin-namespace-migration'){$global:LASTEXITCODE=7}
     if($global:__ReleaseIntegritySmoke.failureMode -eq 'mch-rate-fail' -and $a -contains '--check-mch-rate-applicability'){$global:LASTEXITCODE=7}
     Write-Output 'synthetic native CLI response'
 }
@@ -93,6 +94,9 @@ function Run-Entrypoint {
        'blm-boundary-fail'='Gate failed: BlmGcdAbilityBoundaryCheck'
        'blm-policy-fail'='Gate failed: Blm-gcd-ability-policy'
        'mch-rate-fail'='Gate failed: Mch-rate-applicability'
+       'churin-migration-fail'='Gate failed: Churin-namespace-migration'
+       'missing-churin-gate'='Incomplete test gate inventory'
+       'duplicate-churin-gate'='Incomplete test gate inventory'
        'delayed-target-fail'='Gate failed: DelayedFreeTargetCheck'
        'failed-world-prefix'='Gate failed: Observed-world-prefix'
        'failed-vpr-prefix'='Gate failed: VPR-causal-prefix'
@@ -125,7 +129,7 @@ function Run-Entrypoint {
             Assert-Smoke "$Plugin publication rejects tampered staged ZIP" $rejected
         }
         if($Plugin -eq 'RSR'){
-            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 49 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-rate-applicability'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 3)
+            Assert-Smoke 'RSR complete gate inventory' ($m.gates.Count -eq 50 -and @($m.gates|Where-Object {$_.name -ceq 'Churin-namespace-migration'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/RotationConfigLifecycleCheck*--check-churin-namespace-migration*'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Mch-rate-applicability'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BlmGcdAbilityBoundaryCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Blm-gcd-ability-policy'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'DelayedFreeTargetCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'Observed-world-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-causal-prefix'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-outcomes'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'VPR-chain-mutations'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BRDPlanFailureCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'BmrPlanOccurrenceObservationCheck'}).Count -eq 1 -and @($m.gates|Where-Object {$_.name -ceq 'PhysicalShadowObservationCheck'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*tests/PhysicalShadowObservationCheck*--*RotationSolver.dll*'}).Count -eq 1 -and @($script:toolCalls|Where-Object {$_ -like '*--source-commit*'}).Count -eq 3)
         }else{
             Assert-Smoke "BMR explicit $Profile and exact copy gate" ($m.profile -ceq $Profile -and $m.gates.Count -eq 3)
         }
@@ -168,6 +172,27 @@ try{
         Run-Entrypoint 'blm-boundary-fail' $false
         Run-Entrypoint 'blm-policy-fail' $false
         Run-Entrypoint 'mch-rate-fail' $false
+        Run-Entrypoint 'churin-migration-fail' $false
+        # Mutate only the synthetic copy/commit: required inventory is unchanged, but a
+        # missing or duplicated actual invocation must never publish a manifest.
+        $entryPath=Join-Path $repo 'tools/verification/Invoke-RotationReleaseChecks.ps1'
+        $savedEntry=[IO.File]::ReadAllText($entryPath)
+        $gateLine=[regex]::Match($savedEntry,"(?m)^    Invoke-Gate 'Churin-namespace-migration'.*$").Value
+        if(!$gateLine){throw 'Missing Churin gate line in synthetic mutation fixture'}
+        foreach($case in 'missing-churin-gate','duplicate-churin-gate'){
+            $replacement=if($case -eq 'missing-churin-gate'){''}else{$gateLine+"`n"+$gateLine}
+            [IO.File]::WriteAllText($entryPath,$savedEntry.Replace($gateLine,$replacement))
+            $null=& git -C $repo add tools
+            if($LASTEXITCODE -ne 0){throw 'Synthetic gate mutation git add failed'}
+            $null=& git -C $repo -c user.name=fixture -c user.email=fixture@example.invalid commit -qm $case
+            if($LASTEXITCODE -ne 0){throw 'Synthetic gate mutation commit failed'}
+            Run-Entrypoint $case $false
+        }
+        [IO.File]::WriteAllText($entryPath,$savedEntry)
+        $null=& git -C $repo add tools
+        if($LASTEXITCODE -ne 0){throw 'Synthetic restored git add failed'}
+        $null=& git -C $repo -c user.name=fixture -c user.email=fixture@example.invalid commit -qm restore-churin-gate
+        if($LASTEXITCODE -ne 0){throw 'Synthetic gate restoration commit failed'}
         Run-Entrypoint 'delayed-target-fail' $false
         Run-Entrypoint 'failed-world-prefix' $false
         Run-Entrypoint 'failed-vpr-prefix' $false
