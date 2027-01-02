@@ -5,7 +5,7 @@ interface IGameObject { Vector3 Position {get;} }
 class IBattleChara : IGameObject {
  public uint BaseId;
  public ulong GameObjectId=1; public Vector3 Position {get;set;} = new(0,0,10); public float HitboxRadius=1;
- public bool Boss=true; public float TTK=1000; public Dictionary<StatusID,float> Statuses=new();
+ public bool Boss=true,IsTargetable=true; public float TTK=1000; public Dictionary<StatusID,float> Statuses=new();
  public bool HasStatus(bool own, params StatusID[] ids)=>ids.Any(i=>Statuses.GetValueOrDefault(i)>0);
  public float StatusTime(bool own, params StatusID[] ids)=>ids.Where(Statuses.ContainsKey).Select(i=>Statuses[i]).DefaultIfEmpty(0).Min();
  public bool WillStatusEnd(float seconds,bool own,params StatusID[] ids)=>StatusTime(own,ids)<=seconds;
@@ -50,6 +50,7 @@ enum StatusType {Buff,Debuff}
 class StatusInfo {public string Name="",JobAbbr="";public StatusType Type;public StatusID[] Ids=[];}
 static class StatusHelper {
  public static Dictionary<StatusID,float> Statuses=new();
+ public static float PlayerStatusTime(bool own,params StatusID[] ids)=>ids.Where(Statuses.ContainsKey).Select(i=>Statuses[i]).DefaultIfEmpty(0f).Min();
  public static bool PlayerHasStatus(bool own,params StatusID[] ids)=>ids.Any(i=>Statuses.GetValueOrDefault(i)>0);
  public static bool PlayerWillStatusEnd(float t,bool own,params StatusID[] ids)=>ids.Where(Statuses.ContainsKey).Select(i=>Statuses[i]).DefaultIfEmpty(0).Min()<=t;
  public static bool PlayerWillStatusEndGCD(int n,float o,bool own,params StatusID[] ids)=>PlayerWillStatusEnd(n*2.5f+o,own,ids);

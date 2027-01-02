@@ -32,7 +32,7 @@ static class StatusHelper {
  public static float PlayerStatusTime(bool own,params StatusID[] ids)=>ids.Select(i=>Statuses.GetValueOrDefault(i)).DefaultIfEmpty(0).Max();
  public static bool PlayerWillStatusEnd(float t,bool own,params StatusID[] ids)=>PlayerStatusTime(own,ids)<=t;
 }
-static class DataCenter {public static WeaveBudget Budget=new();public static int ReservedSlots;public static bool WeaveCapActive=true;public static WeaveBudget Weaves=>Budget;public static int ReservedBmrUtilitySlots=>ReservedSlots; /* WEAVE_PROPERTY */public static uint TerritoryID=1232;public static List<IBattleChara> AllHostileTargets=new();}
+static class DataCenter {public static Boundary? CurrentRotation; public static ECommons.ExcelServices.Job Job=ECommons.ExcelServices.Job.VPR; public static string? BMRActiveModuleName; public static WeaveBudget Budget=new();public static int ReservedSlots;public static bool WeaveCapActive=true;public static WeaveBudget Weaves=>Budget;public static int ReservedBmrUtilitySlots=>ReservedSlots; /* WEAVE_PROPERTY */public static uint TerritoryID=1232;public static List<IBattleChara> AllHostileTargets=new();}
 static class Svc { public static Logger Log=new(); public class Logger {public void Info(string s){}} }
 class Trait {public bool EnoughLevel=true;}
 class Boundary {
@@ -41,7 +41,7 @@ class Boundary {
  public bool WillSwiftEnd,WillHunterEnd,MedicineUncoiledFury=true,BurstUncoiledFuryHold=true,FinishNormalCombo;
  public bool NODREAD=>!DreadActive&&!PitActive&&!HasReawakenedActive; public bool PitActive,HasHunterAndSwift=true,IsSwift=true,IsHunter=true,HasGrimHunter,HasGrimSkin,DreadActive,HasHindstung,HasHindsbane,HasFlankstung,HasFlanksbane,HasSteel,HasReavers;
  public bool HasHuntersVenom,HasSwiftskinsVenom,HasHind,HasFlank; public const float ReawakenExecutionWindow=9.5f;
- public bool SynchronizePartyBurst=true,ReawakenReady=true,TimelineAvailable=true;
+ private bool _synchronizePartyBurst=true; public int SyncReads,StatusScans; public bool SynchronizePartyBurst{get{SyncReads++;return _synchronizePartyBurst;}set{_synchronizePartyBurst=value;}} public bool ReawakenReady=true,TimelineAvailable=true;
  public float FinalKillIn=float.NaN; public readonly Dictionary<StatusInfo,VPRSyncPlusObservedWindow> _learnedBuffWindows=new(); public bool ReserveBurst,TimelineEnabled=true; public float DowntimeIn=>Downtime; public float BMRDowntimeEndIn=float.MaxValue; public float BMRVulnerableIn=float.MaxValue,BMRVulnerableEndIn=float.MaxValue,LookAheadSeconds=8,MaximumBurstHoldSeconds=30,OverlapWaitSeconds=6; public bool FullPartyBurstActive=>_expectedPartyBuffsCount>0&&_activePartyBuffs>=_expectedPartyBuffsCount; public VPRSyncPlusPlan SyncPlusBurstPlan;
  public float WeaponRemain=2.14f; public float SwiftTime=50,HuntersTime=50,SwiftTimer=10,HuntersTimer=10,ReawakenDelayTimer=75,LiveComboTime=28,EncounterTime=100,Downtime=5;
  public int AnguineTributeStacks,SerpentOffering=50,RattlingCoilStacks=3,MaxRattling=3,MaxUncoiledStacksUser=3,_coilChoice;
@@ -69,7 +69,7 @@ class Boundary {
  protected virtual bool EmergencyAbility(IAction next,out IAction? a){a=null;return false;}
  protected virtual bool GeneralAbility(IAction next,out IAction? a){a=null;return false;} public IAction? General(IAction next){GeneralAbility(next,out var a);return a;}
  public IAction? Weave(IAction next){EmergencyAbility(next,out var a);return a;} protected virtual bool AttackAbility(IAction next,out IAction? a){a=null;return false;} public IAction? Attack(IAction next){AttackAbility(next,out var a);return a;}
- public void StatusList(){}
+ public void StatusList(){StatusScans++;} public bool IsDead; public virtual void DisplayRotationStatus(){}
  public bool DowntimeWithin(float t)=>Downtime<t;
  // Older burst fixtures use permissive combo routing; synced AoE fixtures opt into the actual LastComboAction == None predicate.
  public bool UseObservedComboState; public bool IsNoActionCombo()=>!UseObservedComboState||LastCombo==ActionID.None;
@@ -83,3 +83,6 @@ class Boundary {
  public void Scan()=>GetType().GetMethod("UpdateExpectedPartyBuffs",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.Invoke(this,null);
  public bool Anchor(){var m=GetType().GetMethod("IsAnchorWorthy",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;return (bool)m.Invoke(this,m.GetParameters().Length==0?null:new object[]{_anchorJobActive,_activeAnchorJobs,_expectedAnchorJobs})!;}
 }
+
+namespace ECommons.ExcelServices { enum Job {VPR,MCH} }
+static class ImGui { public static List<string> Lines=new(); public static void Text(string s)=>Lines.Add(s); }

@@ -214,7 +214,16 @@ internal sealed class WeaveBudget
 		if (sourceSequence == 0) LastUnsequenced = new(actionId, target, 0, isGcd ? "gcd-boundary" : "duplicate-or-unmatched", now);
 		var known = _receipts.TryGetValue(sourceSequence, out var receipt);
 		if (known && receipt.Confirmed) return;
-		if (isGcd && BeforeCurrentGcd(sourceSequence)) return;
+		if (isGcd && BeforeCurrentGcd(sourceSequence))
+		{
+			// A late GCD effect is diagnostic evidence, not a new budget boundary.
+			// Quarantine its receipt from active-epoch lookups; retain its first
+			// effect and request metadata for exact serial inspection.
+			StoreReceipt(sourceSequence, known
+				? receipt with { ObservedId = actionId, Epoch = -1, Confirmed = true, IsGcd = true, EffectObservedAt = now, ObservedTarget = target }
+				: new(0, actionId, -1, true, true, EffectObservedAt: now, ObservedTarget: target));
+			return;
+		}
 
 		if (effectSequence != 0)
 		{

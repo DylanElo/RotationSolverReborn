@@ -44,6 +44,7 @@ if (args.Contains("--check-mch-pandora-buff-queen"))
 
 if (args.Contains("--check-mch-wildfire-receipt")) { MchWildfireReceiptCheck.Run(); return 0; }
 if (args.Contains("--check-mch-held-out-wildfire")) return MchHeldOutWildfireCheck.Run();
+if (args.Contains("--check-mch-post83-held-out-wildfire")) return MchPost83HeldOutWildfireCheck.Run();
 if (args.Contains("--check-mch-wildfire-handoff"))
 {
 	MchWildfireHandoffCheck.Run();
@@ -160,6 +161,12 @@ if (args.Contains("--check-target-availability"))
 	TargetAvailabilityCheck.Run(timeline);
 	return 0;
 }
+if (args.Contains("--check-brd-optional-jaws-payload"))
+{
+	BardOptionalJawsPayloadCheck.Run(timeline);
+	return 0;
+}
+
 if (args.Contains("--check-brd-apex-policy"))
 {
 	BardApexPolicyCheck.Run(timeline);

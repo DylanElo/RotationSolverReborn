@@ -296,6 +296,25 @@
    aoe=Tier(24,ActionID.None,true);a=aoe.GCD();
    Check(selector+" below L25 Steel Maw remains unavailable even through fallback",a?.ID==ActionID.WrithingSnapPvE);
   }
+  if(Boundary.HasDiagnosticContract){
+   Boundary.CurrentTarget=target; Boundary.HostileTarget=target;
+   target.Statuses.Clear(); target.Dying=false; target.TTK=1000;
+   Sync Probe(bool logging=false){var x=New(); x.Downtime=100;x.LogBurstReport=logging;x.Buffs.Add(new());x.ReawakenPvE.Available=true;x.RattlingCoilStacks=1; DataCenter.CurrentRotation=x; return x;}
+   var ui=Probe(); var prior=ui._decisionComputedAt;var hold=ui._burstReadyAt;var last=ui._lastEncounterTime;var scans=ui.StatusScans;var syncReads=ui.SyncReads;var used=DataCenter.Budget.Used;
+   ImGui.Lines.Clear();ui.DisplayRotationStatus();
+   Check("diagnostic before selector does not advance decision, hold or observations",ui._decisionComputedAt==prior&&ui._burstReadyAt==hold&&ui._lastEncounterTime==last&&ui.StatusScans==scans&&ui.SyncReads==syncReads&&ui.DecisionComputations==0&&DataCenter.Budget.Used==used);
+   Check("diagnostic without selector indicates missing sample",ImGui.Lines.Any(l=>l.Contains("no current selector sample")));
+   var actual=ui.GCD(); var reference=Probe();var expected=reference.GCD();
+   Check("same-frame diagnostic does not change actual selector result or computation count",actual?.ID==expected?.ID&&ui.DecisionComputations==reference.DecisionComputations&&ui._decision==reference._decision&&ui._burstReadyAt==reference._burstReadyAt);
+   DataCenter.CurrentRotation=ui;ImGui.Lines.Clear();ui.DisplayRotationStatus();
+   Check("after selector UI presents labelled cached value",ImGui.Lines.Any(l=>l.Contains("cached selector")));
+   Boundary.CurrentTarget=boss;ImGui.Lines.Clear();var n=ui.DecisionComputations;ui.DisplayRotationStatus();
+   Check("same-frame changed target rejects cached diagnostic without recomputing",ui.DecisionComputations==n&&ImGui.Lines.Any(l=>l.Contains("no current selector sample")));
+   Boundary.CurrentTarget=target;ui.EncounterTime++;reference.EncounterTime++;actual=ui.GCD();expected=reference.GCD();
+   Check("fresh next frame selection after UI agrees with control",actual?.ID==expected?.ID&&ui._decision==reference._decision&&ui._burstReadyAt==reference._burstReadyAt);
+   var off=Probe();var on=Probe(true);actual=on.GCD();expected=off.GCD();
+   Check("decision logging does not invoke extra plan reads or alter selector",actual?.ID==expected?.ID&&on._decision==off._decision&&on.SyncReads==off.SyncReads&&on.StatusScans==off.StatusScans&&on._burstReadyAt==off._burstReadyAt&&on._pendingBurstReason==off._pendingBurstReason&&DataCenter.Budget.Used==used);
+  }
   return failures==0?0:1;
  }
 }
