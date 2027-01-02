@@ -21,7 +21,7 @@ $testSuites=@(
   'SAMCycleCheck','SAMSyncPlusPolicyCheck','StatusEffectObservationCheck','SyncTrackingCheck',
   'TargetingDecisionCheck','VPRActionSelectionCheck','VPRSyncPlusPolicyCheck','WeaveBudgetCheck'
 )
-$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Wildfire-receipts','Bard-Apex','Dot-targeting','Observed-target-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-policy-replay')
+$extra=@('python-mch-score','python-replay-gate','FightSim-compile','Wildfire-receipts','Bard-Apex','Dot-targeting','Observed-target-prefix','Observed-world-prefix','Historical-replay','Synthetic-DMU','VPR-replay-compile','VPR-causal-prefix','VPR-chain-outcomes','VPR-chain-mutations','VPR-policy-replay')
 $required=@($testSuites+$extra)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count) {
     throw 'Evidence directory must be empty'
@@ -65,10 +65,16 @@ try{
     Invoke-Gate 'Bard-Apex' dotnet @($sim,$timeline,'--check-brd-apex-policy')
     Invoke-Gate 'Dot-targeting' dotnet @($sim,$timeline,'--check-dot-targeting')
     Invoke-Gate 'Observed-target-prefix' dotnet @($sim,$timeline,'--check-target-prefix')
+    # Positive observed-world gate. Legacy world-oracle counterexample remains an opt-in red.
+    Invoke-Gate 'Observed-world-prefix' dotnet @($sim,$timeline,'--check-observed-world-prefix','--observed-world-only')
     Invoke-Gate 'Historical-replay' python @("$gate/replay_gate.py",'--dll',$sim,'--source-commit',$snapshot.source.commit,'--report',(Join-Path $evidence 'replay-regression-report.json'))
     Invoke-Gate 'Synthetic-DMU' python @("$gate/dmu_gate.py",'--dll',$sim,'--source-commit',$snapshot.source.commit,'--report',(Join-Path $evidence 'dmu-regression-report.json'))
     Invoke-Gate 'VPR-replay-compile' dotnet @('build','tests/VPRLogReplay/VPRLogReplay.csproj','-c','Release')
     $vpr='tests/VPRLogReplay/bin/Release/net10.0/VPRLogReplay.dll'
+    Invoke-Gate 'VPR-causal-prefix' dotnet @($vpr,'--fixtures',"$gate/vpr-fixtures",'--output',(Join-Path $evidence 'vpr-causal-prefix'),'--check-causal-prefix')
+    Invoke-Gate 'VPR-chain-outcomes' dotnet @($vpr,'--fixtures',"$gate/vpr-fixtures",'--output',(Join-Path $evidence 'vpr-chain-outcomes'),'--check-chain-outcomes')
+    Invoke-Gate 'VPR-chain-mutations' python @('tests/VPRLogReplay/check_chain_mutations.py','--dll',$vpr,'--fixtures',"$gate/vpr-fixtures")
+    # Full causal stress remains intentionally nonzero for unfinished/expired/interrupted evidence.
     Invoke-Gate 'VPR-policy-replay' python @("$gate/vpr_gate.py",'--dll',$vpr,'--source-commit',$snapshot.source.commit,'--report',(Join-Path $evidence 'vpr-regression-report.json'))
     foreach($report in 'replay-regression-report.json','dmu-regression-report.json','vpr-regression-report.json'){
         $model=Get-Content -LiteralPath (Join-Path $evidence $report) -Raw|ConvertFrom-Json
